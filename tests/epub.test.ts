@@ -1,0 +1,167 @@
+import { describe, expect, it } from 'vitest';
+import JSZip from 'jszip';
+import { bookText, checkBook, exportEpub, importEpub, updateBookText } from '../src/core/epub';
+import { resolveBookReference } from '../src/core/paths';
+import { inspectZip, ZIP_LIMITS } from '../src/core/zip';
+import { createBookResources, previewCss } from '../src/core/resources';
+import { chapterOne, createFixture, paths } from './fixtures/book';
+
+describe('EPUB project and round trip', () => {
+  it('finds a nested OPF and follows spine rather than ZIP or manifest order', async () => {
+    const book = await importEpub(await createFixture(), 'test.epub');
+    expect(book.title).toBe('页间示例');
+    expect(book.packagePath).toBe('OPS/book.opf');
+    expect(book.spine.map(item => item.path)).toEqual([paths.one, paths.two]);
+    expect(checkBook(book)).toEqual([]);
+  });
+
+  it('preserves every unchanged decompressed entry and writes mimetype first/uncompressed', async () => {
+    const book = await importEpub(await createFixture(), 'test.epub');
+    const bytes = await exportEpub(book);
+    const header = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    expect(header.getUint32(0, true)).toBe(0x04034b50);
+    expect(header.getUint16(8, true)).toBe(0);
+    expect(new TextDecoder().decode(bytes.subarray(30, 38))).toBe('mimetype');
+    const exported = await JSZip.loadAsync(bytes);
+    for (const [path, original] of book.originalEntries) expect(await exported.file(path)!.async('uint8array')).toEqual(original);
+    expect((await importEpub(bytes, 'again.epub')).spine.map(item => item.path)).toEqual([paths.one, paths.two]);
+  });
+
+  it('applies only changed content and drops changes reverted to the original', async () => {
+    const original = await importEpub(await createFixture(), 'test.epub');
+    const edited = updateBookText(original, paths.one, chapterOne.replace('原始文字', '新的文字'));
+    expect(original.changes.size).toBe(0);
+    const exported = await JSZip.loadAsync(await exportEpub(edited));
+    expect(await exported.file(paths.one)!.async('string')).toContain('新的文字');
+    for (const [path, bytes] of original.originalEntries) {
+      if (path !== paths.one) expect(await exported.file(path)!.async('uint8array')).toEqual(bytes);
+    }
+    expect(updateBookText(edited, paths.one, chapterOne).changes.size).toBe(0);
+  });
+
+  it('blocks export for invalid edited XHTML, missing references and missing anchor ids', async () => {
+    const original = await importEpub(await createFixture(), 'test.epub');
+    for (const value of [chapterOne.replace('</body>', ''), chapterOne.replace('../Images/pixel.png', '../Images/missing.png'), chapterOne.replace('id="start"', 'id="different"')]) {
+      const book = updateBookText(original, paths.one, value);
+      expect(checkBook(book).some(issue => issue.level === 'error')).toBe(true);
+      await expect(exportEpub(book)).rejects.toThrow('导出被阻止');
+    }
+  });
+
+  it('checks missing CSS dependencies before export', async () => {
+    const book = await importEpub(await createFixture(), 'test.epub');
+    const edited = updateBookText(book, paths.css, 'p { background: url("../Images/absent.png"); }');
+    await expect(exportEpub(edited)).rejects.toThrow('导出被阻止');
+  });
+
+  it('checks inline CSS references, duplicate ids and changed encoding declarations', async () => {
+    const book = await importEpub(await createFixture(), 'test.epub');
+    for (const text of [chapterOne.replace('<body>', '<body style="background:url(../missing.png)">'),
+      chapterOne.replace('<body>', '<body><style>p { background:url(../missing.png); }</style>'),
+      chapterOne.replace('<body>', '<body><p id="start">重复 id</p>')]) {
+      await expect(exportEpub(updateBookText(book, paths.one, text))).rejects.toThrow('导出被阻止');
+    }
+    await expect(exportEpub(updateBookText(book, paths.css, '@charset "UTF-16"; p { color: red; }'))).rejects.toThrow('UTF-8');
+    expect(() => updateBookText(book, book.packagePath, '<package/>')).toThrow('当前仅允许编辑');
+  });
+
+  it('preserves BOM bytes when unchanged or reverted', async () => {
+    const original = new TextEncoder().encode('\uFEFF' + chapterOne);
+    const book = await importEpub(await createFixture({ [paths.one]: original }), 'bom.epub');
+    const edited = updateBookText(book, paths.one, bookText(book, paths.one).replace('原始文字', '新文字'));
+    const reverted = updateBookText(edited, paths.one, bookText(book, paths.one));
+    expect(reverted.changes.size).toBe(0);
+    const zip = await JSZip.loadAsync(await exportEpub(reverted));
+    expect(await zip.file(paths.one)!.async('uint8array')).toEqual(original);
+  });
+
+  it('bounds repeated CSS import expansion without changing original resources', async () => {
+    const book = await importEpub(await createFixture(), 'test.epub');
+    const repeated = updateBookText(book, paths.css, '@import "parts/type.css";'.repeat(65));
+    const resources = createBookResources(book);
+    try { expect(() => previewCss(repeated, paths.css, resources)).toThrow('安全限制'); }
+    finally { resources.dispose(); }
+    expect(book.changes.size).toBe(0);
+  });
+
+  it('rewrites local CSS imports and URLs without leaking preview URLs into the book', async () => {
+    const book = await importEpub(await createFixture(), 'test.epub');
+    const resources = createBookResources(book);
+    try {
+      const css = previewCss(book, paths.css, resources);
+      expect(css).toContain('font-size:18px');
+      expect(css).toContain('blob:');
+      expect(css).not.toContain('@import');
+      expect(bookText(book, paths.css)).not.toContain('blob:');
+      const external = updateBookText(book, paths.css, '@import "https://example.com/remote.css"; p { background: url("https://example.com/image.png"); }');
+      expect(previewCss(external, paths.css, resources)).not.toContain('example.com');
+    } finally { resources.dispose(); }
+  });
+
+  it('rejects EPUB 2, fixed layout and encrypted resources without changing other projects', async () => {
+    const base = await JSZip.loadAsync(await createFixture());
+    const opf = await base.file('OPS/book.opf')!.async('string');
+    await expect(importEpub(await createFixture({ 'OPS/book.opf': opf.replace('version="3.0"', 'version="2.0"') }), 'v2.epub')).rejects.toThrow('EPUB 3');
+    await expect(importEpub(await createFixture({ 'OPS/book.opf': opf.replace('</metadata>', '<meta property="rendition:layout">pre-paginated</meta></metadata>') }), 'fixed.epub')).rejects.toThrow('固定版式');
+    await expect(importEpub(await createFixture({ 'META-INF/encryption.xml': '<encryption/>' }), 'locked.epub')).rejects.toThrow('加密');
+  });
+
+  it('rejects missing navigation and chapter resources', async () => {
+    await expect(importEpub(await createFixture({ [paths.nav]: null }), 'no-nav.epub')).rejects.toThrow('导航');
+    await expect(importEpub(await createFixture({ [paths.one]: null }), 'no-chapter.epub')).rejects.toThrow('章节');
+  });
+});
+
+describe('ZIP and path boundaries', () => {
+  it('resolves relative paths and encoded fragments only inside the book', () => {
+    expect(resolveBookReference(paths.one, '../Images/pixel.png')).toEqual({ path: paths.image, fragment: '' });
+    expect(resolveBookReference(paths.one, 'two.xhtml#%E7%AB%A0')).toEqual({ path: paths.two, fragment: '章' });
+    expect(resolveBookReference(paths.one, 'https://example.com/a')).toBeNull();
+    expect(() => resolveBookReference(paths.one, '../../../escape')).toThrow();
+    expect(() => resolveBookReference(paths.one, '%2Fetc/passwd')).toThrow();
+    expect(() => resolveBookReference(paths.one, '..\\outside')).toThrow();
+  });
+
+  it('rejects traversal names before JSZip sanitizes them', async () => {
+    await expect(importEpub(await createFixture({ '../escape.txt': 'bad' }), 'bad.epub')).rejects.toThrow('路径');
+  });
+
+  it('rejects duplicate names and excessive declared decompression size', async () => {
+    const zip = new JSZip();
+    zip.file('a.txt', 'one'); zip.file('b.txt', 'two');
+    const bytes = await zip.generateAsync({ type: 'uint8array', compression: 'STORE' });
+    const changed = new Uint8Array(bytes);
+    for (let i = 0; i < changed.length - 5; i++) {
+      if (new TextDecoder().decode(changed.subarray(i, i + 5)) === 'b.txt') changed[i] = 'a'.charCodeAt(0);
+    }
+    expect(() => inspectZip(changed)).toThrow('重复');
+    const excessive = new Uint8Array(bytes);
+    const view = new DataView(excessive.buffer);
+    for (let i = 0; i < bytes.length - 46; i++) {
+      if (view.getUint32(i, true) === 0x02014b50) { view.setUint32(i + 24, ZIP_LIMITS.entry + 1, true); break; }
+    }
+    expect(() => inspectZip(excessive)).toThrow('安全限制');
+  });
+
+  it('rejects mismatched actual decompression sizes and CRC checksums', async () => {
+    const zip = new JSZip(); zip.file('test.txt', 'value', { createFolders: false });
+    const bytes = await zip.generateAsync({ type: 'uint8array', compression: 'STORE' });
+    const corrupt = new Uint8Array(bytes);
+    const view = new DataView(corrupt.buffer);
+    const dataStart = 30 + view.getUint16(26, true) + view.getUint16(28, true);
+    corrupt[dataStart] ^= 1;
+    await expect(importEpub(corrupt, 'corrupt.epub')).rejects.toThrow('校验和');
+    const undersized = new Uint8Array(bytes);
+    const shortView = new DataView(undersized.buffer);
+    for (let i = 0; i < bytes.length - 46; i++) {
+      if (shortView.getUint32(i, true) === 0x02014b50) { shortView.setUint32(i + 24, 1, true); break; }
+    }
+    await expect(importEpub(undersized, 'undersized.epub')).rejects.toThrow();
+  });
+
+  it('rejects file/directory collisions', async () => {
+    const zip = new JSZip(); zip.file('a', 'file', { createFolders: false }); zip.file('a/b', 'child', { createFolders: false });
+    const bytes = await zip.generateAsync({ type: 'uint8array' });
+    expect(() => inspectZip(bytes)).toThrow('路径冲突');
+  });
+});

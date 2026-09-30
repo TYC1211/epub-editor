@@ -1,0 +1,107 @@
+import type { Chapter } from './xhtml';
+import type { BookProject } from './epub';
+import { createCssBudget, previewCss, sanitizeCss, sanitizeInlineStyle, type BookResources } from './resources';
+import { resolveBookReference } from './paths';
+
+const allowed = new Set(['html', 'body', 'article', 'section', 'nav', 'div', 'p', 'h1', 'h2', 'h3',
+  'h4', 'h5', 'h6', 'span', 'strong', 'em', 'b', 'i', 'u', 's', 'small', 'sup', 'sub',
+  'blockquote', 'ul', 'ol', 'li', 'dl', 'dt', 'dd', 'br', 'hr', 'pre', 'code', 'a',
+  'table', 'thead', 'tbody', 'tr', 'td', 'th', 'caption', 'img', 'figure', 'figcaption']);
+
+export interface PreviewContext { book: BookProject; path: string; resources: BookResources }
+
+/** Safe display document: only controlled book-local asset URLs, never book scripts. */
+export function buildPreview(chapter: Chapter, context?: PreviewContext): string {
+  const xml = new DOMParser().parseFromString(chapter.source, 'application/xhtml+xml');
+  if (xml.querySelector('parsererror')) throw new Error('浏览器无法解析当前 XHTML。');
+  const sourceElements = [xml.documentElement, ...xml.documentElement.querySelectorAll('*')];
+  if (context && sourceElements.some(element => element.hasAttributeNS('http://www.w3.org/XML/1998/namespace', 'base'))) {
+    throw new Error('当前章节使用 xml:base，暂只支持源码编辑，不提供可能错误的资源预览。');
+  }
+  if (sourceElements.length !== chapter.nodes.length) throw new Error('预览节点与源码映射不一致。');
+  const mapping = new Map(sourceElements.map((element, index) => [element, chapter.nodes[index]]));
+  const doc = document.implementation.createHTMLDocument('阅读预览');
+  function copy(node: Node): Node | null {
+    if (node.nodeType === Node.TEXT_NODE) return doc.createTextNode(node.textContent ?? '');
+    if (node.nodeType !== Node.ELEMENT_NODE) return null;
+    const element = node as Element;
+    if (element.namespaceURI !== 'http://www.w3.org/1999/xhtml' || !allowed.has(element.localName)) return null;
+    if (element.localName === 'img' && !context) return null;
+    const target = doc.createElement(element.localName);
+    const mapped = mapping.get(element)!;
+    target.dataset.sourceNode = mapped.id;
+    if (['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'].includes(mapped.name)) target.dataset.locatable = 'true';
+    if (element.getAttribute('dir') === 'rtl') target.dir = 'rtl';
+    for (const attribute of ['class', 'id', 'lang', 'title', 'alt']) {
+      if (element.hasAttribute(attribute)) target.setAttribute(attribute, element.getAttribute(attribute)!);
+    }
+    if (context) {
+      const { path, resources } = context;
+      if (element.hasAttribute('style')) target.setAttribute('style', sanitizeInlineStyle(element.getAttribute('style')!, path, resources));
+      if (element.localName === 'img') {
+        const url = resources.url(path, element.getAttribute('src') ?? '');
+        if (url) target.setAttribute('src', url);
+        else target.setAttribute('alt', element.getAttribute('alt') || '图片格式暂不支持预览');
+      }
+      if (element.localName === 'a' && element.hasAttribute('href')) {
+        const href = element.getAttribute('href')!;
+        try {
+          if (resolveBookReference(path, href)) target.dataset.bookHref = href;
+        } catch { /* Malformed links remain display-only. */ }
+      }
+    }
+    if (['td', 'th'].includes(element.localName)) {
+      for (const attr of ['colspan', 'rowspan']) if (/^[1-9]\d{0,2}$/.test(element.getAttribute(attr) ?? '')) target.setAttribute(attr, element.getAttribute(attr)!);
+    }
+    for (const child of element.childNodes) {
+      const result = copy(child);
+      if (result) target.append(result);
+    }
+    return target;
+  }
+  const body = [...xml.documentElement.children].find(element => element.localName === 'body')!;
+  const content = copy(body);
+  if (content) doc.body.replaceWith(content);
+  for (const attr of ['class', 'lang', 'dir']) {
+    if (xml.documentElement.hasAttribute(attr)) doc.documentElement.setAttribute(attr, xml.documentElement.getAttribute(attr)!);
+  }
+  const policy = doc.createElement('meta');
+  policy.httpEquiv = 'Content-Security-Policy';
+  policy.content = "default-src 'none'; img-src blob:; font-src blob:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'";
+  doc.head.append(policy);
+  const style = doc.createElement('style');
+  style.textContent = `
+    :root { color-scheme: light; }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: #353c34; background: #fcfbf7; }
+    body { max-width: 650px; margin: auto; padding: 44px 48px 80px; font: 17px/2.05 Georgia, "Noto Serif CJK SC", "Songti SC", serif; overflow-wrap: anywhere; }
+    img { max-width: 100%; height: auto; }
+    h1 { margin: 0 0 28px; font-size: 32px; font-weight: 500; letter-spacing: .06em; line-height: 1.5; }
+    h2 { font-size: 21px; font-weight: 500; margin-top: 36px; }
+    p { margin: 16px 0; }
+    a { text-decoration: underline; text-underline-offset: 4px; }
+    [data-locatable] { cursor: pointer; border-radius: 3px; transition: background .15s; }
+    [data-locatable]:hover { background: #eaf0e6; }
+    [data-selected] { background: #e8efe2; outline: 2px solid #b4c8a5; outline-offset: 5px; }
+    @media (max-width: 480px) { body { padding: 28px 24px 60px; font-size: 16px; } }
+  `;
+  doc.head.append(style);
+  if (context) {
+    const bookStyles: string[] = [];
+    const budget = createCssBudget();
+    for (const element of sourceElements) {
+      if (element.namespaceURI !== 'http://www.w3.org/1999/xhtml') continue;
+      if (element.localName === 'style') bookStyles.push(sanitizeCss(element.textContent ?? '', context.book, context.path, context.resources, new Set(), budget));
+      if (element.localName === 'link' && (element.getAttribute('rel') ?? '').split(/\s+/).includes('stylesheet')) {
+        const ref = resolveBookReference(context.path, element.getAttribute('href') ?? '');
+        if (ref && context.book.manifest.some(item => item.path === ref.path && item.mediaType === 'text/css')) {
+          bookStyles.push(previewCss(context.book, ref.path, context.resources, new Set(), budget));
+        }
+      }
+    }
+    const css = doc.createElement('style');
+    css.textContent = bookStyles.join('\n');
+    doc.head.append(css);
+  }
+  return '<!doctype html>' + doc.documentElement.outerHTML;
+}

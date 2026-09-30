@@ -1,0 +1,51 @@
+import { SaxesParser } from 'saxes';
+
+export interface XmlElement {
+  name: string;
+  namespace: string;
+  attributes: Record<string, string>;
+  children: XmlElement[];
+  text: string;
+}
+
+/** Strict, non-fetching XML parser for package/navigation metadata. */
+export function parseXml(source: string): XmlElement {
+  if (source.length > 2_000_000) throw new Error('XML 超过 200 万字符的处理限制。');
+  const parser = new SaxesParser({ xmlns: true });
+  const stack: XmlElement[] = [];
+  let root: XmlElement | undefined;
+  let count = 0;
+  parser.on('error', error => { throw error; });
+  parser.on('xmldecl', declaration => {
+    if (declaration.encoding && !/^utf-?8$/i.test(declaration.encoding)) throw new Error('仅支持 UTF-8 XML。');
+  });
+  parser.on('doctype', value => {
+    if (value.trim() !== 'html') throw new Error('不加载 DTD 或自定义实体。');
+  });
+  parser.on('opentag', tag => {
+    if (stack.length >= 96 || ++count > 50_000) throw new Error('XML 节点数或嵌套深度超过处理限制。');
+    const node: XmlElement = { name: tag.local, namespace: tag.uri,
+      attributes: Object.fromEntries(Object.values(tag.attributes).map(attribute => [attribute.name, attribute.value])),
+      children: [], text: '' };
+    if (stack.length) stack.at(-1)!.children.push(node);
+    else root = node;
+    stack.push(node);
+  });
+  const text = (value: string) => { for (const node of stack) node.text += value; };
+  parser.on('text', text);
+  parser.on('cdata', text);
+  parser.on('closetag', () => { stack.pop(); });
+  parser.write(source).close();
+  if (!root) throw new Error('XML 缺少根节点。');
+  return root;
+}
+
+export function descendants(root: XmlElement, name: string): XmlElement[] {
+  const result: XmlElement[] = [];
+  function visit(node: XmlElement) {
+    if (node.name === name) result.push(node);
+    node.children.forEach(visit);
+  }
+  visit(root);
+  return result;
+}

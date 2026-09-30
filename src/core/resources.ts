@@ -1,0 +1,142 @@
+import * as css from 'css-tree';
+import { bookText, type BookProject, type BookIssue } from './project';
+import { resolveBookReference } from './paths';
+
+const supportedAssets = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif',
+  'font/woff', 'font/woff2', 'font/ttf', 'font/otf', 'application/font-woff', 'application/vnd.ms-opentype']);
+
+export interface BookResources {
+  url: (base: string, href: string) => string | null;
+  owns: (url: string) => boolean;
+  dispose: () => void;
+}
+
+export function createBookResources(book: BookProject): BookResources {
+  const urls = new Map<string, string>();
+  return {
+    url(base, href) {
+      let ref;
+      try { ref = resolveBookReference(base, href); } catch { return null; }
+      if (!ref) return null;
+      const item = book.manifest.find(item => item.path === ref.path);
+      const bytes = book.originalEntries.get(ref.path);
+      if (!item || !bytes || !supportedAssets.has(item.mediaType)) return null;
+      let url = urls.get(ref.path);
+      if (!url) {
+        url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: item.mediaType }));
+        urls.set(ref.path, url);
+      }
+      return url;
+    },
+    owns(url) { return [...urls.values()].includes(url); },
+    dispose() { urls.forEach(url => URL.revokeObjectURL(url)); urls.clear(); },
+  };
+}
+
+function importHref(rule: css.Atrule): string | null {
+  if (rule.prelude?.type !== 'AtrulePrelude') return null;
+  const first = rule.prelude.children.first;
+  return first?.type === 'String' || first?.type === 'Url' ? first.value : null;
+}
+
+export interface CssBudget { loads: number; characters: number }
+export const createCssBudget = (): CssBudget => ({ loads: 0, characters: 0 });
+
+/** Parse CSS structurally; no remote @imports or raw URL tokens enter the iframe. */
+export function previewCss(book: BookProject, path: string, resources: BookResources, seen = new Set<string>(), budget = createCssBudget()): string {
+  return sanitizeCss(bookText(book, path), book, path, resources, seen, budget);
+}
+
+export function sanitizeCss(source: string, book: BookProject, path: string, resources: BookResources, seen = new Set<string>(), budget = createCssBudget()): string {
+  if (source.length > 1_000_000) throw new Error(`CSS 超过 100 万字符的处理限制：${path}`);
+  if (seen.has(path) || seen.size >= 12) return '';
+  budget.characters += source.length;
+  if (++budget.loads > 64 || budget.characters > 4_000_000) throw new Error('预览样式数量或导入展开大小超过安全限制。');
+  const nextSeen = new Set(seen).add(path);
+  const tree = css.parse(source, { parseCustomProperty: true, onParseError: error => { throw error; } });
+  css.walk(tree, {
+    visit: 'Atrule',
+    enter(node, item, list) {
+      if (node.name.toLowerCase() !== 'import' && node.name.toLowerCase() !== 'charset') return;
+      if (node.name.toLowerCase() === 'import') {
+        const href = importHref(node);
+        let ref;
+        try { ref = href ? resolveBookReference(path, href) : null; } catch { ref = null; }
+        const imported = ref && book.manifest.find(item => item.path === ref.path && item.mediaType === 'text/css');
+        if (imported && node.prelude?.type === 'AtrulePrelude' && node.prelude.children.size === 1) {
+          const stylesheet = css.parse(previewCss(book, imported.path, resources, nextSeen, budget));
+          // Conservative: imported sheets with media/layer/supports conditions are not applied.
+          if (node.prelude?.type === 'AtrulePrelude' && node.prelude.children.size === 1 && stylesheet.type === 'StyleSheet' && list) {
+            list.insertList(stylesheet.children, item);
+          }
+        }
+      }
+      if (item && list) list.remove(item);
+    },
+  });
+  css.walk(tree, {
+    enter(node: css.CssNode) {
+      if (node.type === 'Raw') throw new Error(`样式包含无法安全解析的内容：${path}`);
+      if (node.type === 'Url' && !resources.owns(node.value)) node.value = resources.url(path, node.value) ?? 'about:blank';
+    },
+  });
+  return css.generate(tree).replaceAll('<', '\\3c ');
+}
+
+export function sanitizeInlineStyle(source: string, path: string, resources: BookResources): string {
+  const tree = css.parse(source, { context: 'declarationList', parseCustomProperty: true, onParseError: error => { throw error; } });
+  css.walk(tree, node => {
+    if (node.type === 'Raw') throw new Error('内联样式含无法安全解析的内容。');
+    if (node.type === 'Url') node.value = resources.url(path, node.value) ?? 'about:blank';
+  });
+  return css.generate(tree);
+}
+
+export function checkCssReferences(book: BookProject): BookIssue[] {
+  const issues: BookIssue[] = [];
+  for (const item of book.manifest.filter(item => item.mediaType === 'text/css')) {
+    if (!book.originalEntries.has(item.path)) continue;
+    try { issues.push(...checkCssTextReferences(book, item.path, bookText(book, item.path))); }
+    catch (error) {
+      issues.push({ level: 'error', path: item.path, message: error instanceof Error ? error.message : 'CSS 解析失败。' });
+    }
+  }
+  return issues;
+}
+
+export function checkCssTextReferences(book: BookProject, path: string, source: string, context: 'stylesheet' | 'declarationList' = 'stylesheet'): BookIssue[] {
+  const issues: BookIssue[] = [];
+  try {
+    if (source.length > 1_000_000) throw new Error('CSS 超过 100 万字符的处理限制。');
+    const tree = css.parse(source, { context, parseCustomProperty: true, onParseError: error => { throw error; } });
+    const hrefs: string[] = [];
+    let raw = false;
+    css.walk(tree, node => {
+      if (node.type === 'Raw') raw = true;
+      if (node.type === 'Url') hrefs.push(node.value);
+      if (node.type === 'Atrule' && node.name.toLowerCase() === 'import') {
+        const href = importHref(node);
+        if (href) hrefs.push(href);
+        if (node.prelude?.type === 'AtrulePrelude' && node.prelude.children.size > 1) {
+          issues.push({ level: 'warning', path, message: '带条件的 CSS @import 暂不参与预览，导出保留原内容。' });
+        }
+      }
+      if (node.type === 'Atrule' && node.name.toLowerCase() === 'charset' && node.prelude?.type === 'AtrulePrelude') {
+        const encoding = node.prelude.children.first;
+        if (book.changes.has(path) && encoding?.type === 'String' && !/^utf-?8$/i.test(encoding.value)) {
+          throw new Error('修改后的 CSS 编码声明必须为 UTF-8。');
+        }
+      }
+    });
+    if (raw) issues.push({ level: book.changes.has(path) ? 'error' : 'warning', path,
+      message: '样式包含当前解析器无法可靠处理的语法；预览可能不可用。' });
+    for (const href of new Set(hrefs)) {
+      const ref = resolveBookReference(path, href);
+      if (!ref) issues.push({ level: 'warning', path, message: `预览不加载外部样式资源：${href}` });
+      else if (!book.originalEntries.has(ref.path)) issues.push({ level: 'error', path, message: `CSS 引用的资源不存在：${href}` });
+    }
+  } catch (error) {
+    issues.push({ level: 'error', path, message: error instanceof Error ? error.message : 'CSS 解析失败。' });
+  }
+  return issues;
+}

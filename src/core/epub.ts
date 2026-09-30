@@ -1,0 +1,154 @@
+import JSZip from 'jszip';
+import { readZip } from './zip';
+import { resolveBookReference } from './paths';
+import { descendants, parseXml, type XmlElement } from './xml';
+import { parseChapter } from './xhtml';
+import { checkCssReferences, checkCssTextReferences } from './resources';
+import { bookText, type BookProject, type BookIssue } from './project';
+export { bookText, updateBookText } from './project';
+export type { BookProject, BookIssue } from './project';
+
+const OPF = 'http://www.idpf.org/2007/opf';
+const CONTAINER = 'urn:oasis:names:tc:opendocument:xmlns:container';
+const decoder = new TextDecoder('utf-8', { fatal: true });
+
+function child(root: XmlElement, name: string, namespace: string): XmlElement {
+  const node = root.children.find(node => node.name === name && node.namespace === namespace);
+  if (!node) throw new Error(`缺少 ${name} 节点。`);
+  return node;
+}
+
+export async function importEpub(bytes: Uint8Array, filename: string): Promise<BookProject> {
+  const originalEntries = await readZip(bytes);
+  const raw = (path: string) => {
+    const entry = originalEntries.get(path);
+    if (!entry) throw new Error(`EPUB 缺少 ${path}`);
+    return decoder.decode(entry);
+  };
+  if (raw('mimetype') !== 'application/epub+zip' || originalEntries.get('mimetype')!.length !== 20) throw new Error('mimetype 必须为 application/epub+zip，不能包含 BOM 或额外空白。');
+  if (originalEntries.has('META-INF/encryption.xml')) {
+    throw new Error('第一版不支持 DRM、加密资源或字体混淆；原文件未被修改。');
+  }
+  const container = parseXml(raw('META-INF/container.xml'));
+  if (container.name !== 'container' || container.namespace !== CONTAINER) throw new Error('EPUB 容器命名空间不正确。');
+  const rootfiles = descendants(container, 'rootfile').filter(node => node.namespace === CONTAINER);
+  if (rootfiles.length !== 1) throw new Error('第一版仅支持单一 rendition 的 EPUB。');
+  if (rootfiles[0].attributes['media-type'] !== 'application/oebps-package+xml') throw new Error('容器 rootfile 类型不是 OPF。');
+  const packagePath = rootfiles[0].attributes['full-path'];
+  const packageRef = resolveBookReference('container.xml', packagePath ?? '');
+  if (!packageRef || packageRef.fragment || !packagePath || packageRef.path !== packagePath) throw new Error('OPF 路径不规范。');
+  const opf = parseXml(raw(packagePath));
+  if (opf.name !== 'package' || opf.namespace !== OPF || !/^3(?:\.|$)/.test(opf.attributes.version ?? '')) {
+    throw new Error('仅支持 EPUB 3。');
+  }
+  const metadata = child(opf, 'metadata', OPF);
+  if (metadata.children.some(node => node.attributes.property === 'rendition:layout' && node.text.trim() === 'pre-paginated')) {
+    throw new Error('暂不支持固定版式 EPUB。');
+  }
+  const manifest = child(opf, 'manifest', OPF).children.filter(node => node.name === 'item' && node.namespace === OPF).map(node => {
+    const ref = resolveBookReference(packagePath, node.attributes.href ?? '');
+    if (!ref || ref.fragment || !node.attributes.href || !node.attributes.id || !node.attributes['media-type']) {
+      throw new Error('manifest 含不支持的远程资源或不完整条目。');
+    }
+    return { id: node.attributes.id, path: ref.path, mediaType: node.attributes['media-type'],
+      properties: (node.attributes.properties ?? '').split(/\s+/).filter(Boolean) };
+  });
+  if (new Set(manifest.map(item => item.id)).size !== manifest.length || new Set(manifest.map(item => item.path)).size !== manifest.length) {
+    throw new Error('manifest 存在重复 id 或路径。');
+  }
+  const spine = child(opf, 'spine', OPF).children.filter(node => node.name === 'itemref' && node.namespace === OPF).map(node => {
+    const item = manifest.find(item => item.id === node.attributes.idref);
+    if (!item || item.mediaType !== 'application/xhtml+xml' || !originalEntries.has(item.path)) {
+      throw new Error(`阅读顺序引用了不存在或不支持的章节：${node.attributes.idref}`);
+    }
+    if ((node.attributes.properties ?? '').split(/\s+/).includes('rendition:layout-pre-paginated')) throw new Error('暂不支持固定版式章节。');
+    return { ...item, linear: node.attributes.linear !== 'no' };
+  });
+  if (!spine.length) throw new Error('EPUB 没有可编辑的 XHTML 章节。');
+  const navigation = manifest.filter(item => item.properties.includes('nav'));
+  if (navigation.length !== 1 || navigation[0].mediaType !== 'application/xhtml+xml' || !originalEntries.has(navigation[0].path)) {
+    throw new Error('EPUB 3 需要一个有效的 XHTML 导航文件。');
+  }
+  const title = metadata.children.find(node => node.name === 'title' && node.namespace === 'http://purl.org/dc/elements/1.1/')?.text.trim() || filename;
+  return { filename, title, originalEntries, changes: new Map(), manifest, spine, packagePath, navigationPath: navigation[0].path };
+}
+
+/** Basic structural/reference checks, not a replacement for EPUBCheck. */
+export function checkBook(book: BookProject): BookIssue[] {
+  const issues: BookIssue[] = [];
+  const xmlFiles = new Map<string, XmlElement>();
+  const add = (level: BookIssue['level'], path: string, message: string) => issues.push({ level, path, message });
+  for (const path of book.changes.keys()) {
+    if (!book.manifest.some(item => item.path === path && ['application/xhtml+xml', 'text/css'].includes(item.mediaType))) {
+      add('error', path, '存在当前不支持编辑的包文件或资源修改。');
+    }
+  }
+  for (const item of book.manifest) {
+    if (!book.originalEntries.has(item.path)) { add('error', item.path, 'manifest 资源缺失。'); continue; }
+    if (item.mediaType !== 'application/xhtml+xml') continue;
+    try {
+      const root = parseXml(bookText(book, item.path));
+      xmlFiles.set(item.path, root);
+      if (root.name !== 'html' || root.namespace !== 'http://www.w3.org/1999/xhtml') throw new Error('章节必须使用 XHTML html 根节点。');
+      if (book.changes.has(item.path)) parseChapter(bookText(book, item.path), 0);
+    } catch (failure) { add('error', item.path, failure instanceof Error ? failure.message : 'XHTML 无效。'); }
+  }
+  function checkRef(path: string, href: string) {
+    try {
+      const ref = resolveBookReference(path, href);
+      if (!ref) return;
+      if (!book.originalEntries.has(ref.path)) { add('error', path, `引用的资源不存在：${href}`); return; }
+      if (ref.fragment && xmlFiles.has(ref.path)) {
+        const ids = descendantsAll(xmlFiles.get(ref.path)!).map(node => node.attributes.id ?? node.attributes['xml:id']);
+        if (!ids.includes(ref.fragment)) add('error', path, `链接目标 id 不存在：${href}`);
+      }
+    } catch { add('error', path, `无法解析内部引用：${href}`); }
+  }
+  for (const [path, root] of xmlFiles) {
+    const ids = new Set<string>();
+    for (const node of descendantsAll(root)) {
+      const id = node.attributes.id ?? node.attributes['xml:id'];
+      if (id && ids.has(id)) add('error', path, `重复的元素 id：${id}`);
+      if (id) ids.add(id);
+    }
+    if (descendantsAll(root).some(node => node.attributes['xml:base'])) {
+      add('warning', path, 'xml:base 暂不支持预览和引用检查；请使用 EPUBCheck 与阅读器验证。');
+      continue;
+    }
+    for (const node of descendantsAll(root)) {
+      if (node.name === 'style') issues.push(...checkCssTextReferences(book, path, node.text));
+      if (node.attributes.style) issues.push(...checkCssTextReferences(book, path, node.attributes.style, 'declarationList'));
+      if (node.name === 'link' && (node.attributes.rel ?? '').split(/\s+/).includes('stylesheet') && node.attributes.href) {
+        try {
+          if (!resolveBookReference(path, node.attributes.href)) add('warning', path, '外部样式不会在预览中加载，导出保留原链接。');
+        } catch { /* The reference check below reports invalid paths. */ }
+      }
+      for (const attribute of ['href', 'src', 'poster', 'xlink:href']) {
+        if (node.attributes[attribute]) checkRef(path, node.attributes[attribute]);
+      }
+      if (node.name === 'script') add('warning', path, '书内脚本不会在编辑器中执行，导出仍保留原内容。');
+    }
+  }
+  for (const item of book.manifest.filter(item => item.mediaType === 'image/svg+xml' || item.mediaType.startsWith('audio/') || item.mediaType.startsWith('video/'))) {
+    add('warning', item.path, '此资源不参与当前预览，导出保留原内容；请在阅读器中检查。');
+  }
+  if (book.originalEntries.has('META-INF/signatures.xml')) add('warning', book.packagePath, '书内包含签名，修改后原签名可能失效；本工具不验证签名。');
+  return [...issues, ...checkCssReferences(book)];
+}
+
+function descendantsAll(root: XmlElement): XmlElement[] {
+  return [root, ...root.children.flatMap(descendantsAll)];
+}
+
+export async function exportEpub(book: BookProject): Promise<Uint8Array> {
+  const errors = checkBook(book).filter(issue => issue.level === 'error');
+  if (errors.length) throw new Error(`导出被阻止：${errors[0].path} — ${errors[0].message}`);
+  const zip = new JSZip();
+  zip.file('mimetype', 'application/epub+zip', { compression: 'STORE', createFolders: false });
+  for (const [path, original] of book.originalEntries) {
+    if (path === 'mimetype') continue;
+    const changed = book.changes.get(path);
+    zip.file(path, changed === undefined ? original : new TextEncoder().encode(changed), { createFolders: false });
+  }
+  return zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE', compressionOptions: { level: 6 } });
+}

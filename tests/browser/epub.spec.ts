@@ -1,0 +1,134 @@
+import { expect, test, type Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import JSZip from 'jszip';
+import { createFixture, chapterOne, paths } from '../fixtures/book';
+
+const frame = (page: Page) => page.frameLocator('iframe[title="阅读预览"]');
+const content = (page: Page) => page.locator('.cm-content');
+const selectFile = (page: Page, path: string) => page.locator(`.book-files button[title="${path}"]`).click();
+async function importBook(page: Page, buffer?: Uint8Array) {
+  await page.goto('/');
+  await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'fixture.epub', mimeType: 'application/epub+zip', buffer: Buffer.from(buffer ?? await createFixture()) });
+  await expect(frame(page).getByText('第一章的原始文字。', { exact: true })).toBeVisible();
+}
+async function replaceSource(page: Page, source: string) {
+  await content(page).click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.insertText(source);
+}
+
+test('imports spine order, local CSS imports and images', async ({ page }) => {
+  const external: string[] = [];
+  page.on('request', request => { if (request.url().includes('example.com')) external.push(request.url()); });
+  await importBook(page);
+  await expect(page.locator('.book-files .file-item').first()).toHaveAttribute('title', paths.one);
+  await expect(frame(page).locator('.accent')).toHaveCSS('color', 'rgb(45, 110, 70)');
+  await expect(frame(page).locator('body')).toHaveCSS('font-size', '18px');
+  await expect(frame(page).getByAltText('测试图片')).toHaveAttribute('src', /^blob:/);
+  await expect.poll(() => frame(page).getByAltText('测试图片').evaluate((element: HTMLImageElement) => element.naturalWidth)).toBe(1);
+  expect(external).toEqual([]);
+});
+
+test('chapter switch preserves edits and per-file history; export keeps all other bytes', async ({ page }) => {
+  const original = await createFixture();
+  await importBook(page, original);
+  await frame(page).getByText('第一章的原始文字。', { exact: true }).click();
+  await page.getByRole('button', { name: '编辑文字', exact: true }).click();
+  await page.getByLabel('编辑段落文字').fill('第一章的新文字。');
+  await page.getByRole('button', { name: '完成编辑' }).click();
+  await expect(frame(page).getByText('第一章的新文字。', { exact: true })).toBeVisible();
+  await selectFile(page, paths.two);
+  await expect(frame(page).getByText('第二章的原始文字。', { exact: true })).toBeVisible();
+  await selectFile(page, paths.one);
+  await expect(frame(page).getByText('第一章的新文字。', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '撤销', exact: true }).click();
+  await expect(frame(page).getByText('第一章的原始文字。', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '重做', exact: true }).click();
+  await expect(frame(page).getByText('第一章的新文字。', { exact: true })).toBeVisible();
+  const downloadEvent = page.waitForEvent('download');
+  await page.getByRole('button', { name: '导出 EPUB', exact: true }).click();
+  const download = await downloadEvent;
+  expect(download.suggestedFilename()).toBe('fixture-edited.epub');
+  const exported = await JSZip.loadAsync(await readFile((await download.path())!));
+  const originalZip = await JSZip.loadAsync(original);
+  for (const path of Object.keys(originalZip.files)) {
+    const bytes = await exported.files[path].async('uint8array');
+    if (path === paths.one) expect(new TextDecoder().decode(bytes)).toBe(chapterOne.replace('原始文字', '新文字'));
+    else expect(bytes).toEqual(await originalZip.files[path].async('uint8array'));
+    expect(new TextDecoder().decode(bytes)).not.toContain('blob:');
+  }
+});
+
+test('editing CSS updates chapter preview and survives switching away and back', async ({ page }) => {
+  await importBook(page);
+  await selectFile(page, paths.css);
+  await expect(page.getByLabel('CSS 源码')).toBeVisible();
+  await replaceSource(page, '.accent { color: rgb(20, 40, 180); }');
+  await expect(frame(page).locator('.accent')).toHaveCSS('color', 'rgb(20, 40, 180)');
+  await expect(page.getByRole('button', { name: '编辑文字', exact: true })).toBeDisabled();
+  await selectFile(page, paths.one);
+  await expect(frame(page).locator('.accent')).toHaveCSS('color', 'rgb(20, 40, 180)');
+  await selectFile(page, paths.css);
+  await page.getByRole('button', { name: '撤销', exact: true }).click();
+  await expect(frame(page).locator('.accent')).toHaveCSS('color', 'rgb(45, 110, 70)');
+});
+
+test('internal links navigate to chapter and anchor without navigating the app', async ({ page }) => {
+  await importBook(page);
+  await frame(page).getByText('前往第二章', { exact: true }).click();
+  await expect(frame(page).getByText('第二章的原始文字。', { exact: true })).toBeVisible();
+  await expect(frame(page).locator('[data-selected]')).toHaveText('第二章 · 保留原文');
+  await expect(page).toHaveURL('http://127.0.0.1:5173/');
+});
+
+test('navigation file displays its contents and opens linked chapters', async ({ page }) => {
+  await importBook(page);
+  await selectFile(page, paths.nav);
+  await expect(frame(page).getByRole('heading', { name: '目录', exact: true })).toBeVisible();
+  await frame(page).getByText('第二章', { exact: true }).click();
+  await expect(frame(page).getByText('第二章的原始文字。', { exact: true })).toBeVisible();
+});
+
+test('blocks export if a previously edited chapter is invalid', async ({ page }) => {
+  await importBook(page);
+  await replaceSource(page, chapterOne.replace('</body>', ''));
+  await expect(page.getByText('源码暂时无法解析')).toBeVisible();
+  await selectFile(page, paths.two);
+  await expect(frame(page).getByText('第二章的原始文字。', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '导出 EPUB', exact: true }).click();
+  await expect(page.getByText('检查发现错误，已阻止导出。请查看检查结果。')).toBeVisible();
+  await expect(page.getByRole('region', { name: '检查结果' })).toContainText(paths.one);
+});
+
+test('rejects encrypted import while retaining the current book', async ({ page }) => {
+  await importBook(page);
+  await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'locked.epub', mimeType: 'application/epub+zip',
+    buffer: Buffer.from(await createFixture({ 'META-INF/encryption.xml': '<encryption/>' })) });
+  await expect(page.getByText(/第一版不支持 DRM、加密资源或字体混淆/)).toBeVisible();
+  await expect(frame(page).getByText('第一章的原始文字。', { exact: true })).toBeVisible();
+});
+
+test('mobile chapter selector works and uncommitted edits prevent switching', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await importBook(page);
+  await frame(page).getByText('第一章的原始文字。', { exact: true }).click();
+  await page.getByRole('button', { name: '编辑文字', exact: true }).click();
+  await page.getByLabel('选择书内文件').selectOption(paths.two);
+  await expect(page.getByText('请先完成或取消当前文字编辑，再切换文件。')).toBeVisible();
+  await page.getByRole('button', { name: '取消', exact: true }).click();
+  await page.getByLabel('选择书内文件').selectOption(paths.two);
+  await expect(frame(page).getByText('第二章的原始文字。', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test('book preview blocks remote CSS imports, URLs and script execution', async ({ page }) => {
+  const external: string[] = [];
+  page.on('request', request => { if (request.url().includes('example.com')) external.push(request.url()); });
+  const modified = chapterOne.replace('<body>', '<body onload="parent.document.title=\'ATTACK\'"><script>parent.document.title="ATTACK"</script><style>p::after { content: "&lt;/style&gt;&lt;script&gt;bad&lt;/script&gt;"; }</style><img src="https://example.com/pixel" />');
+  await importBook(page, await createFixture({ [paths.one]: modified,
+    [paths.css]: '@import "https://example.com/remote.css"; .accent { color: rgb(45,110,70); background:url("https://example.com/pixel"); }' }));
+  await expect(frame(page).locator('script,iframe')).toHaveCount(0);
+  await expect(frame(page).locator('img[src^="https:"]')).toHaveCount(0);
+  await expect(page).toHaveTitle('页间 · EPUB 编辑器原型');
+  expect(external).toEqual([]);
+});

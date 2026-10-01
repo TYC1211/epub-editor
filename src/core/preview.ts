@@ -1,6 +1,6 @@
 import type { Chapter } from './xhtml';
 import type { BookProject } from './epub';
-import { createCssBudget, previewCss, sanitizeCss, sanitizeInlineStyle, type BookResources } from './resources';
+import { budgetPreviewResources, createCssBudget, previewCss, sanitizeCss, sanitizeInlineStyle, type BookResources } from './resources';
 import { resolveBookReference } from './paths';
 
 const allowed = new Set(['html', 'body', 'article', 'section', 'nav', 'div', 'p', 'h1', 'h2', 'h3',
@@ -12,6 +12,7 @@ export interface PreviewContext { book: BookProject; path: string; resources: Bo
 
 /** Safe display document: only controlled book-local asset URLs, never book scripts. */
 export function buildPreview(chapter: Chapter, context?: PreviewContext): string {
+  const resources = context ? budgetPreviewResources(context.resources) : null;
   const xml = new DOMParser().parseFromString(chapter.source, 'application/xhtml+xml');
   if (xml.querySelector('parsererror')) throw new Error('浏览器无法解析当前 XHTML。');
   const sourceElements = [xml.documentElement, ...xml.documentElement.querySelectorAll('*')];
@@ -36,10 +37,10 @@ export function buildPreview(chapter: Chapter, context?: PreviewContext): string
       if (element.hasAttribute(attribute)) target.setAttribute(attribute, element.getAttribute(attribute)!);
     }
     if (context) {
-      const { path, resources } = context;
-      if (element.hasAttribute('style')) target.setAttribute('style', sanitizeInlineStyle(element.getAttribute('style')!, path, resources));
+      const { path } = context;
+      if (element.hasAttribute('style')) target.setAttribute('style', sanitizeInlineStyle(element.getAttribute('style')!, path, resources!));
       if (element.localName === 'img') {
-        const url = resources.url(path, element.getAttribute('src') ?? '');
+        const url = resources!.url(path, element.getAttribute('src') ?? '');
         if (url) target.setAttribute('src', url);
         else target.setAttribute('alt', element.getAttribute('alt') || '图片格式暂不支持预览');
       }
@@ -67,7 +68,7 @@ export function buildPreview(chapter: Chapter, context?: PreviewContext): string
   }
   const policy = doc.createElement('meta');
   policy.httpEquiv = 'Content-Security-Policy';
-  policy.content = "default-src 'none'; img-src blob:; font-src blob:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'";
+  policy.content = "default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'";
   doc.head.append(policy);
   const style = doc.createElement('style');
   style.textContent = `
@@ -91,11 +92,11 @@ export function buildPreview(chapter: Chapter, context?: PreviewContext): string
     const budget = createCssBudget();
     for (const element of sourceElements) {
       if (element.namespaceURI !== 'http://www.w3.org/1999/xhtml') continue;
-      if (element.localName === 'style') bookStyles.push(sanitizeCss(element.textContent ?? '', context.book, context.path, context.resources, new Set(), budget));
+      if (element.localName === 'style') bookStyles.push(sanitizeCss(element.textContent ?? '', context.book, context.path, resources!, new Set(), budget));
       if (element.localName === 'link' && (element.getAttribute('rel') ?? '').split(/\s+/).includes('stylesheet')) {
         const ref = resolveBookReference(context.path, element.getAttribute('href') ?? '');
         if (ref && context.book.manifest.some(item => item.path === ref.path && item.mediaType === 'text/css')) {
-          bookStyles.push(previewCss(context.book, ref.path, context.resources, new Set(), budget));
+          bookStyles.push(previewCss(context.book, ref.path, resources!, new Set(), budget));
         }
       }
     }

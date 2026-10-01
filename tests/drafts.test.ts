@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import Dexie from 'dexie';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createOrigin, DraftDatabase, DraftRepository, draftErrorMessage, newDraftId, sameSnapshot, type DraftSnapshot } from '../src/core/drafts';
 import { applyTextEdit, parseChapter } from '../src/core/xhtml';
 import { bookText } from '../src/core/project';
@@ -140,5 +140,17 @@ describe('Local draft persistence', () => {
     expect(sameSnapshot(state({ changes: [[paths.one, 'text']] }), state({ changes: [[paths.one, 'text']] }))).toBe(true);
     expect(sameSnapshot(state(), state({ readingScroll: 100 }))).toBe(false);
     expect(sameSnapshot(state(), state({ revision: 1 }))).toBe(false);
+  });
+
+  it('rejects all repository operations promptly when IndexedDB is absent, without opening a database', async () => {
+    const repo = repository(), open = vi.spyOn(repo.db, 'open');
+    const origin = await createOrigin(new TextEncoder().encode(sample), 'xhtml', 'sample.xhtml');
+    vi.stubGlobal('indexedDB', undefined);
+    try {
+      for (const operation of [() => repo.list(), () => repo.matching(origin.id), () => repo.save('missing', origin, standalone(), 0), () => repo.restore('missing'), () => repo.remove('missing', 0)]) {
+        await expect(operation()).rejects.toThrow('IndexedDB');
+      }
+      expect(open).not.toHaveBeenCalled();
+    } finally { vi.unstubAllGlobals(); }
   });
 });

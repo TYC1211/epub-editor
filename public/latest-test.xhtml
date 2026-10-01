@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="zh-CN">
+  <head>
+    <title>页间编辑器 · 最新版本手工测试</title>
+    <meta name="description" content="用于测试单章 XHTML 编辑、搜索和草稿，不是完整 EPUB。" />
+  </head>
+  <body>
+    <h1 id="test-start">页间编辑器测试用例</h1>
+    <p>用例版本：2026-09-30。此文件测试单章 XHTML；目录树和跨章节跳转需要 EPUB 包。</p>
+
+    <nav epub:type="toc" id="test-navigation">
+      <h2>用例索引（仅作 XHTML 内容展示）</h2>
+      <ol>
+        <li><a href="#plain">基础文字与标题转换</a></li>
+        <li><span>安全边界</span>
+          <ol>
+            <li><a href="#mixed">内联格式与实体</a></li>
+            <li><a href="#whitespace">空白与特殊结构</a></li>
+          </ol>
+        </li>
+        <li><a href="#duplicates">重复段落与搜索</a></li>
+        <li><a href="#scroll-target">阅读位置测试</a></li>
+      </ol>
+    </nav>
+
+    <h2 id="plain">01 · 基础文字与标题转换</h2>
+    <p id="editable-basic" class="keep-class" title="转换后应保留此属性">基础编辑：把“原始文字”改成“修改后的文字”。</p>
+    <p id="editable-unicode">中文与表情：你好，世界！🌿 😀 𠮷。只改一个表情，其他文字应保持不变。</p>
+    <p id="editable-case">大小写搜索标记：Alpha BETA alpha beta。</p>
+    <p id="editable-escape">特殊字符输入测试：在阅读侧输入一个小于号和一个与号，源码应安全转义。</p>
+    <h3 id="heading-convert" class="heading-style" title="属性保持">此标题可转换为段落，再转换为标题二。</h3>
+    <p id="block-convert" class="convert-me" data-note="保留自定义属性">此段落可转换为标题一到标题六，起止标签之外的源码保持原样。</p>
+    <p>拆分段落用例：甲乙丙丁。请在乙与丙之间放置一个源码光标后拆分，原文字应保留，两段均无属性。</p>
+    <p>内联格式用例：请选择本段部分普通文字后点击加粗或强调，再在新标签内移除格式。</p>
+    <p>移除格式用例：<strong>可移除加粗</strong>与<em>可移除强调</em>；只有标签消失，文字与周围标点保留。</p>
+    <!-- 段落移动用例：只有下面两段能互换，不能跨过注释或其他结构。 -->
+    <p>移动段落用例甲：甲😀乙。把源码光标放在文字中，点击段落下移后，光标应仍在本段的同一位置。</p>
+    <p >移动段落用例乙：两段标签写法略有不同，交换后标签、文字与中间换行缩进都应原样保留。</p >
+    <!-- 移动边界：不能越过这条注释。 -->
+    <p>移动边界用例：上方有注释，下方有标题，上移与下移均应禁用。</p>
+
+    <h2 id="mixed">02 · 内联格式与实体</h2>
+    <p id="mixed-format" class="keep-mixed">复杂格式：<strong>重要</strong>与<em>强调</em>、<span class="special">自定义片段</span>，不允许整段文字编辑，但允许标题转换。</p>
+    <p id="mixed-link">链接结构：<a href="#scroll-target" title="此链接属性应保留">阅读位置测试</a>。独立 XHTML 模式不执行书内链接跳转。</p>
+    <p id="entity-named">实体测试：风 &amp; 月，&lt;标签&gt;，&quot;引号&quot;，&apos;单引号&apos;。</p>
+    <p id="entity-numeric">数字实体测试：&#20013;&#25991;、&#x1F600;、&#38;。文字搜索应匹配解码后的中文、表情与符号。</p>
+    <p id="entity-inline-search">跨标签搜索：春<strong>风</strong>与<em>月</em>。搜索“春风与月”应找到这一段。</p>
+    <p id="mixed-break">换行标签测试：第一行<br />第二行。只提供源码文字编辑。</p>
+    <p id="mixed-comment">注释测试：注释前<!-- 此注释不可因标题转换而消失 -->注释后。</p>
+    <p id="mixed-cdata"><![CDATA[CDATA 测试：<原样文本> & 字符。]]></p>
+
+    <h2 id="whitespace">03 · 空白与特殊结构</h2>
+    <p id="leading-trailing"> 首尾有空格的段落，不允许阅读侧文字编辑。 </p>
+    <p id="double-space">连续空格测试：甲  乙，源码中的两个空格应保留。</p>
+    <p id="multiline">多行源码测试：第一行文字。
+第二行文字，第一版仅在代码中编辑。</p>
+    <p id="empty-block"></p>
+    <p id="self-closing" />
+    <blockquote id="quotation">
+      <p id="quote-paragraph">嵌套引用中的纯文本段落可以定位和修改。</p>
+    </blockquote>
+    <ul id="nested-list">
+      <li>列表文字：只用于搜索与预览，不提供列表结构转换。</li>
+      <li><p id="list-paragraph">列表内段落：可独立定位和编辑，搜索不应重复计数其父列表项。</p></li>
+    </ul>
+    <pre id="preformatted"><code>保留缩进：
+    const text = "只在源码中编辑";
+    // 不应被段落转换重写。
+</code></pre>
+    <table id="simple-table">
+      <caption>简单表格预览</caption>
+      <thead><tr><th>项目</th><th>预期</th></tr></thead>
+      <tbody><tr><td>表格内容</td><td>预览，不提供可视化表格编辑</td></tr></tbody>
+    </table>
+
+    <h2 id="duplicates">04 · 重复段落与搜索</h2>
+    <p id="duplicate-before">下面两个段落文字完全相同，但源码位置与 id 不同。</p>
+    <p id="duplicate-a" class="first-copy">重复测试：这两段文字完全相同。</p>
+    <p id="duplicate-b" class="second-copy">重复测试：这两段文字完全相同。</p>
+    <p id="duplicate-after">只修改第二个重复段落时，第一个段落与其属性应完全不变。</p>
+    <p id="search-hidden-source" data-search="只在源码属性里出现的标记-XYZ">源码模式应能搜索属性标记，文字模式不匹配属性内容。</p>
+    <p id="search-html-escape">搜索字符测试：A &amp; B，文字模式搜索“A &amp; B”时应输入实际与号，不是实体源码。</p>
+
+    <h2 id="scroll-section">05 · 长章节与阅读位置</h2>
+    <p id="scroll-intro">滚动到编号二十附近，再在代码中给前面的段落增加文字或插入段落，当前可见段落应尽量保持原位置。</p>
+    <p id="scroll-01">滚动段落 01：每一个 id 都唯一，方便确认当前位置。</p>
+    <p id="scroll-02">滚动段落 02：代码与阅读视图应指向同一段。</p>
+    <p id="scroll-03">滚动段落 03：可以把本段转换为标题再撤销。</p>
+    <p id="scroll-04">滚动段落 04：这份文件不依赖任何外部图片或字体。</p>
+    <p id="scroll-05">滚动段落 05：文字修改不应重写整份 XHTML。</p>
+    <p id="scroll-06">滚动段落 06：草稿保存后可以刷新再恢复。</p>
+    <p id="scroll-07">滚动段落 07：恢复不包含上一会话的撤销历史。</p>
+    <p id="scroll-08">滚动段落 08：浏览器中的草稿不是独立备份。</p>
+    <p id="scroll-09">滚动段落 09：源码模式匹配整行，而不是自动替换。</p>
+    <p id="scroll-10">滚动段落 10：搜索不改变书籍内容。</p>
+    <p id="scroll-11">滚动段落 11：可以在手机布局中切换代码与阅读。</p>
+    <p id="scroll-12">滚动段落 12：未提交文字应该单独保存，不能自动写入源码。</p>
+    <p id="scroll-13">滚动段落 13：重复文字不能作为反向编辑的唯一定位依据。</p>
+    <p id="scroll-14">滚动段落 14：遇到无效 XHTML 时停止阅读侧编辑。</p>
+    <p id="scroll-15">滚动段落 15：导出文件中不应出现预览专用节点属性。</p>
+    <p id="scroll-16">滚动段落 16：输入法组合输入结束后再更新预览。</p>
+    <p id="scroll-17">滚动段落 17：标题转换保留原有 id 与 class。</p>
+    <p id="scroll-18">滚动段落 18：点击本段可以定位到代码。</p>
+    <p id="scroll-19">滚动段落 19：前文增长时，当前段落锚点用于阅读位置恢复。</p>
+    <p id="scroll-target">滚动段落 20：阅读位置验收目标，请记住这一段在屏幕中的位置。</p>
+    <p id="scroll-21">滚动段落 21：删除锚点时，编辑器应回退而不是误改其他段落。</p>
+    <p id="scroll-22">滚动段落 22：当前测试没有使用 CSS 隐藏内容。</p>
+    <p id="scroll-23">滚动段落 23：当前位置只用于预览，不用于猜测源码修改范围。</p>
+    <p id="scroll-24">滚动段落 24：搜索结果过期时必须重新定位。</p>
+    <p id="scroll-25">滚动段落 25：页面刷新后通过本地草稿恢复文件。</p>
+    <p id="scroll-26">滚动段落 26：恢复后图片资源测试仍需使用 EPUB 示例。</p>
+    <p id="scroll-27">滚动段落 27：跨页面草稿冲突测试可另存一个副本。</p>
+    <p id="scroll-28">滚动段落 28：编辑结束后请下载文件作为独立备份。</p>
+    <p id="scroll-29">滚动段落 29：无效源码也可以使用源码备份按钮下载。</p>
+    <p id="scroll-30">滚动段落 30：长章节测试结束。</p>
+
+    <h2 id="recovery">06 · 草稿与错误恢复</h2>
+    <p id="pending-recovery">未提交文字测试：进入文字编辑，输入新文字但不点击完成，保存草稿并刷新。</p>
+    <p id="invalid-recovery">语法错误测试：在源码中临时删除本段的结束标签，确认预览未同步，再保存与恢复草稿。</p>
+    <p id="final-check">最终检查：下载 XHTML，确认仅包含预期修改，不包含 blob 地址或 data-source-node 属性。</p>
+  </body>
+</html>

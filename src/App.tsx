@@ -1,21 +1,38 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { EditorState } from '@codemirror/state';
-import { redo, undo } from '@codemirror/commands';
+import { redo, redoDepth, undo, undoDepth } from '@codemirror/commands';
 import CodeEditor, { type EditorHandle } from './components/CodeEditor';
 import ReadingPreview from './components/ReadingPreview';
-import { applyTextEdit, canConvertBlock, convertBlock, MAX_SOURCE_LENGTH, parseChapter, type Chapter } from './core/xhtml';
+import { applyTextEdit, canConvertBlock, convertBlock, inlineSelectionNode, wrapInlineText, removableInlineNode, unwrapInlineText, splittableParagraph, splitParagraph, mergeableParagraphs, mergeNextParagraph, movableParagraphs, moveParagraph, MAX_SOURCE_LENGTH, parseChapter, XhtmlSyntaxError, type Chapter, type ParagraphDirection } from './core/xhtml';
 import { buildPreview, type PreviewContext } from './core/preview';
 import { bookText, checkBook, exportEpub, importEpub, updateBookText, type BookIssue, type BookProject } from './core/epub';
-import { createBookResources, sanitizeCss } from './core/resources';
+import { createBookResources, PreviewResourceError, sanitizeCss } from './core/resources';
 import { resolveBookReference } from './core/paths';
 import { sample } from './sample';
 import DraftPanel from './components/DraftPanel';
 import { createOrigin, draftErrorMessage, draftRepository, newDraftId, type DraftOrigin, type DraftSnapshot, type DraftSummary, type RestoredDraft } from './core/drafts';
 import { useDraftList, useDraftPersistence, type DraftSession } from './hooks/useDraftPersistence';
+import SearchPanel from './components/SearchPanel';
+import { searchFiles, type SearchHit } from './core/search';
+import BookContents, { ContentsDialog } from './components/BookContents';
+import { readNavigation } from './core/navigation';
+import type { BookReference } from './core/paths';
+import ChapterOutline from './components/ChapterOutline';
+import { chapterOutline } from './core/outline';
+import { editorShortcut } from './core/shortcuts';
+import BookInfo from './components/BookInfo';
+import BookChanges from './components/BookChanges';
+import SourceComparison from './components/SourceComparison';
+import GoToSource from './components/GoToSource';
+import ResizableSplit from './components/ResizableSplit';
+import RestoreSource from './components/RestoreSource';
+import { sourceLocation, sourceOffsetTarget, type SourceLocation } from './core/sourcePosition';
 
 interface Snapshot { chapter: Chapter; html: string }
 interface EditSession { id: string; chapter: Chapter; text: string }
 interface OriginCandidate { bytes: Uint8Array; kind: 'epub' | 'xhtml'; filename: string; title: string }
+interface SourceRestore { filename: string; editorKey: number; revision: number; current: string; original: string }
+interface SyntaxDiagnostic extends SourceLocation { filename: string; editorKey: number; revision: number; source: string; offset: number }
 const newDraftSession = (origin: DraftOrigin): DraftSession => ({ id: newDraftId(), activation: newDraftId(), origin, version: 0 });
 
 function snapshot(source: string, revision: number, context?: PreviewContext): Snapshot {
@@ -23,11 +40,18 @@ function snapshot(source: string, revision: number, context?: PreviewContext): S
   return { chapter, html: buildPreview(chapter, context) };
 }
 
+function sourceBlockAtOffset(chapter: Chapter, offset: number) {
+  return chapter.nodes.filter(node => /^p$|^h[1-6]$/.test(node.name) && node.from <= offset && offset <= node.to)
+    .sort((a, b) => (a.to - a.from) - (b.to - b.from))[0];
+}
+
 export default function App() {
   const [source, setSource] = useState(sample);
   const [revision, setRevision] = useState(0);
   const [preview, setPreview] = useState<Snapshot | null>(() => snapshot(sample, 0));
   const [error, setError] = useState('');
+  const [syntaxDiagnostic, setSyntaxDiagnostic] = useState<SyntaxDiagnostic | null>(null);
+  const [previewFailure, setPreviewFailure] = useState(false);
   const [notice, setNotice] = useState('');
   const [filename, setFilename] = useState('chapter-01.xhtml');
   const [editorKey, setEditorKey] = useState(0);
@@ -43,7 +67,34 @@ export default function App() {
   const [navigationKey, setNavigationKey] = useState(0);
   const [busy, setBusy] = useState(false);
   const [issues, setIssues] = useState<BookIssue[] | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchTarget, setSearchTarget] = useState<SearchHit | null>(null);
+  const [searchFocusKey, setSearchFocusKey] = useState(0);
+  const [contentsOpen, setContentsOpen] = useState(false);
+  const [bookInfoOpen, setBookInfoOpen] = useState(false);
+  const [changesOpen, setChangesOpen] = useState(false);
+  const [comparisonOpen, setComparisonOpen] = useState(false);
+  const [sourceRestore, setSourceRestore] = useState<SourceRestore | null>(null);
+  const sourceRestoreWasOpen = useRef(false);
+  const [sourceJump, setSourceJump] = useState<{ filename: string; editorKey: number; initial: SourceLocation; lines: number } | null>(null);
+  const [cursorLocation, setCursorLocation] = useState<SourceLocation>({ line: 1, column: 1 });
+  const [sourceWrapping, setSourceWrapping] = useState(true);
+  const [sourceWhitespace, setSourceWhitespace] = useState(false);
+  const [sourceZoom, setSourceZoom] = useState(100);
+  const sourceJumpWasOpen = useRef(false);
+  const originalSource = useMemo(() => {
+    if (!comparisonOpen) return '';
+    if (!book) return baseline;
+    const bytes = book.originalEntries.get(filename);
+    return bytes ? new TextDecoder('utf-8', { fatal: true }).decode(bytes) : '';
+  }, [comparisonOpen, book?.originalEntries, filename, baseline]);
+  const navigationSource = book ? book.changes.get(book.navigationPath) : undefined;
+  const contents = useMemo(() => book ? readNavigation(book) : null, [book?.originalEntries, navigationSource]);
+  const searchableFiles = useMemo(() => searchOpen ? searchFiles(book, filename, source) : [], [searchOpen, book, filename, source]);
   const [codeSelection, setCodeSelection] = useState({ anchor: 0, head: 0 });
+  const [codeRangeCount, setCodeRangeCount] = useState(1);
+  const [historyDepths, setHistoryDepths] = useState({ editorKey: 0, undo: 0, redo: 0 });
+  const history = historyDepths.editorKey === editorKey ? historyDepths : { undo: 0, redo: 0 };
   const [readingScroll, setReadingScroll] = useState(0);
   const readingPositions = useRef(new Map<string, number>());
   const [draftSession, setDraftSession] = useState<DraftSession | null>(null);
@@ -59,12 +110,32 @@ export default function App() {
   const resources = useMemo(() => book ? createBookResources(book) : null, [book?.originalEntries]);
   useEffect(() => () => resources?.dispose(), [resources]);
   const editor = useRef<EditorHandle | null>(null);
+  const sourceCursorToSync = useRef<{ editorKey: number; offset: number } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const isCss = book?.manifest.find(item => item.path === filename)?.mediaType === 'text/css';
+  const spineIndex = book?.spine.findIndex(item => item.path === (isCss ? lastChapter : filename)) ?? -1;
   const dirty = book ? book.changes.size > 0 : source !== baseline;
+  const currentFileDirty = book ? book.changes.has(filename) : source !== baseline;
   const synced = !!preview && preview.chapter.revision === revision && !composing && !error;
+  const diagnosticCurrent = !!syntaxDiagnostic && syntaxDiagnostic.filename === filename && syntaxDiagnostic.editorKey === editorKey &&
+    syntaxDiagnostic.revision === revision && syntaxDiagnostic.source === source;
   const selectedNode = preview?.chapter.nodes.find(node => node.id === selected);
+  const formatNode = useMemo(() => preview && codeRangeCount === 1 ? inlineSelectionNode(preview.chapter, codeSelection.anchor, codeSelection.head) : undefined,
+    [preview?.chapter, codeSelection, codeRangeCount]);
+  const removableFormat = useMemo(() => preview && codeRangeCount === 1 ? removableInlineNode(preview.chapter, codeSelection.anchor, codeSelection.head) : undefined,
+    [preview?.chapter, codeSelection, codeRangeCount]);
+  const splitNode = useMemo(() => preview && codeRangeCount === 1 ? splittableParagraph(preview.chapter, codeSelection.anchor, codeSelection.head) : undefined,
+    [preview?.chapter, codeSelection, codeRangeCount]);
+  const mergeNodes = useMemo(() => preview && codeRangeCount === 1 ? mergeableParagraphs(preview.chapter, codeSelection.anchor, codeSelection.head) : undefined,
+    [preview?.chapter, codeSelection, codeRangeCount]);
+  const moveUpNodes = useMemo(() => preview && codeRangeCount === 1 ? movableParagraphs(preview.chapter, codeSelection.anchor, codeSelection.head, 'up') : undefined,
+    [preview?.chapter, codeSelection, codeRangeCount]);
+  const moveDownNodes = useMemo(() => preview && codeRangeCount === 1 ? movableParagraphs(preview.chapter, codeSelection.anchor, codeSelection.head, 'down') : undefined,
+    [preview?.chapter, codeSelection, codeRangeCount]);
+  const [outlineOpen, setOutlineOpen] = useState(false);
+  const [readingZoom, setReadingZoom] = useState(100);
+  const outline = useMemo(() => outlineOpen && preview && !isCss ? chapterOutline(preview.chapter) : null, [outlineOpen, preview?.chapter, isCss]);
   const draftSnapshot = useMemo<DraftSnapshot>(() => ({
     activePath: filename, source, changes: book ? [...book.changes] : [], revision,
     lastChapter: book ? lastChapter : '', mobileView,
@@ -78,6 +149,21 @@ export default function App() {
     localDrafts.drafts.some(draft => draft.id === draftSession.id && draft.version > persistence.version) ||
     observedDrafts.current.has(draftSession.id) && !localDrafts.drafts.some(draft => draft.id === draftSession.id));
   const storageError = identityError || persistence.message || localDrafts.error;
+  useEffect(() => {
+    if (!searchTarget || filename !== searchTarget.path || !editor.current) return;
+    if (source !== searchTarget.source) { setNotice('搜索结果已过期，请重新选择最新结果。'); setSearchTarget(null); return; }
+    editor.current.locate(searchTarget.from, searchTarget.to);
+    if (synced && searchTarget.nodeId) setSelected(searchTarget.nodeId);
+    if (synced || error || !searchTarget.nodeId) setSearchTarget(null);
+  }, [searchTarget, filename, source, synced, error, editorKey]);
+
+  useEffect(() => {
+    const cursor = sourceCursorToSync.current;
+    if (!cursor || cursor.editorKey !== editorKey || !synced || isCss || edit || !preview || !editor.current) return;
+    if (editor.current.view.state.doc.toString() !== preview.chapter.source) return;
+    if (editor.current.view.state.selection.main.head === cursor.offset) setSelected(sourceBlockAtOffset(preview.chapter, cursor.offset)?.id ?? null);
+    sourceCursorToSync.current = null;
+  }, [preview, synced, isCss, edit, codeSelection, editorKey]);
 
   useEffect(() => {
     if (draftSession || identityError || (!dirty && !edit && !originCandidate && !manualSaveRequested)) return;
@@ -111,12 +197,21 @@ export default function App() {
         const path = isCss ? lastChapter : filename;
         const context = book && resources ? { book, resources, path } : undefined;
         if (isCss && book && resources) sanitizeCss(source, book, filename, resources);
-        setPreview(snapshot(isCss && book ? bookText(book, path) : source, revision, context)); setError('');
+        setPreview(snapshot(isCss && book ? bookText(book, path) : source, revision, context)); setError(''); setPreviewFailure(false); setSyntaxDiagnostic(null);
       }
-      catch (failure) { setError(failure instanceof Error ? failure.message : '解析失败'); }
+      catch (failure) {
+        setError(failure instanceof Error ? failure.message : '解析失败'); setPreviewFailure(failure instanceof PreviewResourceError);
+        let diagnostic: SyntaxDiagnostic | null = null;
+        const doc = editor.current?.view.state.doc;
+        if (!isCss && failure instanceof XhtmlSyntaxError && failure.offset !== undefined && doc?.toString() === source) {
+          try { diagnostic = { filename, editorKey, revision, source, ...sourceOffsetTarget(doc, failure.offset) }; }
+          catch { /* Do not expose an unverified parser position. */ }
+        }
+        setSyntaxDiagnostic(diagnostic);
+      }
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [source, revision, composing, book, resources, filename, isCss, lastChapter]);
+  }, [source, revision, composing, book, resources, filename, isCss, lastChapter, editorKey]);
 
   useEffect(() => {
     if (!composing && !readingComposing && ((!draftSession && !dirty && !edit && !originCandidate) || draftStatus === 'saved')) return;
@@ -126,6 +221,43 @@ export default function App() {
   }, [dirty, edit, originCandidate, draftSession, composing, readingComposing, draftStatus]);
 
   useEffect(() => { if (edit) textarea.current?.focus(); }, [!!edit]);
+  useEffect(() => {
+    if (sourceJumpWasOpen.current && !sourceJump) editor.current?.view.focus();
+    sourceJumpWasOpen.current = !!sourceJump;
+  }, [!!sourceJump]);
+  useEffect(() => {
+    if (sourceRestoreWasOpen.current && !sourceRestore) editor.current?.view.focus();
+    sourceRestoreWasOpen.current = !!sourceRestore;
+  }, [!!sourceRestore]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const shortcut = editorShortcut(event);
+      if (!shortcut || event.defaultPrevented || draftPanelOpen || contentsOpen || bookInfoOpen || comparisonOpen || sourceJump || sourceRestore) return;
+      event.preventDefault();
+      if (busy || composing || readingComposing) return;
+      if (shortcut === 'save') saveDraftNow();
+      else if (shortcut === 'goto') openSourceJump();
+      else { setSearchOpen(true); setSearchFocusKey(key => key + 1); }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  });
+
+  function openSourceJump() {
+    if (busy || composing || readingComposing || !editor.current) return;
+    if (edit) { setNotice('请先完成或取消文字编辑，再跳转源码。'); return; }
+    const state = editor.current.view.state;
+    setSourceJump({ filename, editorKey, initial: sourceLocation(state.doc, state.selection.main.head), lines: state.doc.lines });
+  }
+
+  function jumpToSource(input: string) {
+    if (busy || composing || readingComposing || edit || !editor.current) throw new Error('当前不能跳转，请先完成编辑或输入法输入。');
+    if (sourceJump?.filename !== filename || sourceJump.editorKey !== editorKey) throw new Error('当前文件已变化，请关闭跳转窗口后重试。');
+    const target = editor.current.gotoLine(input);
+    setSourceJump(null); setSearchTarget(null); setFragment(''); setMobileView('code');
+    setNotice(`已定位第 ${target.line} 行、第 ${target.column} 列，源码未改变。`);
+  }
 
   function changeSource(value: string) {
     setSource(value);
@@ -135,12 +267,36 @@ export default function App() {
     setNotice('');
   }
 
+  function locateSyntaxError() {
+    const handle = editor.current;
+    if (!syntaxDiagnostic || isCss || busy || composing || readingComposing || edit || !handle ||
+      handle.view.compositionStarted || handle.view.state.readOnly) return;
+    if (!diagnosticCurrent || handle.view.state.doc.toString() !== syntaxDiagnostic.source) {
+      setNotice('解析诊断已过期，请等待当前源码的最新诊断。'); return;
+    }
+    try {
+      const target = handle.gotoOffset(syntaxDiagnostic.offset);
+      setSearchTarget(null); setFragment(''); setMobileView('code'); handle.view.focus();
+      setNotice(`已定位解析器报告处：第 ${target.line} 行、第 ${target.column} 列。问题可能出现在此前；源码未改变。`);
+    } catch (failure) { setNotice(failure instanceof Error ? failure.message : '无法定位解析错误，源码未改变。'); }
+  }
+
+  function runSourceHistory(direction: 'undo' | 'redo') {
+    const view = editor.current?.view;
+    if (!view || busy || composing || readingComposing || view.compositionStarted || view.state.readOnly) return;
+    const depth = direction === 'undo' ? undoDepth(view.state) : redoDepth(view.state);
+    if (!depth) return;
+    const changed = direction === 'undo' ? undo(view) : redo(view);
+    if (changed && !edit) view.focus();
+  }
+
   function selectNode(id: string, locateCode = true) {
     if (isCss) { setNotice('当前正在编辑 CSS。请切回章节后定位或修改段落文字。'); return; }
     if (edit && id !== edit.id) {
       setNotice('请先完成或取消当前文字编辑，再选择其他段落。');
       return;
     }
+    sourceCursorToSync.current = null;
     setSelected(id);
     if (!synced) {
       setNotice('当前显示上一次有效预览。等待同步后才能精确定位到源码。');
@@ -148,6 +304,27 @@ export default function App() {
     }
     const node = preview?.chapter.nodes.find(item => item.id === id);
     if (node && locateCode) editor.current?.locate(node.from, node.to);
+  }
+
+  function openSourceRestore() {
+    if (busy || composing || readingComposing || edit || !currentFileDirty || !editor.current) return;
+    try {
+      const bytes = book?.originalEntries.get(filename);
+      if (book && !bytes) throw new Error('当前文件的原文不存在，不能恢复。');
+      const original = bytes ? new TextDecoder('utf-8', { fatal: true }).decode(bytes) : baseline;
+      const current = editor.current.view.state.doc.toString();
+      if (current === original) return;
+      setSourceRestore({ filename, editorKey, revision, current, original });
+    } catch (failure) { setNotice(failure instanceof Error ? failure.message : '无法读取原文，源码未改变。'); }
+  }
+
+  function restoreCurrentSource() {
+    if (busy || composing || readingComposing || edit || !editor.current || !sourceRestore) throw new Error('请先完成文字编辑或输入法输入，源码未改变。');
+    if (sourceRestore.filename !== filename || sourceRestore.editorKey !== editorKey || sourceRestore.revision !== revision ||
+      sourceRestore.current !== editor.current.view.state.doc.toString()) throw new Error('当前文件或源码版本已变化，请取消后重新确认。');
+    editor.current.replaceSource(sourceRestore.original);
+    setSourceRestore(null); setSelected(null); setSearchTarget(null); setFragment('');
+    setNotice('当前文件已恢复原文，其他文件未改变。可用“撤销”找回恢复前的修改。');
   }
 
   function startEdit() {
@@ -183,6 +360,68 @@ export default function App() {
     } catch (failure) { setNotice(failure instanceof Error ? failure.message : '结构转换失败，源码未改变。'); }
   }
 
+  function formatSelectedText(target: 'strong' | 'em') {
+    if (!synced || !preview || isCss || busy || edit || composing || readingComposing || !editor.current) return;
+    try {
+      const state = editor.current.view.state;
+      if (state.selection.ranges.length !== 1) throw new Error('请只保留一个文字选区后再添加格式。');
+      const { anchor, head } = state.selection.main;
+      const wrapped = wrapInlineText(state.doc.toString(), revision, preview.chapter, anchor, head, target);
+      editor.current.patchMany(wrapped.changes);
+      editor.current.view.focus();
+      setNotice(`已插入 <${target}> 起止标签，可一次撤销。此段现在含内联格式，文字请在源码中编辑。`);
+    } catch (failure) { setNotice(failure instanceof Error ? failure.message : '无法添加内联格式，源码未改变。'); }
+  }
+
+  function removeTextFormat() {
+    if (!synced || !preview || isCss || busy || edit || composing || readingComposing || !editor.current) return;
+    try {
+      const state = editor.current.view.state;
+      if (state.selection.ranges.length !== 1) throw new Error('请只保留一个文字选区后再移除格式。');
+      const { anchor, head } = state.selection.main;
+      const unwrapped = unwrapInlineText(state.doc.toString(), revision, preview.chapter, anchor, head);
+      editor.current.patchMany(unwrapped.changes); editor.current.view.focus();
+      setNotice('已移除当前整个 strong/em 的两个标签，文字保持原样，可一次撤销。');
+    } catch (failure) { setNotice(failure instanceof Error ? failure.message : '无法移除格式，源码未改变。'); }
+  }
+
+  function splitSelectedParagraph() {
+    if (!synced || !preview || isCss || busy || edit || composing || readingComposing || !editor.current) return;
+    try {
+      const state = editor.current.view.state;
+      if (state.selection.ranges.length !== 1) throw new Error('请只保留一个光标后再拆分段落。');
+      const { anchor, head } = state.selection.main;
+      const split = splitParagraph(state.doc.toString(), revision, preview.chapter, anchor, head);
+      editor.current.patch(split); editor.current.view.focus();
+      setNotice('已拆分为两个段落，仅插入起止标签和换行；原文字保持不变，可一次撤销。');
+    } catch (failure) { setNotice(failure instanceof Error ? failure.message : '无法拆分段落，源码未改变。'); }
+  }
+
+  function mergeSelectedParagraph() {
+    if (!synced || !preview || isCss || busy || edit || composing || readingComposing || !editor.current) return;
+    try {
+      const state = editor.current.view.state;
+      if (state.selection.ranges.length !== 1) throw new Error('请只保留一个光标后再合并段落。');
+      const { anchor, head } = state.selection.main;
+      const merged = mergeNextParagraph(state.doc.toString(), revision, preview.chapter, anchor, head);
+      editor.current.patch(merged); editor.current.view.focus();
+      setNotice('已合并下一段，仅删除中间标签与排版空白；没有自动插入文字或空格，可一次撤销。');
+    } catch (failure) { setNotice(failure instanceof Error ? failure.message : '无法合并段落，源码未改变。'); }
+  }
+
+  function moveSelectedParagraph(direction: ParagraphDirection) {
+    if (!synced || !preview || isCss || busy || edit || composing || readingComposing || !editor.current) return;
+    try {
+      const state = editor.current.view.state;
+      if (state.selection.ranges.length !== 1) throw new Error('请只保留一个光标后再移动段落。');
+      const { anchor, head } = state.selection.main;
+      const moved = moveParagraph(state.doc.toString(), revision, preview.chapter, anchor, head, direction);
+      editor.current.patch(moved, { anchor: moved.cursor }); editor.current.view.focus();
+      setSelected(moved.nodeId); setSearchTarget(null);
+      setNotice(`段落已${direction === 'up' ? '上移' : '下移'}，文字与中间排版空白保持原样，光标跟随移动，可一次撤销。`);
+    } catch (failure) { setNotice(failure instanceof Error ? failure.message : '无法移动段落，源码未改变。'); }
+  }
+
   async function prepareReplace() {
     if (composing || readingComposing) { setNotice('请先完成输入法输入，再切换项目。'); return false; }
     const saved = draftSession ? await persistence.flush() : !(dirty || edit || originCandidate);
@@ -193,12 +432,19 @@ export default function App() {
   function replaceDocument(value: string, name: string, origin: DraftOrigin | null = null, candidate: OriginCandidate | null = null) {
     const nextSession = origin ? newDraftSession(origin) : null;
     setSource(value); setBaseline(value); setRevision(0); setPreview(null);
-    setFilename(name); setSelected(null); setEdit(null); setError('');
+    setFilename(name); setSelected(null); setEdit(null); setError(''); setSyntaxDiagnostic(null);
     setNotice(''); setEditorKey(key => key + 1); setComposing(false);
     setBook(null); sessions.current.clear(); setIssues(null); setFragment('');
     setDraftSession(nextSession); setOriginCandidate(candidate); setIdentityError('');
     setManualSaveRequested(false); setCodeSelection({ anchor: 0, head: 0 }); setReadingScroll(0); readingPositions.current.clear();
     setReadingComposing(false);
+    setSearchTarget(null); setSearchOpen(false);
+    setContentsOpen(false);
+    setBookInfoOpen(false);
+    setChangesOpen(false);
+    setComparisonOpen(false);
+    setSourceJump(null);
+    setSourceRestore(null);
   }
 
   function activateBook(project: BookProject, origin: DraftOrigin | null = null, candidate: OriginCandidate | null = null) {
@@ -211,12 +457,18 @@ export default function App() {
   }
 
   function applyRestored(restored: RestoredDraft) {
+    setSourceRestore(null);
+    setSourceJump(null);
+    setComparisonOpen(false);
+    setBookInfoOpen(false);
+    setChangesOpen(false);
     const { record, origin, book: project, baseline: original, pendingChapter } = restored;
     const saved = record.snapshot;
     const activation = newDraftId();
+    setSearchTarget(null); setSearchOpen(false);
     sessions.current.clear(); readingPositions.current.clear();
     setSource(saved.source); setBaseline(original); setFilename(saved.activePath); setRevision(saved.revision);
-    setBook(project); setLastChapter(saved.lastChapter); setPreview(null); setError(''); setFragment('');
+    setBook(project); setLastChapter(saved.lastChapter); setPreview(null); setError(''); setSyntaxDiagnostic(null); setFragment('');
     setSelected(saved.pending?.id ?? null); setCodeSelection(saved.codeSelection); setReadingScroll(saved.readingScroll);
     readingPositions.current.set(project ? saved.lastChapter : saved.activePath, saved.readingScroll);
     setMobileView(saved.pending ? 'reading' : saved.mobileView);
@@ -291,7 +543,8 @@ export default function App() {
     if (path === filename) { setFragment(targetFragment); setNavigationKey(key => key + 1); return; }
     try {
       const text = bookText(book, path);
-      setSource(text); setFilename(path); setRevision(0); setPreview(null); setError('');
+      setSource(text); setFilename(path); setRevision(0); setPreview(null); setError(''); setSyntaxDiagnostic(null);
+      setSourceJump(null);
       setSelected(null); setFragment(targetFragment); setComposing(false); setNotice('');
       const selection = sessions.current.get(path)?.selection.main;
       setCodeSelection(selection ? { anchor: selection.anchor, head: selection.head } : { anchor: 0, head: 0 });
@@ -302,6 +555,13 @@ export default function App() {
     } catch (failure) { setNotice(failure instanceof Error ? failure.message : '无法打开文件'); }
   }
 
+  function stepChapter(direction: -1 | 1) {
+    if (!book || spineIndex < 0 || busy || composing || readingComposing || edit) return;
+    const target = book.spine[spineIndex + direction];
+    if (!target) return;
+    setSearchTarget(null); switchFile(target.path); setMobileView('reading');
+  }
+
   function navigateBook(href: string) {
     if (!book) return;
     try {
@@ -310,6 +570,42 @@ export default function App() {
         switchFile(ref.path, ref.fragment);
       } else setNotice('此链接无法作为 XHTML 章节打开。');
     } catch { setNotice('链接路径不规范，未执行跳转。'); }
+  }
+
+  function locateSearchHit(hit: SearchHit) {
+    if (busy || composing || readingComposing) return;
+    if (edit) { setNotice('请先完成或取消文字编辑，再定位搜索结果。'); return; }
+    const current = hit.path === filename ? source : book ? bookText(book, hit.path) : '';
+    if (current !== hit.source) { setNotice('搜索结果已过期，请等待更新后重试。'); return; }
+    if (hit.path !== filename) switchFile(hit.path);
+    setFragment(''); setSearchTarget(hit); setMobileView('code');
+  }
+
+  function navigateContents(target: BookReference) {
+    if (busy || composing || readingComposing) return;
+    if (edit) { setNotice('请先完成或取消文字编辑，再使用目录跳转。'); return; }
+    setSearchTarget(null); switchFile(target.path, target.fragment); setMobileView('reading'); setContentsOpen(false);
+  }
+
+  function canOpenIssue(issue: BookIssue) {
+    return !!book?.originalEntries.has(issue.path) && book.manifest.some(item => item.path === issue.path &&
+      ['application/xhtml+xml', 'text/css'].includes(item.mediaType));
+  }
+
+  function openIssue(issue: BookIssue) {
+    if (!canOpenIssue(issue) || busy || composing || readingComposing) return;
+    if (edit) { setNotice('请先完成或取消文字编辑，再打开检查文件。'); return; }
+    setSearchTarget(null); switchFile(issue.path); setMobileView('code');
+  }
+
+  function openChangedFile(path: string) {
+    if (!book?.changes.has(path)) return;
+    openIssue({ path, level: 'warning', message: '' });
+  }
+
+  function locateHeading(id: string) {
+    if (!synced || busy || isCss || edit || readingComposing) return;
+    setSearchTarget(null); setFragment(''); selectNode(id); setMobileView('reading');
   }
 
   async function openEpub(file: File) {
@@ -327,15 +623,15 @@ export default function App() {
     finally { setBusy(false); }
   }
 
-  async function openDemo() {
+  async function openDemo(comprehensive = false) {
     if (busy) return;
     setBusy(true);
     try {
       if (!await prepareReplace()) return;
-      const response = await fetch('/demo.epub');
+      const response = await fetch(comprehensive ? '/latest-test.epub' : '/demo.epub');
       if (!response.ok) throw new Error('无法读取示例 EPUB。');
       const bytes = new Uint8Array(await response.arrayBuffer());
-      const project = await importEpub(bytes, '页间示例.epub');
+      const project = await importEpub(bytes, comprehensive ? '最新版本综合测试.epub' : '页间示例.epub');
       const candidate: OriginCandidate = { bytes, kind: 'epub', filename: project.filename, title: project.title };
       const attached = await attachOrigin(candidate);
       if (!attached.restored) { activateBook(project, attached.origin, candidate); setIdentityError(attached.failure); }
@@ -396,6 +692,9 @@ export default function App() {
       </div>
       <div className="header-actions">
         <span className="prototype-label">{busy ? '正在处理文件…' : '阶段 C · 本地草稿'}</span>
+        <button disabled={busy} title="全书搜索（Ctrl / ⌘ + Shift + F）" aria-keyshortcuts="Control+Shift+F Meta+Shift+F" onClick={() => setSearchOpen(open => !open)}>全书搜索</button>
+        {book && <button disabled={busy} onClick={() => setContentsOpen(true)}>书籍目录</button>}
+        {book && <button disabled={busy || composing || readingComposing} onClick={() => setBookInfoOpen(true)}>书籍信息</button>}
         <button disabled={busy || composing || readingComposing} onClick={() => setDraftPanelOpen(true)}>本地草稿</button>
         <button disabled={busy} onClick={() => epubInput.current?.click()}>打开 EPUB</button>
         <button disabled={busy} onClick={() => fileInput.current?.click()}>打开 XHTML</button>
@@ -411,6 +710,9 @@ export default function App() {
       <aside className="sidebar" aria-label="章节与原型说明">
         <div className="sidebar-title">{book ? '阅读顺序' : '当前文档'} <span>{book ? book.spine.length : '01'}</span></div>
         {book ? <div className="book-files"><h2 className="book-title">{book.title}</h2>
+          {contents && <details className="sidebar-contents" open><summary>书籍目录</summary><BookContents report={contents} activePath={filename}
+            disabled={busy || composing || readingComposing || !!edit} onNavigate={navigateContents} /></details>}
+          <p className="resource-heading">阅读顺序</p>
           {book.spine.map((item, index) => <button key={`${item.id}-${index}`} className={`file-item ${filename === item.path ? 'active' : ''}`} title={item.path}
             disabled={busy} onClick={() => switchFile(item.path)}>
             <span className="file-icon">{String(index + 1).padStart(2, '0')}</span><span>{item.path.split('/').at(-1)}{!item.linear && ' · 非主线'}</span>
@@ -431,31 +733,44 @@ export default function App() {
         </div>
         <div className="sidebar-bottom">
           <span className="local-badge"><span /> 本地处理，不上传内容</span>
-          <p>原文件与修改会自动保存到本机草稿。脚本不执行、不上传书籍；请定期导出独立备份。</p>
+          <p>原文件与修改会自动保存到本机草稿。书内脚本不执行、不上传书籍；请定期导出独立备份。</p>
           <button className="text-button" disabled={busy} onClick={() => void openDemo()}>载入示例 EPUB ↗</button><br />
+          <button className="text-button" disabled={busy} onClick={() => void openDemo(true)}>载入综合测试 EPUB ↗</button><br />
           <button className="text-button" disabled={busy} onClick={() => void resetExample()}>重新载入 XHTML 示例 ↗</button>
         </div>
       </aside>
 
       <main className="main-workspace">
+        {searchOpen && <SearchPanel files={searchableFiles} focusKey={searchFocusKey} disabled={busy || composing || readingComposing || !!edit} onLocate={locateSearchHit} onClose={() => setSearchOpen(false)} />}
         <div className="document-bar">
           <div className="breadcrumbs">{book ? book.title : '文档'} <span>/</span> <strong>{filename}</strong>{dirty && <span className="modified">{book ? `${book.changes.size} 个文件已修改` : '已修改'}</span>}</div>
           {book && <div className="book-controls"><select aria-label="选择书内文件" value={filename} disabled={busy} onChange={event => switchFile(event.target.value)}>
             {book.manifest.filter(item => ['application/xhtml+xml', 'text/css'].includes(item.mediaType)).map(item => <option key={item.id} value={item.path}>{item.path.split('/').at(-1)}</option>)}
-          </select><button disabled={busy} onClick={() => setIssues(checkBook(book))}>检查书籍</button></div>}
+          </select>
+            <button aria-label="上一章" title="按 EPUB 阅读顺序打开上一章" disabled={busy || composing || readingComposing || !!edit || spineIndex <= 0} onClick={() => stepChapter(-1)}>上一章</button>
+            <button aria-label="下一章" title="按 EPUB 阅读顺序打开下一章" disabled={busy || composing || readingComposing || !!edit || spineIndex < 0 || spineIndex >= book.spine.length - 1} onClick={() => stepChapter(1)}>下一章</button>
+            <button disabled={busy} onClick={() => setIssues(checkBook(book))}>检查书籍</button></div>}
           <span className={`sync-badge ${error ? 'error' : synced ? 'synced' : 'pending'}`} role="status">
             <i />{error ? '预览未同步' : synced ? '预览已同步' : composing ? '输入中' : '等待同步'}
           </span>
+          <button disabled={busy || !!isCss} aria-expanded={outlineOpen && !isCss} onClick={() => setOutlineOpen(open => !open)}>章节大纲</button>
         </div>
+        {outlineOpen && !isCss && <ChapterOutline outline={outline} selected={selected} disabled={!synced || busy || !!edit || readingComposing}
+          onLocate={locateHeading} onClose={() => setOutlineOpen(false)} />}
         <div className="draft-status-bar"><span className={`draft-status ${draftStatus}`} role="status">{
           draftStatus === 'saved' ? '草稿已保存到本机' : draftStatus === 'saving' ? '正在保存草稿…' : draftStatus === 'pending' ? '草稿待保存' : draftStatus === 'failed' ? '草稿未保存' : draftStatus === 'conflict' ? '草稿保存已暂停' : '编辑后自动保存本机草稿'
-        }</span><div><button disabled={busy || composing || readingComposing} onClick={saveDraftNow}>{draftStatus === 'failed' ? '重试保存' : '保存草稿'}</button>
-          {draftSession && <button disabled={busy || composing || readingComposing} onClick={saveDraftCopy}>另存草稿副本</button>}</div></div>
+        }</span><div><button disabled={busy || composing || readingComposing} title="保存本机草稿（Ctrl / ⌘ + S），不导出文件" aria-keyshortcuts="Control+S Meta+S" onClick={saveDraftNow}>{draftStatus === 'failed' ? '重试保存' : '保存草稿'}</button>
+          {draftSession && <button disabled={busy || composing || readingComposing} onClick={saveDraftCopy}>另存草稿副本</button>}
+          {book && <button disabled={busy} aria-expanded={changesOpen} onClick={() => setChangesOpen(open => !open)}>修改清单</button>}</div></div>
+        {book && changesOpen && <BookChanges book={book} disabled={busy || composing || readingComposing || !!edit} onOpenFile={openChangedFile} onClose={() => setChangesOpen(false)} />}
         {(storageError || externalUpdate) && <div className="draft-alert workspace-draft-alert" role="alert"><strong>{storageError || '另一个页面更新或删除了此草稿，当前界面仍是旧版本。继续修改时不会自动覆盖；请恢复最新草稿或另存副本。'}</strong>
           <small>草稿不是独立备份。未提交文字可复制或备份；无效源码也可下载备份，修正后再导出 EPUB。</small>
           <button disabled={busy} onClick={() => setDraftPanelOpen(true)}>查看本地草稿</button></div>}
         {issues && <section className="check-panel" aria-label="检查结果"><div className="check-title"><strong>{issues.length ? `基础检查：${issues.filter(issue => issue.level === 'error').length} 个错误，${issues.filter(issue => issue.level === 'warning').length} 个警告` : '基础检查通过（不代替 EPUBCheck）'}</strong><button onClick={() => setIssues(null)}>关闭检查</button></div>
-          {issues.map((issue, index) => <p key={index} className={`issue-${issue.level}`}><span>{issue.level === 'error' ? '错误' : '警告'}</span><strong>{issue.path}</strong> — {issue.message}</p>)}
+          {!!issues.length && <p className="check-help">点击文件路径打开源码，手动修复后重新检查；不自动修改，也不定位到具体错误字符。</p>}
+          {issues.map((issue, index) => <p key={index} className={`issue-${issue.level}`}><span>{issue.level === 'error' ? '错误' : '警告'}</span>
+            {canOpenIssue(issue) ? <button className="issue-file" aria-label={`打开检查文件 ${issue.path}`} disabled={busy || composing || readingComposing || !!edit}
+              title="打开相关文件源码" onClick={() => openIssue(issue)}>{issue.path}</button> : <strong>{issue.path}<small>（当前不可编辑）</small></strong>} — {issue.message}</p>)}
         </section>}
         <div className="mobile-tabs" aria-label="切换编辑视图">
           <button aria-pressed={mobileView === 'code'} onClick={() => {
@@ -464,39 +779,70 @@ export default function App() {
           }}>代码</button>
           <button aria-pressed={mobileView === 'reading'} onClick={() => setMobileView('reading')}>阅读</button>
         </div>
-        <div className={`split-view show-${mobileView}`}>
+        <ResizableSplit view={mobileView} disabled={busy || composing || readingComposing}>
           <section className="code-pane" aria-label="代码视图">
             <div className="pane-header"><div><span className="pane-symbol">〈/〉</span><h2>代码视图</h2><span className="pane-meta">{isCss ? 'CSS' : 'XHTML'}</span></div>
               <div className="history-actions">
+                <button disabled={busy || composing || readingComposing || !!edit} onClick={openSourceJump} title="跳转到源码行（Ctrl / ⌘ + Alt + G）" aria-keyshortcuts="Control+Alt+G Meta+Alt+G">跳转行</button>
+                <button disabled={busy || composing || readingComposing} onClick={() => setComparisonOpen(true)}>原文对照</button>
+                <button disabled={busy || composing || readingComposing || !!edit || !currentFileDirty} onClick={openSourceRestore} title="确认后只恢复当前文件的导入原文，可一次撤销">恢复原文</button>
                 <button disabled={busy || composing} onClick={() => downloadTextBackup(source, filename.split('/').at(-1)!)} title="下载当前文件源码（允许语法错误）">源码备份</button>
-                <button disabled={busy} onClick={() => { if (editor.current) undo(editor.current.view); }} title="撤销（Ctrl / ⌘ + Z）">撤销</button>
-                <button disabled={busy} onClick={() => { if (editor.current) redo(editor.current.view); }} title="重做">重做</button>
+                <button aria-label="撤销" aria-describedby="source-history-help" disabled={busy || composing || readingComposing || !history.undo}
+                  onClick={() => runSourceHistory('undo')} title={history.undo ? `当前文件可撤销 ${history.undo} 步源码修改（Ctrl / ⌘ + Z）` : '当前文件没有可撤销的源码修改'}
+                  aria-keyshortcuts="Control+Z Meta+Z">撤销<span className="history-count" aria-hidden="true">{history.undo}</span></button>
+                <button aria-label="重做" aria-describedby="source-history-help" disabled={busy || composing || readingComposing || !history.redo}
+                  onClick={() => runSourceHistory('redo')} title={history.redo ? `当前文件可重做 ${history.redo} 步源码修改（Ctrl + Y / ⌘ + Shift + Z）` : '当前文件没有可重做的源码修改'}
+                  aria-keyshortcuts="Control+Y Meta+Shift+Z">重做<span className="history-count" aria-hidden="true">{history.redo}</span></button>
+                <span id="source-history-help" className="visually-hidden">当前文件有 {history.undo} 步可撤销、{history.redo} 步可重做的源码修改。连续输入可能合为一步；不包含未提交阅读文字，刷新恢复草稿不恢复历史。</span>
               </div>
             </div>
+            {!isCss && <div className="text-format-actions"><button disabled={!synced || busy || !!edit || composing || readingComposing || !formatNode} onClick={() => formatSelectedText('strong')}>加粗</button>
+              <button disabled={!synced || busy || !!edit || composing || readingComposing || !formatNode} onClick={() => formatSelectedText('em')}>强调</button>
+              <button title="移除光标所在的整个无属性 strong/em 标签对，不只是选中文字" disabled={!synced || busy || !!edit || composing || readingComposing || !removableFormat} onClick={removeTextFormat}>移除内联格式</button>
+              <button title="只拆分无属性的纯文本 p，在文字中间放置一个光标" disabled={!synced || busy || !!edit || composing || readingComposing || !splitNode} onClick={splitSelectedParagraph}>拆分段落</button>
+               <button title="与紧邻的无属性纯文本 p 合并，不自动添加空格" disabled={!synced || busy || !!edit || composing || readingComposing || !mergeNodes} onClick={mergeSelectedParagraph}>合并下一段</button>
+               <button title="与上一段紧邻的无属性同前缀纯文本 p 交换，不跨注释或其他结构" disabled={!synced || busy || !!edit || composing || readingComposing || !moveUpNodes} onClick={() => moveSelectedParagraph('up')}>段落上移</button>
+               <button title="与下一段紧邻的无属性同前缀纯文本 p 交换，不跨注释或其他结构" disabled={!synced || busy || !!edit || composing || readingComposing || !moveDownNodes} onClick={() => moveSelectedParagraph('down')}>段落下移</button>
+               <span>选中文字加格式；单一光标操作纯文本段落</span></div>}
             <CodeEditor key={editorKey} initialSource={source} initialState={sessions.current.get(filename)}
-              initialSelection={codeSelection} language={isCss ? 'css' : 'xml'} disabled={busy} onState={state => {
+              initialSelection={codeSelection} language={isCss ? 'css' : 'xml'} lineWrapping={sourceWrapping} showWhitespace={sourceWhitespace} fontZoom={sourceZoom} disabled={busy} onState={state => {
                 sessions.current.set(filename, state);
+                const undoSteps = undoDepth(state), redoSteps = redoDepth(state);
+                setHistoryDepths(current => current.editorKey === editorKey && current.undo === undoSteps && current.redo === redoSteps ? current :
+                  { editorKey, undo: undoSteps, redo: redoSteps });
+                setCodeRangeCount(state.selection.ranges.length);
                 const { anchor, head } = state.selection.main;
                 setCodeSelection(current => current.anchor === anchor && current.head === head ? current : { anchor, head });
+                const location = sourceLocation(state.doc, head);
+                setCursorLocation(current => current.line === location.line && current.column === location.column ? current : location);
               }} handle={editor} onChange={changeSource}
-              onComposition={setComposing} onCursor={offset => {
-                if (!synced || isCss || !preview || edit) return;
-                const node = preview.chapter.nodes.filter(item => /^p$|^h[1-6]$/.test(item.name) && item.from <= offset && offset <= item.to)
-                  .sort((a, b) => (a.to - a.from) - (b.to - b.from))[0];
-                setSelected(node?.id ?? null);
+              onComposition={setComposing} onCursor={(offset, docChanged) => {
+                if (isCss || edit) return;
+                // Changed-document offsets cannot be looked up in the previous preview's map.
+                if (docChanged || !synced || !preview || sourceCursorToSync.current?.editorKey === editorKey) {
+                  sourceCursorToSync.current = { editorKey, offset }; return;
+                }
+                setSelected(sourceBlockAtOffset(preview.chapter, offset)?.id ?? null);
               }} />
-            <div className="pane-footer"><span>UTF-8</span><span>{source.length.toLocaleString()} 字符 · v{revision}</span></div>
+            <div className="pane-footer"><span>UTF-8</span><label className="source-zoom">字号 <select aria-label="源码字号" value={sourceZoom} disabled={busy || composing || readingComposing} onChange={event => setSourceZoom(Number(event.target.value))}>
+              {[100, 115, 130, 150].map(value => <option key={value} value={value}>{value}%</option>)}</select></label><button className="cursor-position" aria-pressed={sourceWrapping} disabled={busy || composing || readingComposing} title="仅改变源码显示；关闭后可横向滚动，不插入换行" onClick={() => setSourceWrapping(wrapping => !wrapping)}>自动换行</button><button className="cursor-position" aria-pressed={sourceWhitespace} disabled={busy || composing || readingComposing} title="普通空格显示为点，Tab 显示为箭头；不修改字符，不标记换行或其他空白" onClick={() => setSourceWhitespace(visible => !visible)}>显示空白</button><button className="cursor-position" aria-label="源码光标位置" title="点击跳转到行和列" disabled={busy || composing || readingComposing || !!edit} onClick={openSourceJump}>第 {cursorLocation.line} 行 · 第 {cursorLocation.column} 列</button><span>{source.length.toLocaleString()} 字符 · v{revision}</span></div>
           </section>
 
           <section className="reading-pane" aria-label="阅读视图">
             <div className="pane-header"><div><span className="pane-symbol">▤</span><h2>阅读视图</h2><span className="pane-meta">连续滚动</span></div>
-              <span className="view-only">隔离预览</span>
+              <label className="reading-zoom">缩放 <select aria-label="阅读缩放" value={readingZoom} onChange={event => setReadingZoom(Number(event.target.value))}>
+                {[75, 90, 100, 110, 125, 150].map(value => <option key={value} value={value}>{value}%</option>)}
+              </select></label>
             </div>
-            {error && <div className="error-banner" role="alert"><strong>源码暂时无法解析</strong><p>{error}</p>
-              <small>{preview ? '下面保留上一次有效预览，阅读侧编辑与源码定位已停用。' : '请在代码视图修正文档。'}</small></div>}
-            {preview ? <ReadingPreview key={isCss ? lastChapter : filename} html={preview.html} selected={selected} onSelect={id => selectNode(id)} onNavigate={navigateBook} fragment={fragment} navigationKey={navigationKey}
+            {error && <div className="error-banner" role="alert"><strong>{previewFailure ? '阅读预览暂不可用' : '源码暂时无法解析'}</strong><p>{error}</p>
+              <small>{preview ? '下面保留上一次有效预览，阅读侧编辑与从阅读侧定位源码已停用。' : previewFailure ? '原书资源与源码仍保留，可切换其他章节或备份源码。' : '请在代码视图修正文档。'}</small>
+              {syntaxDiagnostic && !isCss && <div className="source-error-location"><span>源码位置：第 {syntaxDiagnostic.line} 行 · 第 {syntaxDiagnostic.column} 列（UTF-16）</span>
+                <button disabled={!diagnosticCurrent || busy || composing || readingComposing || !!edit} onClick={locateSyntaxError}>定位解析错误</button>
+                <small>{diagnosticCurrent ? '这是解析器报告处，问题可能出现在此前；只定位，不自动修复。' : '诊断已过期，等待当前源码的最新诊断。'}</small></div>}
+            </div>}
+            {preview ? <ReadingPreview key={isCss ? lastChapter : filename} html={preview.html} zoom={readingZoom} selected={selected} onSelect={id => selectNode(id)} onNavigate={navigateBook} fragment={fragment} navigationKey={navigationKey}
               initialScroll={readingScroll} onScroll={position => { setReadingScroll(position); readingPositions.current.set(isCss ? lastChapter : filename, position); }} />
-              : <div className="empty-preview">等待有效的 XHTML 文档…</div>}
+              : <div className="empty-preview">{previewFailure ? '该章节暂不预览，原源码仍保留。' : '等待有效的 XHTML 文档…'}</div>}
             {edit ? <div className="inline-editor">
               <div className="edit-caption"><label htmlFor="paragraph-text">编辑段落文字</label><span>单次提交 · 局部修改</span></div>
               <textarea id="paragraph-text" ref={textarea} value={edit.text} rows={3} disabled={busy}
@@ -526,11 +872,19 @@ export default function App() {
               </div>
             </div>}
           </section>
-        </div>
+        </ResizableSplit>
         <footer className="workspace-footer"><span role="status">{notice || '草稿仅保存在当前浏览器。请确认保存状态，并定期导出；恢复草稿不会恢复撤销历史。'}</span>
           <span className="footer-version">LOCAL / 0.3</span></footer>
       </main>
     </div>
+    {contents && <ContentsDialog open={contentsOpen} onClose={() => setContentsOpen(false)} report={contents} activePath={filename}
+      disabled={busy || composing || readingComposing || !!edit} onNavigate={navigateContents} />}
+    {book && <BookInfo book={book} open={bookInfoOpen} onClose={() => setBookInfoOpen(false)} />}
+    {comparisonOpen && <SourceComparison filename={filename} original={originalSource} current={source} pending={!!edit} onClose={() => setComparisonOpen(false)} />}
+    {sourceRestore && <RestoreSource filename={sourceRestore.filename} originalLength={sourceRestore.original.length} currentLength={sourceRestore.current.length}
+      disabled={busy || composing || readingComposing || !!edit} onRestore={restoreCurrentSource} onClose={() => setSourceRestore(null)} />}
+    {sourceJump && <GoToSource filename={sourceJump.filename} initial={sourceJump.initial} lines={sourceJump.lines}
+      disabled={busy || composing || readingComposing || !!edit} onJump={jumpToSource} onClose={() => setSourceJump(null)} />}
     <DraftPanel open={draftPanelOpen} drafts={localDrafts.drafts} currentId={draftSession?.id} busy={busy} error={localDrafts.error || draftActionError || (draftPanelOpen ? persistence.message : '')}
       onClose={() => { setDraftPanelOpen(false); setDraftActionError(''); }} onRestore={draft => void restoreDraft(draft)} onDelete={draft => void deleteDraft(draft)} onRetry={() => { setDraftActionError(''); localDrafts.retry(); }} />
   </div>;

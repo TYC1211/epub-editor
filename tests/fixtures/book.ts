@@ -23,7 +23,7 @@ export async function createFixture(overrides: Record<string, string | Uint8Arra
     [paths.nav]: navigation,
     [paths.css]: '@import "parts/type.css"; .accent { color: rgb(45, 110, 70); } body { background-image: url("../Images/pixel.png"); background-repeat: no-repeat; }',
     [paths.importedCss]: 'body { font-size: 18px; } h1 { letter-spacing: 1px; }',
-    [paths.image]: new Uint8Array(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==', 'base64')),
+    [paths.image]: new Uint8Array(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGPQzXP7DwADjgHhloKFrwAAAABJRU5ErkJggg==', 'base64')),
   };
   for (const [path, content] of Object.entries(overrides)) {
     if (content === null) delete entries[path];

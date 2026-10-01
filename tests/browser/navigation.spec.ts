@@ -1,0 +1,25 @@
+import { expect, test } from '@playwright/test';
+import { createFixture, navigation, paths } from '../fixtures/book';
+
+test('sidebar directory opens the target chapter and anchor', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'toc.epub', mimeType: 'application/epub+zip', buffer: Buffer.from(await createFixture()) });
+  await page.locator('.sidebar').getByRole('navigation', { name: '书籍目录' }).getByRole('button', { name: '第二章', exact: true }).click();
+  await expect(page.frameLocator('iframe').getByText('第二章的原始文字。', { exact: true })).toBeVisible();
+  await expect(page.frameLocator('iframe').locator('[data-selected]')).toHaveText('第二章 · 保留原文');
+});
+
+test('mobile directory shows nested headings and jumps without changing the book', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 }); await page.goto('/');
+  const nested = navigation.replace('<li><a href="Text/one.xhtml#start">第一章</a></li>', '<li><span>第一部</span><ol><li><a href="Text/one.xhtml#start">第一章</a></li></ol></li>');
+  await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'toc.epub', mimeType: 'application/epub+zip', buffer: Buffer.from(await createFixture({ [paths.nav]: nested })) });
+  await expect(page.frameLocator('iframe').getByText('第一章的原始文字。', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '书籍目录', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '书籍目录' });
+  await expect(dialog.getByText('第一部', { exact: true })).toBeVisible();
+  await dialog.getByRole('button', { name: '第二章', exact: true }).click();
+  await expect(dialog).not.toBeVisible();
+  await expect(page.frameLocator('iframe').getByText('第二章的原始文字。', { exact: true })).toBeVisible();
+  await expect(page.locator('.modified')).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});

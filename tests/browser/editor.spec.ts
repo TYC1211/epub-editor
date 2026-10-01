@@ -71,7 +71,8 @@ test('untrusted scripts, styles, URLs and events do not reach the preview', asyn
   await expect(frame(page).getByText('安全文字', { exact: true })).toBeVisible();
   await frame(page).getByText('安全文字', { exact: true }).click();
   await expect(page).toHaveTitle('页间 · EPUB 编辑器原型');
-  await expect(frame(page).locator('script,img,iframe')).toHaveCount(0);
+  await expect(frame(page).locator('script:not([data-preview-bridge]),img,iframe')).toHaveCount(0);
+  await expect(frame(page).locator('script[data-preview-bridge]')).toHaveCount(1);
   expect(external).toEqual([]);
 });
 
@@ -125,10 +126,17 @@ test('composition pauses preview refresh and blocks premature commit', async ({ 
   await frame(page).getByText(paragraphText, { exact: true }).click();
   await page.getByRole('button', { name: '编辑文字', exact: true }).click();
   const input = page.getByLabel('编辑段落文字');
-  await input.dispatchEvent('compositionstart');
-  await input.fill('组合输入完成后的文字');
+  await input.evaluate(element => element.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true })));
   await expect(page.getByRole('button', { name: '完成编辑' })).toBeDisabled();
-  await input.dispatchEvent('compositionend');
+  // Firefox fill() generates a native compositionend. Simulate the intermediate input explicitly instead.
+  await input.evaluate((element: HTMLTextAreaElement, text) => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(element, text);
+    element.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertCompositionText', data: text, isComposing: true }));
+  }, '组合输入完成后的文字');
+  await expect(input).toHaveValue('组合输入完成后的文字');
+  await expect(page.getByRole('button', { name: '完成编辑' })).toBeDisabled();
+  await expect(page.locator('.cm-content')).not.toContainText('组合输入完成后的文字');
+  await input.evaluate(element => element.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '组合输入完成后的文字' })));
   await page.getByRole('button', { name: '完成编辑' }).click();
   await expect(frame(page).getByText('组合输入完成后的文字', { exact: true })).toBeVisible();
 });

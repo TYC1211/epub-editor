@@ -11,6 +11,25 @@ export interface BookResources {
   dispose: () => void;
 }
 
+export const MAX_PREVIEW_RESOURCE_CHARACTERS = 16_000_000;
+export class PreviewResourceError extends Error {
+  constructor(message: string) { super(message); this.name = 'PreviewResourceError'; }
+}
+
+/** Bound data-URL expansion per preview, including repeated images and CSS imports. */
+export function budgetPreviewResources(resources: BookResources, maximum = MAX_PREVIEW_RESOURCE_CHARACTERS): BookResources {
+  let characters = 0;
+  const count = (url: string | null) => {
+    if (!url) return;
+    if (characters + url.length > maximum) throw new PreviewResourceError('预览资源展开超过安全限制；仅停止预览，原书资源仍保留。');
+    characters += url.length;
+  };
+  return { ...resources,
+    url(base, href) { const url = resources.url(base, href); count(url); return url; },
+    owns(url) { const owned = resources.owns(url); if (owned) count(url); return owned; },
+  };
+}
+
 export function createBookResources(book: BookProject): BookResources {
   const urls = new Map<string, string>();
   return {
@@ -23,13 +42,20 @@ export function createBookResources(book: BookProject): BookResources {
       if (!item || !bytes || !supportedAssets.has(item.mediaType)) return null;
       let url = urls.get(ref.path);
       if (!url) {
-        url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: item.mediaType }));
+        const prefix = `data:${item.mediaType};base64,`;
+        if (prefix.length + Math.ceil(bytes.length / 3) * 4 > MAX_PREVIEW_RESOURCE_CHARACTERS) {
+          throw new PreviewResourceError(`单个预览资源超过安全限制，原文件仍保留：${ref.path}`);
+        }
+        // Data URLs remain usable in an opaque-origin sandbox; parent-origin blob URLs do not.
+        let binary = '';
+        for (let from = 0; from < bytes.length; from += 32_768) binary += String.fromCharCode(...bytes.subarray(from, from + 32_768));
+        url = prefix + btoa(binary);
         urls.set(ref.path, url);
       }
       return url;
     },
     owns(url) { return [...urls.values()].includes(url); },
-    dispose() { urls.forEach(url => URL.revokeObjectURL(url)); urls.clear(); },
+    dispose() { urls.clear(); },
   };
 }
 

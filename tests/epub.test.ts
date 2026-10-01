@@ -3,7 +3,7 @@ import JSZip from 'jszip';
 import { bookText, checkBook, exportEpub, importEpub, updateBookText } from '../src/core/epub';
 import { resolveBookReference } from '../src/core/paths';
 import { inspectZip, ZIP_LIMITS } from '../src/core/zip';
-import { createBookResources, previewCss } from '../src/core/resources';
+import { budgetPreviewResources, createBookResources, MAX_PREVIEW_RESOURCE_CHARACTERS, previewCss } from '../src/core/resources';
 import { chapterOne, createFixture, paths } from './fixtures/book';
 
 describe('EPUB project and round trip', () => {
@@ -90,12 +90,46 @@ describe('EPUB project and round trip', () => {
     try {
       const css = previewCss(book, paths.css, resources);
       expect(css).toContain('font-size:18px');
-      expect(css).toContain('blob:');
+      expect(css).toContain('data:image/png;base64,');
       expect(css).not.toContain('@import');
-      expect(bookText(book, paths.css)).not.toContain('blob:');
+      expect(bookText(book, paths.css)).not.toContain('data:image/png;base64,');
       const external = updateBookText(book, paths.css, '@import "https://example.com/remote.css"; p { background: url("https://example.com/image.png"); }');
       expect(previewCss(external, paths.css, resources)).not.toContain('example.com');
     } finally { resources.dispose(); }
+  });
+
+  it('creates owned data URLs from supported book bytes only and releases them on dispose', async () => {
+    const book = await importEpub(await createFixture(), 'test.epub');
+    const resources = createBookResources(book);
+    const url = resources.url(paths.one, '../Images/pixel.png')!;
+    expect(url).toMatch(/^data:image\/png;base64,/);
+    expect(new Uint8Array(Buffer.from(url.split(',')[1], 'base64'))).toEqual(book.originalEntries.get(paths.image));
+    expect(resources.owns(url)).toBe(true);
+    expect(resources.url(paths.one, url)).toBeNull();
+    expect(resources.url(paths.one, 'https://example.com/pixel.png')).toBeNull();
+    expect(resources.owns('data:image/svg+xml,<svg/>')).toBe(false);
+    resources.dispose(); expect(resources.owns(url)).toBe(false);
+  });
+
+  it('bounds repeated resource expansion per preview, including already rewritten CSS URLs', async () => {
+    const book = await importEpub(await createFixture(), 'test.epub');
+    const resources = createBookResources(book), url = resources.url(paths.one, '../Images/pixel.png')!;
+    const bounded = budgetPreviewResources(resources, url.length * 2);
+    expect(bounded.url(paths.one, '../Images/pixel.png')).toBe(url);
+    expect(bounded.owns(url)).toBe(true);
+    expect(() => bounded.url(paths.one, '../Images/pixel.png')).toThrow('预览资源展开');
+    expect(() => previewCss(book, paths.css, budgetPreviewResources(resources, url.length - 1))).toThrow('预览资源展开');
+    expect(budgetPreviewResources(resources, url.length).url(paths.one, '../Images/pixel.png')).toBe(url);
+    expect(book.changes.size).toBe(0); resources.dispose();
+  });
+
+  it('rejects an oversized single resource before building its base64 representation', async () => {
+    const book = await importEpub(await createFixture(), 'test.epub');
+    const entries = new Map(book.originalEntries);
+    entries.set(paths.image, new Uint8Array(MAX_PREVIEW_RESOURCE_CHARACTERS / 4 * 3));
+    const resources = createBookResources({ ...book, originalEntries: entries });
+    expect(() => resources.url(paths.one, '../Images/pixel.png')).toThrow('单个预览资源');
+    expect(book.changes.size).toBe(0); resources.dispose();
   });
 
   it('rejects EPUB 2, fixed layout and encrypted resources without changing other projects', async () => {

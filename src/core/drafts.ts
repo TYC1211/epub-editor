@@ -129,7 +129,14 @@ export class DraftDatabase extends Dexie {
 export class DraftRepository {
   constructor(readonly db = new DraftDatabase()) {}
 
+  private assertStorageAvailable() {
+    // Dexie's Safari readiness probe can remain pending when the API is absent.
+    // Fail before opening the database so the UI never claims to be saving indefinitely.
+    if (typeof globalThis.indexedDB?.open !== 'function') throw new Error('浏览器未提供可用的 IndexedDB，本机草稿不可用');
+  }
+
   async list(): Promise<DraftSummary[]> {
+    this.assertStorageAvailable();
     const heads = await this.db.heads.orderBy('updatedAt').reverse().toArray();
     for (const head of heads) {
       assertText(head.id, 128); assertText(head.filename, 1024); assertText(head.title, 4096);
@@ -140,10 +147,12 @@ export class DraftRepository {
   }
 
   async matching(originId: string): Promise<DraftSummary | undefined> {
+    this.assertStorageAvailable();
     return (await this.db.heads.where('originId').equals(originId).sortBy('updatedAt')).at(-1);
   }
 
   async save(id: string, origin: DraftOrigin, snapshot: DraftSnapshot, expectedVersion: number): Promise<DraftRecord> {
+    this.assertStorageAvailable();
     validateSnapshot(snapshot);
     return this.db.transaction('rw', this.db.origins, this.db.drafts, this.db.heads, async () => {
       const current = await this.db.drafts.get(id);
@@ -161,6 +170,7 @@ export class DraftRepository {
   }
 
   async restore(id: string): Promise<RestoredDraft> {
+    this.assertStorageAvailable();
     const { record, origin: storedOrigin } = await this.db.transaction('r', this.db.origins, this.db.drafts, async () => {
       const record = await this.db.drafts.get(id);
       if (!record) throw new Error('草稿已不存在，请刷新草稿列表。');
@@ -205,6 +215,7 @@ export class DraftRepository {
   }
 
   async remove(id: string, expectedVersion: number): Promise<void> {
+    this.assertStorageAvailable();
     await this.db.transaction('rw', this.db.origins, this.db.drafts, this.db.heads, async () => {
       const record = await this.db.drafts.get(id);
       if (!record) return;

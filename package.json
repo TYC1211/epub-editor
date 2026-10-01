@@ -7,9 +7,13 @@
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
-    "test:e2e": "playwright test",
+    "test:e2e": "playwright test --project=chromium",
+    "test:e2e:firefox": "playwright test --project=firefox",
+    "test:e2e:webkit": "playwright test --project=webkit",
+    "test:e2e:all": "playwright test",
     "preview": "vite preview --host 127.0.0.1",
     "demo": "node --experimental-strip-types scripts/create-demo.mjs",
+    "test:fixture": "node scripts/create-test-epub.mjs",
     "check:epub": "node scripts/check-epub.mjs"
   },
   "dependencies": {

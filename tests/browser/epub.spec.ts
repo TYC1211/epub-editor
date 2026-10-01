@@ -24,7 +24,7 @@ test('imports spine order, local CSS imports and images', async ({ page }) => {
   await expect(page.locator('.book-files .file-item').first()).toHaveAttribute('title', paths.one);
   await expect(frame(page).locator('.accent')).toHaveCSS('color', 'rgb(45, 110, 70)');
   await expect(frame(page).locator('body')).toHaveCSS('font-size', '18px');
-  await expect(frame(page).getByAltText('测试图片')).toHaveAttribute('src', /^blob:/);
+  await expect(frame(page).getByAltText('测试图片')).toHaveAttribute('src', /^data:image\/png;base64,/);
   await expect.poll(() => frame(page).getByAltText('测试图片').evaluate((element: HTMLImageElement) => element.naturalWidth)).toBe(1);
   expect(external).toEqual([]);
 });
@@ -56,6 +56,8 @@ test('chapter switch preserves edits and per-file history; export keeps all othe
     if (path === paths.one) expect(new TextDecoder().decode(bytes)).toBe(chapterOne.replace('原始文字', '新文字'));
     else expect(bytes).toEqual(await originalZip.files[path].async('uint8array'));
     expect(new TextDecoder().decode(bytes)).not.toContain('blob:');
+    expect(new TextDecoder().decode(bytes)).not.toContain('data:image/png;base64,');
+    expect(new TextDecoder().decode(bytes)).not.toContain('data-preview-bridge');
   }
 });
 
@@ -98,6 +100,9 @@ test('blocks export if a previously edited chapter is invalid', async ({ page })
   await page.getByRole('button', { name: '导出 EPUB', exact: true }).click();
   await expect(page.getByText('检查发现错误，已阻止导出。请查看检查结果。')).toBeVisible();
   await expect(page.getByRole('region', { name: '检查结果' })).toContainText(paths.one);
+  await page.getByRole('region', { name: '检查结果' }).getByRole('button', { name: `打开检查文件 ${paths.one}`, exact: true }).click();
+  await expect(page.getByLabel('选择书内文件')).toHaveValue(paths.one);
+  await expect(page.getByText('源码暂时无法解析')).toBeVisible();
 });
 
 test('rejects encrypted import while retaining the current book', async ({ page }) => {
@@ -127,7 +132,8 @@ test('book preview blocks remote CSS imports, URLs and script execution', async 
   const modified = chapterOne.replace('<body>', '<body onload="parent.document.title=\'ATTACK\'"><script>parent.document.title="ATTACK"</script><style>p::after { content: "&lt;/style&gt;&lt;script&gt;bad&lt;/script&gt;"; }</style><img src="https://example.com/pixel" />');
   await importBook(page, await createFixture({ [paths.one]: modified,
     [paths.css]: '@import "https://example.com/remote.css"; .accent { color: rgb(45,110,70); background:url("https://example.com/pixel"); }' }));
-  await expect(frame(page).locator('script,iframe')).toHaveCount(0);
+  await expect(frame(page).locator('script:not([data-preview-bridge]),iframe')).toHaveCount(0);
+  await expect(frame(page).locator('script[data-preview-bridge]')).toHaveCount(1);
   await expect(frame(page).locator('img[src^="https:"]')).toHaveCount(0);
   await expect(page).toHaveTitle('页间 · EPUB 编辑器原型');
   expect(external).toEqual([]);

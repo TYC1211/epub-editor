@@ -28,7 +28,7 @@ async function stored(page: Page) {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open('page-between-drafts'); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error);
     });
-    const records = await new Promise<Array<{ id: string; originId: string; version: number; snapshot: { source: string; pending: { text: string } | null } }>>((resolve, reject) => {
+    const records = await new Promise<Array<{ id: string; originId: string; version: number; snapshot: { source: string; readingScroll: number; pending: { text: string } | null } }>>((resolve, reject) => {
       const request = db.transaction('drafts').objectStore('drafts').getAll(); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error);
     });
     const originals = await new Promise<number>((resolve, reject) => {
@@ -60,7 +60,7 @@ test('restores EPUB chapter and CSS changes, last file and original resources', 
   await page.locator(`.book-files button[title="${paths.one}"]`).click();
   await expect(frame(page).getByText('第一章的已保存文字。', { exact: true })).toBeVisible();
   await expect(frame(page).locator('.accent')).toHaveCSS('color', 'rgb(12, 34, 180)');
-  await expect(frame(page).getByAltText('测试图片')).toHaveAttribute('src', /^blob:/);
+  await expect(frame(page).getByAltText('测试图片')).toHaveAttribute('src', /^data:image\/png;base64,/);
 });
 
 test('restores uncommitted visual text without applying it to source', async ({ page }) => {
@@ -173,8 +173,9 @@ test('reimporting identical original bytes offers the existing draft rather than
   const confirmations: string[] = [];
   page.on('dialog', async dialog => { confirmations.push(dialog.message()); await dialog.accept(); });
   await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'renamed.epub', mimeType: 'application/epub+zip', buffer: Buffer.from(bytes) });
+  // The restored text is also in the old preview; wait for import's asynchronous identity check first.
+  await expect.poll(() => confirmations.some(message => message.includes('这个原始文件已有本机草稿'))).toBe(true);
   await expect(frame(page).getByText('第一章的之前保存的修改。', { exact: true })).toBeVisible();
-  expect(confirmations.some(message => message.includes('这个原始文件已有本机草稿'))).toBe(true);
   expect((await stored(page)).records).toHaveLength(1);
 });
 
@@ -212,17 +213,23 @@ test('restores reading scroll position after reload', async ({ page }) => {
   const long = sample.replace('</body>', '<p>滚动测试段落。</p>'.repeat(80) + '</body>');
   await setSource(page, long);
   await expect(frame(page).getByText('滚动测试段落。', { exact: true })).toHaveCount(80);
+  // DOM readiness precedes the asynchronous bridge initialization and position restoration.
+  await expect(frame(page).locator('html')).toHaveAttribute('data-preview-ready', 'true');
   await frame(page).locator('body').evaluate(() => window.scrollTo(0, 850));
   await expect.poll(() => frame(page).locator('body').evaluate(() => window.scrollY)).toBeGreaterThan(800);
-  await save(page); await page.reload(); await restoreFirst(page);
+  await save(page);
+  await expect.poll(async () => (await stored(page)).records[0]?.snapshot.readingScroll).toBe(850);
+  await page.reload(); await restoreFirst(page);
   await expect(frame(page).getByText('滚动测试段落。', { exact: true })).toHaveCount(80);
+  await expect(frame(page).locator('html')).toHaveAttribute('data-preview-ready', 'true');
   await expect.poll(() => frame(page).locator('body').evaluate(() => window.scrollY)).toBeGreaterThan(800);
 });
 
 test('shows estimated storage pressure and treats persistence denial as nonfatal', async ({ page }) => {
   await page.addInitScript(() => {
-    navigator.storage.estimate = async () => ({ usage: 90 * 1024 * 1024, quota: 100 * 1024 * 1024 });
-    navigator.storage.persist = async () => false;
+    // WebKit may discard the expando properties of a short-lived navigator.storage wrapper.
+    StorageManager.prototype.estimate = async () => ({ usage: 90 * 1024 * 1024, quota: 100 * 1024 * 1024 });
+    StorageManager.prototype.persist = async () => false;
   });
   await page.goto('/'); await page.getByRole('button', { name: '本地草稿', exact: true }).click();
   await expect(panel(page).getByText(/本地存储接近配额上限/)).toBeVisible();

@@ -1,58 +1,61 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { ReadingAnchor } from '../core/readingPosition';
+import { createPreviewDocument, readPreviewEvent, type PreviewSettings } from '../core/previewBridge';
 
 interface Props { html: string; selected: string | null; onSelect: (id: string) => void;
   onNavigate?: (href: string) => void; fragment?: string; navigationKey?: number;
-  initialScroll?: number; onScroll?: (position: number) => void }
+  initialScroll?: number; onScroll?: (position: number) => void; zoom?: number }
 
-export default function ReadingPreview({ html, selected, onSelect, onNavigate, fragment, navigationKey, initialScroll = 0, onScroll }: Props) {
+export default function ReadingPreview({ html, selected, onSelect, onNavigate, fragment, navigationKey, initialScroll = 0, onScroll, zoom = 100 }: Props) {
   const frame = useRef<HTMLIFrameElement>(null);
-  const callbacks = useRef({ selected, onSelect, onNavigate, fragment, onScroll });
+  const callbacks = useRef({ selected, onSelect, onNavigate, fragment, navigationKey, onScroll, zoom });
+  const document = useMemo(() => createPreviewDocument(html, window.location.origin), [html]);
+  const [readyChannel, setReadyChannel] = useState<string | null>(null);
   const scroll = useRef(initialScroll);
-  callbacks.current = { selected, onSelect, onNavigate, fragment, onScroll };
-
-  function highlight(id: string | null, locate: boolean) {
-    const doc = frame.current?.contentDocument;
-    if (!doc) return;
-    doc.querySelectorAll('[data-selected]').forEach(node => node.removeAttribute('data-selected'));
-    if (!id) return;
-    const target = doc.querySelector<HTMLElement>(`[data-source-node="${id}"]`);
-    target?.setAttribute('data-selected', 'true');
-    if (target && locate) {
-      const rect = target.getBoundingClientRect();
-      if (rect.top < 16 || rect.bottom > (frame.current?.clientHeight ?? 0) - 16) {
-        target.scrollIntoView({ block: 'center' });
-      }
-    }
+  const anchor = useRef<ReadingAnchor | null>(null);
+  const appliedNavigation = useRef<string | null>(null);
+  const loading = useRef(true);
+  callbacks.current = { selected, onSelect, onNavigate, fragment, navigationKey, onScroll, zoom };
+  function send(command: object) {
+    // The sandbox has an opaque origin, never allow-same-origin. Channel and Window checks protect replies.
+    frame.current?.contentWindow?.postMessage({ ...command, channel: document.channel }, '*');
   }
-
-  useEffect(() => { highlight(selected, true); }, [selected]);
-  function locateFragment() {
-    const id = callbacks.current.fragment;
-    if (!id) return;
-    const element = frame.current?.contentDocument?.getElementById(id);
-    element?.scrollIntoView({ block: 'center' });
-    if (element?.dataset.sourceNode) callbacks.current.onSelect(element.dataset.sourceNode);
+  function initialize() {
+    const current = callbacks.current;
+    const settings: PreviewSettings = { selected: current.selected, scroll: scroll.current, anchor: anchor.current,
+      zoom: current.zoom, fragment: current.fragment, navigation: `${current.navigationKey ?? 0}:${current.fragment ?? ''}`,
+      appliedNavigation: appliedNavigation.current };
+    send({ type: 'init', settings });
   }
-  useEffect(() => { locateFragment(); }, [fragment, html, navigationKey]);
+  useLayoutEffect(() => {
+    loading.current = true;
+    const receive = (event: MessageEvent) => {
+      const message = readPreviewEvent(event, frame.current?.contentWindow, document);
+      if (!message) return;
+      if (message.type === 'ready') initialize();
+      else if (message.type === 'position') {
+        if (loading.current) setReadyChannel(document.channel);
+        loading.current = false;
+        scroll.current = message.scroll; anchor.current = message.anchor;
+        callbacks.current.onScroll?.(message.scroll);
+      } else if (message.type === 'select') {
+        if (message.navigation !== undefined) {
+          const current = callbacks.current;
+          if (message.navigation !== `${current.navigationKey ?? 0}:${current.fragment ?? ''}`) return;
+          appliedNavigation.current = message.navigation;
+        }
+        callbacks.current.onSelect(message.id);
+      } else if (message.type === 'navigate') callbacks.current.onNavigate?.(message.href);
+    };
+    window.addEventListener('message', receive);
+    return () => window.removeEventListener('message', receive);
+  }, [document]);
+  useEffect(() => { send({ type: 'select', id: selected }); }, [selected]);
+  useEffect(() => { send({ type: 'locate', fragment, navigation: `${navigationKey ?? 0}:${fragment ?? ''}` }); }, [fragment, navigationKey]);
+  useLayoutEffect(() => {
+    if (!loading.current) send({ type: 'zoom', zoom });
+  }, [zoom]);
   return <iframe ref={frame} title="阅读预览" className="reading-frame"
-    sandbox="allow-same-origin" referrerPolicy="no-referrer" srcDoc={html}
-    onLoad={() => {
-      const doc = frame.current?.contentDocument;
-      if (!doc) return;
-      frame.current?.contentWindow?.scrollTo(0, scroll.current);
-      highlight(callbacks.current.selected, false);
-      locateFragment();
-      doc.addEventListener('click', event => {
-        event.preventDefault();
-        const target = event.target as Element;
-        const link = target.closest<HTMLElement>('a[data-book-href]');
-        if (link?.dataset.bookHref) { callbacks.current.onNavigate?.(link.dataset.bookHref); return; }
-        const block = target.closest<HTMLElement>('[data-locatable]');
-        if (block?.dataset.sourceNode) callbacks.current.onSelect(block.dataset.sourceNode);
-      });
-      doc.defaultView?.addEventListener('scroll', () => {
-        scroll.current = doc.defaultView?.scrollY ?? 0;
-        callbacks.current.onScroll?.(Math.min(10_000_000, Math.max(0, Math.round(scroll.current))));
-      });
-    }} />;
+    aria-busy={readyChannel !== document.channel} style={{ visibility: readyChannel === document.channel ? 'visible' : 'hidden' }}
+    sandbox="allow-scripts" referrerPolicy="no-referrer" srcDoc={document.html} onLoad={initialize} />;
 }

@@ -4,6 +4,7 @@ export interface XmlElement {
   name: string;
   namespace: string;
   attributes: Record<string, string>;
+  namespacedAttributes: Record<string, string>;
   children: XmlElement[];
   text: string;
 }
@@ -26,6 +27,7 @@ export function parseXml(source: string): XmlElement {
     if (stack.length >= 96 || ++count > 50_000) throw new Error('XML 节点数或嵌套深度超过处理限制。');
     const node: XmlElement = { name: tag.local, namespace: tag.uri,
       attributes: Object.fromEntries(Object.values(tag.attributes).map(attribute => [attribute.name, attribute.value])),
+      namespacedAttributes: Object.fromEntries(Object.values(tag.attributes).map(attribute => [`${attribute.uri}|${attribute.local}`, attribute.value])),
       children: [], text: '' };
     if (stack.length) stack.at(-1)!.children.push(node);
     else root = node;

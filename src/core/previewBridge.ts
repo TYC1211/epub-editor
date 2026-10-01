@@ -1,0 +1,155 @@
+import { resolveReadingAnchor, type ReadingAnchor } from './readingPosition';
+
+const MAX_SCROLL = 10_000_000;
+const text = (value: unknown, maximum = 2_000_000): value is string => typeof value === 'string' && value.length <= maximum;
+function readingAnchor(value: unknown): value is ReadingAnchor | null {
+  if (value === null) return true;
+  if (!value || typeof value !== 'object') return false;
+  const anchor = value as ReadingAnchor;
+  return !!anchor.block && text(anchor.block.id) && text(anchor.block.text) && text(anchor.previous) && text(anchor.next) &&
+    Number.isSafeInteger(anchor.count) && anchor.count > 0 && anchor.count <= 1_000_000 &&
+    Number.isSafeInteger(anchor.index) && anchor.index >= 0 && anchor.index < anchor.count &&
+    Number.isFinite(anchor.fraction) && Math.abs(anchor.fraction) <= MAX_SCROLL;
+}
+
+type PreviewPayload =
+  { type: 'ready' } |
+  { type: 'position'; scroll: number; anchor: ReadingAnchor | null } |
+  { type: 'select'; id: string; navigation?: string } |
+  { type: 'navigate'; href: string };
+export type PreviewEvent = PreviewPayload & { channel: string };
+export interface PreviewDocument { html: string; channel: string; nodes: Set<string>; links: Set<string> }
+export interface PreviewSettings {
+  selected: string | null; scroll: number; anchor: ReadingAnchor | null; zoom: number;
+  fragment?: string; navigation: string; appliedNavigation: string | null;
+}
+
+/** Opaque-origin frames require '*' as the destination, so authenticate source, origin and load channel. */
+export function readPreviewEvent(event: Pick<MessageEvent, 'source' | 'origin' | 'data'>, target: Window | null | undefined, document: PreviewDocument): PreviewEvent | null {
+  if (!target || event.source !== target || event.origin !== 'null') return null;
+  const data = event.data as Partial<PreviewEvent> | null;
+  if (!data || typeof data !== 'object' || data.channel !== document.channel) return null;
+  if (data.type === 'ready') return data as PreviewEvent;
+  if (data.type === 'position' && Number.isSafeInteger(data.scroll) && data.scroll! >= 0 && data.scroll! <= MAX_SCROLL && readingAnchor(data.anchor)) return data as PreviewEvent;
+  if (data.type === 'select' && text(data.id, 128) && document.nodes.has(data.id) &&
+    (data.navigation === undefined || text(data.navigation, 8192))) return data as PreviewEvent;
+  if (data.type === 'navigate' && text(data.href) && document.links.has(data.href)) return data as PreviewEvent;
+  return null;
+}
+
+// Serialized into the iframe after TypeScript compilation. Keep this function self-contained:
+// no imports, captured constants, book code, eval, network access or source-edit commands.
+function runPreviewBridge(resolveAnchor: typeof resolveReadingAnchor, channel: string, parentOrigin: string) {
+  let initialized = false;
+  let pending: PreviewSettings | null = null;
+  let appliedNavigation: string | null = null;
+  let positionFrame = 0;
+  const send = (event: PreviewPayload) => window.parent.postMessage({ ...event, channel }, parentOrigin);
+  const blocks = () => [...document.querySelectorAll<HTMLElement>('[data-locatable]')]
+    .filter(element => element.getClientRects().length && element.getBoundingClientRect().height > 0);
+  function capture() {
+    const elements = blocks();
+    const index = elements.findIndex(element => element.getBoundingClientRect().bottom > 0);
+    const element = elements[index];
+    const rect = element?.getBoundingClientRect();
+    const anchor: ReadingAnchor | null = element && rect ? {
+      block: { id: element.id, text: element.textContent ?? '' }, index, count: elements.length,
+      previous: elements[index - 1]?.textContent ?? '', next: elements[index + 1]?.textContent ?? '',
+      fraction: -rect.top / Math.max(1, rect.height),
+    } : null;
+    return { scroll: Math.min(10_000_000, Math.max(0, Math.round(window.scrollY))), anchor };
+  }
+  function reportPosition() { if (initialized) send({ type: 'position', ...capture() }); }
+  function restorePosition(position: { scroll: number; anchor: ReadingAnchor | null }) {
+    const elements = blocks();
+    const index = position.anchor ? resolveAnchor(position.anchor, elements.map(element => ({ id: element.id, text: element.textContent ?? '' }))) : null;
+    const target = index === null ? null : elements[index];
+    const y = target && position.anchor ? target.getBoundingClientRect().top + window.scrollY + position.anchor.fraction * target.getBoundingClientRect().height : position.scroll;
+    window.scrollTo(0, y);
+  }
+  function highlight(id: string | null, locate: boolean) {
+    document.querySelectorAll('[data-selected]').forEach(node => node.removeAttribute('data-selected'));
+    if (!id) return;
+    const target = [...document.querySelectorAll<HTMLElement>('[data-source-node]')].find(element => element.dataset.sourceNode === id);
+    target?.setAttribute('data-selected', 'true');
+    if (target && locate) {
+      const rect = target.getBoundingClientRect();
+      if (rect.top < 16 || rect.bottom > window.innerHeight - 16) target.scrollIntoView({ block: 'center' });
+    }
+  }
+  function locateFragment(fragment: string | undefined, navigation: string) {
+    if (!fragment || appliedNavigation === navigation) return;
+    const element = document.getElementById(fragment);
+    if (!element) return;
+    appliedNavigation = navigation;
+    element.scrollIntoView({ block: 'center' });
+    if (element.dataset.sourceNode) send({ type: 'select', id: element.dataset.sourceNode, navigation });
+  }
+  function initialize(settings: PreviewSettings) {
+    if (initialized) return;
+    initialized = true;
+    appliedNavigation = settings.appliedNavigation;
+    document.documentElement.style.zoom = `${settings.zoom}%`;
+    restorePosition(settings);
+    highlight(settings.selected, false);
+    locateFragment(settings.fragment, settings.navigation);
+    document.documentElement.dataset.previewReady = 'true';
+    reportPosition();
+  }
+  window.addEventListener('message', event => {
+    if (event.source !== window.parent || event.origin !== parentOrigin || event.data?.channel !== channel) return;
+    const command = event.data;
+    if (command.type === 'init') {
+      pending = command.settings;
+      if (document.readyState === 'complete' && pending) initialize(pending);
+    } else if (command.type === 'select') {
+      if (pending) pending.selected = command.id;
+      if (initialized) { highlight(command.id, true); reportPosition(); }
+    } else if (command.type === 'zoom') {
+      if (pending) pending.zoom = command.zoom;
+      if (initialized) {
+        const position = capture();
+        document.documentElement.style.zoom = `${command.zoom}%`;
+        restorePosition(position); reportPosition();
+      }
+    } else if (command.type === 'locate') {
+      if (pending) { pending.fragment = command.fragment; pending.navigation = command.navigation; }
+      if (initialized) { locateFragment(command.fragment, command.navigation); reportPosition(); }
+    }
+  });
+  document.addEventListener('click', event => {
+    event.preventDefault();
+    const target = event.target instanceof Element ? event.target : null;
+    const link = target?.closest<HTMLElement>('a[data-book-href]');
+    if (link?.dataset.bookHref) { send({ type: 'navigate', href: link.dataset.bookHref }); return; }
+    const block = target?.closest<HTMLElement>('[data-locatable]');
+    if (block?.dataset.sourceNode) send({ type: 'select', id: block.dataset.sourceNode });
+  });
+  window.addEventListener('scroll', () => {
+    if (!initialized || positionFrame) return;
+    positionFrame = window.requestAnimationFrame(() => { positionFrame = 0; reportPosition(); });
+  });
+  window.addEventListener('load', () => { if (pending) initialize(pending); });
+  send({ type: 'ready' });
+}
+
+export function previewBridgeScript(channel: string, parentOrigin: string) {
+  return `(${runPreviewBridge.toString()})(${resolveReadingAnchor.toString()},${JSON.stringify(channel)},${JSON.stringify(parentOrigin)});`;
+}
+
+/** Add only our nonce-authorized bridge to the already sanitized, display-only document. */
+export function createPreviewDocument(html: string, parentOrigin: string): PreviewDocument {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const channel = [...crypto.getRandomValues(new Uint8Array(24))].map(byte => byte.toString(16).padStart(2, '0')).join('');
+  const policy = doc.querySelector<HTMLMetaElement>('meta[http-equiv="Content-Security-Policy"]')!;
+  policy.content = `default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; script-src 'nonce-${channel}'; base-uri 'none'; form-action 'none'`;
+  const script = doc.createElement('script');
+  script.setAttribute('nonce', channel);
+  script.dataset.previewBridge = 'true';
+  script.textContent = previewBridgeScript(channel, parentOrigin);
+  doc.body.append(script);
+  return { html: '<!doctype html>' + doc.documentElement.outerHTML, channel,
+    nodes: new Set([...doc.querySelectorAll<HTMLElement>('[data-source-node]')].map(element => element.dataset.sourceNode!)),
+    links: new Set([...doc.querySelectorAll<HTMLElement>('a[data-book-href]')].map(element => element.dataset.bookHref!)),
+  };
+}

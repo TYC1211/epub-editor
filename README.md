@@ -139,3 +139,7 @@ tests/browser/drafts.spec.ts 自动保存、刷新恢复、多页面及失败场
 ```
 
 后续重点：PC 源码编辑效率、真实书籍验收、可靠导入导出，以及逐步扩展安全的可视化编辑操作。日常回归以 Chromium 桌面为主，其他引擎和现有窄屏测试作为兼容性基线按需运行。
+
+## 开发资料
+
+- [OpenCode 会话导出与 Mac 开发迁移](./docs/OPENCODE-SESSION-MIGRATION.md)：代码克隆、会话导出/导入、安全传输及新机器环境准备。

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { searchText } from '../src/core/search';
+import { sameSearchFiles, searchText } from '../src/core/search';
 const book = (body: string) => `<html xmlns="http://www.w3.org/1999/xhtml"><head><title>不搜索书名</title></head><body>${body}</body></html>`;
 it('finds decoded entities and text across inline tags while locating full source blocks', () => {
   const source = book('<p>风 &amp; <strong>月</strong></p>');
@@ -29,4 +29,12 @@ it('bounds result count and ignores empty queries', () => {
   expect(searchText([{ path: 'a', source: book('<p>字</p>'.repeat(250)) }], '字').hits).toHaveLength(200);
   expect(searchText([{ path: 'a', source: book('<p>字</p>'.repeat(250)) }], '字').truncated).toBe(true);
   expect(searchText([], '  ').hits).toEqual([]);
+});
+
+it('keeps search content identity across rebuilt arrays but rejects content, order, paths and count changes', () => {
+  const files = [{ path: 'a.xhtml', source: book('<p>甲😀</p>') }, { path: 'b.xhtml', source: book('<p>乙</p>') }];
+  expect(sameSearchFiles(files, files.map(file => ({ ...file })))).toBe(true);
+  expect(sameSearchFiles([], [])).toBe(true);
+  for (const changed of [files.slice(0, 1), [...files].reverse(), [{ ...files[0], path: 'c.xhtml' }, files[1]],
+    [{ ...files[0], source: files[0].source.replace('甲', '丙') }, files[1]]]) expect(sameSearchFiles(files, changed)).toBe(false);
 });

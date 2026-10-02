@@ -678,12 +678,13 @@ export default function App() {
   }
 
   function locateSearchHit(hit: SearchHit) {
-    if (busy || composing || readingComposing) return;
-    if (edit) { setNotice('请先完成或取消文字编辑，再定位搜索结果。'); return; }
+    if (busy || composing || readingComposing || modalOpen) return false;
+    if (edit) { setNotice('请先完成或取消文字编辑，再定位搜索结果。'); return false; }
     const current = hit.path === filename ? source : book ? bookText(book, hit.path) : '';
-    if (current !== hit.source) { setNotice('搜索结果已过期，请等待更新后重试。'); return; }
+    if (current !== hit.source) { setNotice('搜索结果已过期，请等待更新后重试。'); return false; }
     if (hit.path !== filename) switchFile(hit.path);
     setFragment(''); setSearchTarget(hit); setMobileView('code');
+    return true;
   }
 
   function navigateContents(target: BookReference) {
@@ -846,7 +847,7 @@ export default function App() {
       </aside>
 
       <main className="main-workspace">
-        {searchOpen && <SearchPanel files={searchableFiles} focusKey={searchFocusKey} disabled={busy || composing || readingComposing || !!edit} onLocate={locateSearchHit} onClose={() => setSearchOpen(false)} />}
+        {searchOpen && <SearchPanel files={searchableFiles} focusKey={searchFocusKey} disabled={busy || composing || readingComposing || !!edit || modalOpen} onLocate={locateSearchHit} onClose={() => setSearchOpen(false)} />}
         <div className="document-bar">
           <div className="breadcrumbs">{book ? book.title : '文档'} <span>/</span> <strong>{filename}</strong>{dirty && <span className="modified">{book ? `${book.changes.size} 个文件已修改` : '已修改'}</span>}</div>
           {book && <div className="book-controls"><select aria-label="选择书内文件" value={filename} disabled={busy} onChange={event => switchFile(event.target.value)}>

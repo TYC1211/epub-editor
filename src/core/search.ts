@@ -5,6 +5,10 @@ import { parseXml, type XmlElement } from './xml';
 export interface SearchFile { path: string; source: string }
 export interface SearchHit { path: string; from: number; to: number; text: string; nodeId: string | null; source: string }
 export interface SearchReport { hits: SearchHit[]; skipped: string[]; truncated: boolean }
+/** Navigation can rebuild the file array without changing the searched content. */
+export function sameSearchFiles(left: SearchFile[], right: SearchFile[]): boolean {
+  return left.length === right.length && left.every((file, index) => file.path === right[index].path && file.source === right[index].source);
+}
 const blocks = new Set(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li', 'dt', 'dd', 'blockquote']);
 
 export function searchFiles(book: BookProject | null, filename: string, source: string): SearchFile[] {

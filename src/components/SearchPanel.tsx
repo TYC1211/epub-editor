@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { searchText, type SearchFile, type SearchHit, type SearchReport } from '../core/search';
+import { sameSearchFiles, searchText, type SearchFile, type SearchHit, type SearchReport } from '../core/search';
 
-interface Props { files: SearchFile[]; focusKey: number; disabled: boolean; onLocate: (hit: SearchHit) => void; onClose: () => void }
+interface Props { files: SearchFile[]; focusKey: number; disabled: boolean; onLocate: (hit: SearchHit) => boolean; onClose: () => void }
+interface Results { files: SearchFile[]; query: string; scope: string; caseSensitive: boolean; sourceMode: boolean; report: SearchReport }
+const emptyReport: SearchReport = { hits: [], skipped: [], truncated: false };
 export default function SearchPanel({ files, focusKey, disabled, onLocate, onClose }: Props) {
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => { input.current?.focus(); }, [focusKey]);
@@ -9,28 +11,57 @@ export default function SearchPanel({ files, focusKey, disabled, onLocate, onClo
   const [caseSensitive, setCaseSensitive] = useState(false);
   const [sourceMode, setSourceMode] = useState(false);
   const [scope, setScope] = useState('');
+  const [composing, setComposing] = useState(false);
   const scopedFiles = useMemo(() => scope ? files.filter(file => file.path === scope) : files, [files, scope]);
   useEffect(() => { if (scope && !files.some(file => file.path === scope)) setScope(''); }, [files, scope]);
-  const [report, setReport] = useState<SearchReport>({ hits: [], skipped: [], truncated: false });
-  const [pending, setPending] = useState(false);
+  const [results, setResults] = useState<Results | null>(null);
+  const current = !!results && results.query === query && results.scope === scope && results.caseSensitive === caseSensitive &&
+    results.sourceMode === sourceMode && sameSearchFiles(results.files, scopedFiles);
+  const report = current ? results!.report : emptyReport;
+  const pending = !current;
+  const [active, setActive] = useState<{ report: SearchReport; index: number } | null>(null);
+  const activeIndex = active?.report === report ? active.index : -1;
+  const blocked = disabled || composing || pending || !report.hits.length;
   useEffect(() => {
-    setPending(true);
-    const timer = window.setTimeout(() => { setReport(searchText(scopedFiles, query, caseSensitive, sourceMode)); setPending(false); }, 200);
-    return () => window.clearTimeout(timer);
-  }, [scopedFiles, query, caseSensitive, sourceMode]);
+    if (current || composing) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      const next = searchText(scopedFiles, query, caseSensitive, sourceMode);
+      if (!cancelled) setResults({ files: scopedFiles, query, scope, caseSensitive, sourceMode, report: next });
+    }, 200);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [scopedFiles, query, caseSensitive, sourceMode, scope, current, composing]);
+  function locate(index: number) {
+    if (blocked || !report.hits[index] || !onLocate(report.hits[index])) return;
+    setActive({ report, index });
+  }
+  function step(direction: -1 | 1) {
+    if (blocked) return;
+    locate(activeIndex < 0 ? direction === 1 ? 0 : report.hits.length - 1 : (activeIndex + direction + report.hits.length) % report.hits.length);
+  }
   return <section className="search-panel" aria-label="全书搜索结果">
-    <div className="search-controls"><input ref={input} autoFocus aria-label="搜索内容" placeholder="查找章节与目录文字…" maxLength={256} value={query} onChange={event => setQuery(event.target.value)}
-      onKeyDown={event => { if (event.key === 'Escape' && !event.nativeEvent.isComposing) { event.preventDefault(); onClose(); } }} />
-      <select aria-label="搜索文件范围" value={scope} onChange={event => { setScope(event.target.value); setPending(true); }}>
+    <div className="search-controls"><input ref={input} autoFocus aria-label="搜索内容" placeholder="查找章节与目录文字…" maxLength={256} value={query} onChange={event => { setQuery(event.target.value); setActive(null); }}
+      onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)}
+      onKeyDown={event => {
+        if (event.nativeEvent.isComposing || composing || event.defaultPrevented) return;
+        if (event.key === 'Escape') { event.preventDefault(); onClose(); }
+        else if (event.key === 'Enter' && !event.repeat && !event.altKey && !event.ctrlKey && !event.metaKey && !event.nativeEvent.getModifierState('AltGraph') && !blocked) {
+          event.preventDefault(); step(event.shiftKey ? -1 : 1);
+        }
+      }} />
+      <select aria-label="搜索文件范围" value={scope} onChange={event => { setScope(event.target.value); setActive(null); }}>
         <option value="">全部 XHTML（{files.length} 个文件）</option>
         {files.map(file => <option key={file.path} value={file.path}>{file.path}</option>)}
       </select>
-      <label><input type="checkbox" checked={caseSensitive} onChange={event => setCaseSensitive(event.target.checked)} />区分大小写</label>
-      <label><input type="checkbox" checked={sourceMode} onChange={event => setSourceMode(event.target.checked)} />源码模式</label>
+      <label><input type="checkbox" checked={caseSensitive} onChange={event => { setCaseSensitive(event.target.checked); setActive(null); }} />区分大小写</label>
+      <label><input type="checkbox" checked={sourceMode} onChange={event => { setSourceMode(event.target.checked); setActive(null); }} />源码模式</label>
       <button onClick={onClose}>关闭搜索</button></div>
     <p role="status">{pending ? '正在查找…' : !query.trim() ? '文字模式匹配段落，源码模式匹配整行；点击结果定位，不修改文件。' : `${report.hits.length} 个匹配${sourceMode ? '行' : '段落'}`} {report.truncated && '（结果/扫描大小达到限制，请缩小查询或选择单个文件）'}</p>
+    <div className="search-navigation"><button disabled={blocked} onClick={() => step(-1)} title="搜索框内 Shift+Enter">上一结果</button>
+      <span aria-live="polite">{activeIndex < 0 ? 0 : activeIndex + 1} / {report.hits.length}</span>
+      <button disabled={blocked} onClick={() => step(1)} title="搜索框内 Enter">下一结果</button><small>搜索框内 Enter 下一处 · Shift+Enter 上一处</small></div>
     {!!report.skipped.length && <p className="search-warning">跳过 {report.skipped.length} 个无法解析的文件，可切换源码模式：{report.skipped.join('、')}</p>}
-    <div className="search-results">{!pending && report.hits.map((hit, index) => <button key={`${hit.path}:${hit.from}:${index}`} disabled={disabled} onClick={() => onLocate(hit)}>
+    <div className="search-results">{!pending && report.hits.map((hit, index) => <button key={`${hit.path}:${hit.from}:${index}`} disabled={disabled || composing} aria-current={activeIndex === index ? 'true' : undefined} onClick={() => locate(index)}>
       <strong>{hit.path}</strong><span>{hit.text.length > 180 ? hit.text.slice(0, 180) + '…' : hit.text}</span></button>)}</div>
   </section>;
 }

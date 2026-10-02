@@ -16,6 +16,35 @@ async function setSource(page: Page, text: string) {
 
 test.beforeEach(async ({ page }) => { await page.goto('/'); });
 
+test('reading submission rejects extra modifiers and AltGraph while plain Enter remains text input', async ({ page }) => {
+  await frame(page).getByText(paragraphText, { exact: true }).click();
+  await page.getByRole('button', { name: '编辑文字', exact: true }).click();
+  const input = page.getByLabel('编辑段落文字'), text = '组合键不能提前提交😀';
+  await input.fill(text);
+  for (const modifier of [{ ctrlKey: true, altKey: true }, { metaKey: true, altKey: true },
+    { ctrlKey: true, shiftKey: true }, { metaKey: true, shiftKey: true },
+    { ctrlKey: true, altGraph: true }, { metaKey: true, altGraph: true }]) {
+    await input.evaluate((element, modifier) => {
+      const event = new KeyboardEvent('keydown', { key: 'Enter', ...modifier, bubbles: true, cancelable: true });
+      if ('altGraph' in modifier) Object.defineProperty(event, 'getModifierState', { value: (key: string) => key === 'AltGraph' });
+      element.dispatchEvent(event);
+    }, modifier);
+    await expect(input).toHaveValue(text); await expect(source(page)).not.toContainText(text);
+    await expect(page.getByRole('button', { name: '撤销', exact: true })).toBeDisabled();
+  }
+  await input.press('End'); await input.press('Enter');
+  await expect(input).toHaveValue(`${text}\n`); await expect(source(page)).not.toContainText(text);
+  await input.press('ControlOrMeta+Enter');
+  await expect(page.getByRole('status').filter({ hasText: '当前仅支持非空的单行文字' })).toBeVisible();
+  await expect(input).toHaveValue(`${text}\n`); await expect(source(page)).not.toContainText(text);
+  await input.press('Backspace'); await expect(input).toHaveValue(text);
+  await input.press('ControlOrMeta+Enter'); await expect(input).toHaveCount(0);
+  await expect(source(page)).toContainText(`${text}</p>`);
+  await expect(page.getByRole('button', { name: '撤销', exact: true }).locator('.history-count')).toHaveText('1');
+  await page.getByRole('button', { name: '撤销', exact: true }).click();
+  await expect(frame(page).getByText(paragraphText, { exact: true })).toBeVisible();
+});
+
 for (const kind of ['consumed', 'repeat'] as const) {
   test(`reading keyboard ignores ${kind} commands without losing pending text`, async ({ page }) => {
     await frame(page).getByText(paragraphText, { exact: true }).click();

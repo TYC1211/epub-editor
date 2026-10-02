@@ -964,7 +964,8 @@ export default function App() {
                 onKeyDown={event => {
                   if (busy || readingComposing || event.nativeEvent.isComposing || event.defaultPrevented || event.repeat) return;
                   if (event.key === 'Escape') { setEdit(null); setNotice('已取消，源码未改变。'); }
-                  if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); commitEdit(); }
+                  if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && !event.altKey && !event.shiftKey &&
+                    !event.nativeEvent.getModifierState('AltGraph')) { event.preventDefault(); commitEdit(); }
                 }} />
               <div className="edit-actions"><span>Esc 取消 · Ctrl / ⌘ + Enter 完成</span>
                 <button disabled={busy || readingComposing} onClick={() => downloadTextBackup(edit.text, `${filename.split('/').at(-1)}.pending.txt`)}>备份文字</button>

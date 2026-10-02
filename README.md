@@ -6,7 +6,7 @@
 
 ## 当前进展
 
-截至 **2026-10-02**，包版本为 `0.3.0`，本轮新增阅读工具栏“定位源码”，与“定位阅读”形成显式双向定位。最新 **280 项单元/集成、171 项完整 Chromium、138 次相关三引擎、81 次生产包专项和构建通过**；套件有重叠，不代替真实书籍验收，不宣称所有历史警告和位置异常均已解决；详见进展文档。
+截至 **2026-10-02**，包版本为 `0.3.0`，已实现显式双向定位。本轮新增正式生产包回归命令，产品代码不变。最新 **283 项单元/集成、171 项完整开发 Chromium、513 次完整生产包三引擎和构建通过**；生产包为 171 项 × 3 引擎，套件有重叠，不代替真实书籍验收，不宣称所有历史警告和位置异常均已解决；详见进展文档。
 
 阶段状态、已完成能力、历史补测记录、限制及下一步建议见 [项目进展与后续计划](./docs/PROJECT-STATUS.md)。
 
@@ -112,12 +112,20 @@ npx playwright install webkit
 npm run test:e2e:webkit
 # 同时运行已配置的 Chromium、Firefox 与 WebKit
 npm run test:e2e:all
+# 先构建，再独立启动生产预览，完整运行三引擎（默认 6 workers，无自动重试）
+npm run test:e2e:production
+# 也可仅验证关键文件，或追加 --project=chromium
+npm run test:e2e:production -- tests/browser/previewBridge.spec.ts tests/browser/readingPosition.spec.ts
+# 查看最近一次未覆盖 reporter 的生产 HTML 报告
+npx playwright show-report playwright-report-production
 npm run check:epub -- public/demo.epub
 ```
 
 浏览器测试需要 Playwright 对应的浏览器和 Linux 运行库。浏览器缓存与安装用户有关；换用户首次运行时可能需再次执行安装命令。输入法测试目前是事件级自动化，真实中文输入法与触屏体验仍需实际设备验证。
 
 默认 `test:e2e` 仍只运行 Chromium，Firefox 与 WebKit 各有独立命令，`test:e2e:all` 运行三个引擎。WebKit 回归有助于发现 Safari 相关差异，但 Linux 上的 Playwright WebKit 不等同于真实 Safari；窄屏测试仅验证布局与交互，不代替真实 Android/iPhone/iPad 验证。
+
+`test:e2e:production` 使用 [playwright.production.config.ts](./playwright.production.config.ts)，继承开发套件和三个浏览器项目，但只启动 `127.0.0.1:4173` 的生产预览；每次先重新构建，不复用已有服务，端口被占用会失败，请自行关闭占用服务，不要让测试误连开发包。生产结果写入 `test-results-production/`、HTML 报告写入 `playwright-report-production/`，均被 Git 忽略，开发测试不会清掉这些目录；下一次生产测试会更新它们。覆盖 `--reporter` 时以指定 reporter 为准，可能不生成 HTML。生产/开发大套件应分开运行，避免并发负载干扰；不同端口也属于不同草稿源站，草稿不会自动共享。生产验证尤其用于检查编译后自包含消息桥的 `toString()` 注入，不能只靠开发包通过。
 
 示例 PNG 有独立的 PNG 块 CRC 和 zlib 解压校验，不能依赖某个浏览器容忍损坏图片。输入法自动化用显式的组合事件与中间输入验证提交锁定；不以 `fill()` 代替未结束的组合输入，因为不同引擎可能自动产生 `compositionend`。
 

@@ -77,10 +77,11 @@ test('editing CSS updates chapter preview and survives switching away and back',
 
 test('internal links navigate to chapter and anchor without navigating the app', async ({ page }) => {
   await importBook(page);
+  const applicationUrl = page.url();
   await frame(page).getByText('前往第二章', { exact: true }).click();
   await expect(frame(page).getByText('第二章的原始文字。', { exact: true })).toBeVisible();
   await expect(frame(page).locator('[data-selected]')).toHaveText('第二章 · 保留原文');
-  await expect(page).toHaveURL('http://127.0.0.1:5173/');
+  await expect(page).toHaveURL(applicationUrl);
 });
 
 test('navigation file displays its contents and opens linked chapters', async ({ page }) => {

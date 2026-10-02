@@ -11,6 +11,7 @@
     "test:e2e:firefox": "playwright test --project=firefox",
     "test:e2e:webkit": "playwright test --project=webkit",
     "test:e2e:all": "playwright test",
+    "test:e2e:production": "npm run build && playwright test --config=playwright.production.config.ts",
     "preview": "vite preview --host 127.0.0.1",
     "demo": "node --experimental-strip-types scripts/create-demo.mjs",
     "test:fixture": "node scripts/create-test-epub.mjs",

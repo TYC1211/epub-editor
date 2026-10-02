@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { sample } from '../../src/sample';
+import { createFixture, paths } from '../fixtures/book';
 
 const paragraphText = '一本书的修改，可以从一个词开始。';
 const frame = (page: Page) => page.frameLocator('iframe[title="阅读预览"]');
@@ -122,7 +123,7 @@ test('code cursor highlights the matching reading paragraph', async ({ page }) =
   await expect(page.getByText('已选择 <p>')).toBeVisible();
 });
 
-test('reading selection centers the source paragraph start and preserves source and history', async ({ page }) => {
+test('reading selection and explicit source location center the paragraph start and preserve source and history', async ({ page }) => {
   const paragraphs = Array.from({ length: 120 }, (_, index) => `<p id="center-${index}">居中定位段落 ${index}。</p>`);
   const text = '<html xmlns="http://www.w3.org/1999/xhtml">\n<head><title>居中</title></head>\n<body>\n' + paragraphs.join('\n') + '\n</body>\n</html>';
   await page.getByLabel('选择 XHTML 文件').setInputFiles({ name: 'center.xhtml', mimeType: 'application/xhtml+xml', buffer: Buffer.from(text) });
@@ -130,18 +131,73 @@ test('reading selection centers the source paragraph start and preserves source 
   await expect(frame(page).locator('html')).toHaveAttribute('data-preview-ready', 'true');
   for (const index of [60, 30]) {
     await frame(page).locator(`#center-${index}`).click();
-    await expect.poll(() => page.locator('.cm-scroller').evaluate((scroller, text) => {
+    const centered = () => page.locator('.cm-scroller').evaluate((scroller, text) => {
       const line = [...scroller.querySelectorAll('.cm-line')].find(element => element.textContent === text);
       if (!line) return 10000;
       const target = line.getBoundingClientRect(), viewport = scroller.getBoundingClientRect();
       return Math.abs((target.top + target.bottom) / 2 - (viewport.top + viewport.bottom) / 2);
-    }, paragraphs[index])).toBeLessThan(24);
+    }, paragraphs[index]);
+    await expect.poll(centered).toBeLessThan(24);
+    for (let repeat = 0; repeat < 2; repeat++) {
+      await page.locator('.cm-scroller').evaluate(element => { element.scrollTop = 0; });
+      await expect.poll(centered).toBeGreaterThan(100);
+      await page.getByRole('button', { name: '定位源码', exact: true }).click();
+      await expect.poll(centered).toBeLessThan(24);
+      await expect(source(page)).toBeFocused();
+      await expect(frame(page).locator(`#center-${index}`)).toHaveAttribute('data-selected', 'true');
+    }
     await expect(page.getByRole('button', { name: '撤销', exact: true })).toBeDisabled();
     await expect(page.getByRole('button', { name: '重做', exact: true })).toBeDisabled();
   }
   const downloaded = page.waitForEvent('download');
   await page.getByRole('button', { name: '下载 XHTML' }).click();
   expect(await readFile((await (await downloaded).path())!, 'utf8')).toBe(text);
+});
+
+test('explicit source location rejects unselected, composing, pending-text and stale preview states', async ({ page }) => {
+  const locate = page.getByRole('button', { name: '定位源码', exact: true });
+  await expect(locate).toBeDisabled();
+  await frame(page).getByText(paragraphText, { exact: true }).click(); await expect(locate).toBeEnabled();
+  await source(page).dispatchEvent('compositionstart'); await expect(locate).toBeDisabled(); await locate.dispatchEvent('click');
+  await source(page).dispatchEvent('compositionend');
+  await page.getByRole('button', { name: '编辑文字', exact: true }).click(); await page.getByLabel('编辑段落文字').fill('定位不能提交的文字');
+  await expect(locate).toBeDisabled(); await locate.dispatchEvent('click');
+  await expect(page.getByLabel('编辑段落文字')).toHaveValue('定位不能提交的文字');
+  await expect(source(page)).not.toContainText('定位不能提交的文字');
+  await page.getByRole('button', { name: '取消', exact: true }).click();
+  await setSource(page, sample.replace('</body>', ''));
+  await expect(locate).toBeDisabled(); await expect(page.getByText('源码暂时无法解析', { exact: true })).toBeVisible();
+  const cursor = await page.getByRole('button', { name: '源码光标位置' }).textContent();
+  await locate.dispatchEvent('click'); await expect(page.getByRole('button', { name: '源码光标位置' })).toHaveText(cursor!);
+  await expect(frame(page).getByText(paragraphText, { exact: true })).toHaveCount(1);
+  await page.getByRole('button', { name: '撤销', exact: true }).click(); await expect(page.getByText('预览已同步', { exact: true })).toBeVisible();
+  await frame(page).getByText(paragraphText, { exact: true }).click(); await expect(locate).toBeEnabled();
+  await locate.click(); await expect(source(page)).toBeFocused();
+  await expect(page.getByRole('button', { name: '重做', exact: true }).locator('.history-count')).toHaveText('1');
+  await page.getByRole('button', { name: '重做', exact: true }).click(); await expect(locate).toBeDisabled();
+});
+
+test('explicit source location rejects CSS, modal and busy states and maps the newly opened chapter', async ({ page }) => {
+  await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'source-location.epub', mimeType: 'application/epub+zip', buffer: Buffer.from(await createFixture()) });
+  const locate = page.getByRole('button', { name: '定位源码', exact: true });
+  await frame(page).getByText('第一章的原始文字。', { exact: true }).click(); await expect(locate).toBeEnabled();
+  await page.locator(`.book-files button[title="${paths.css}"]`).click(); await expect(locate).toBeDisabled(); await locate.dispatchEvent('click');
+  await expect(source(page)).toContainText('@import');
+  await page.locator(`.book-files button[title="${paths.two}"]`).click(); await expect(locate).toBeDisabled();
+  await frame(page).getByText('第二章的原始文字。', { exact: true }).click(); await expect(locate).toBeEnabled();
+  await page.getByRole('button', { name: '跳转行', exact: true }).click(); await expect(locate).toBeDisabled(); await locate.dispatchEvent('click');
+  await expect(page.getByRole('dialog', { name: '跳转到源码行' })).toBeVisible(); await page.keyboard.press('Escape');
+  let release!: () => void; const gate = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/latest-test.epub', async route => { await gate; await route.fulfill({ status: 500, body: 'fixture unavailable' }); });
+  try {
+    const requested = page.waitForRequest(request => request.url().endsWith('/latest-test.epub'));
+    await page.getByRole('button', { name: '载入综合测试 EPUB ↗', exact: true }).click(); await requested;
+    await expect(locate).toBeDisabled(); await locate.dispatchEvent('click');
+  } finally { release(); }
+  await expect(locate).toBeEnabled(); await locate.click();
+  await expect(source(page)).toBeFocused(); await expect(source(page)).toContainText('第二章的原始文字。');
+  await expect(page.locator('.modified')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '撤销', exact: true })).toBeDisabled();
 });
 
 test('composition pauses preview refresh and blocks premature commit', async ({ page }) => {

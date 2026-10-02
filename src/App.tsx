@@ -426,6 +426,15 @@ export default function App() {
     return true;
   }
 
+  function locateSourceFromReading() {
+    const handle = editor.current;
+    if (!handle || !preview || !selectedNode || !synced || isCss || busy || edit || composing || readingComposing || modalOpen ||
+      handle.view.compositionStarted || handle.view.state.readOnly || handle.view.state.doc.toString() !== source || preview.chapter.source !== source) return;
+    handle.locate(selectedNode.from, selectedNode.to);
+    setMobileView('code'); handle.view.focus();
+    setNotice('已定位到选中段落的源码并居中；源码与撤销/重做历史未改变。');
+  }
+
   function commitEdit() {
     if (!edit || readingComposing || composing) return;
     try {
@@ -928,9 +937,11 @@ export default function App() {
 
           <section className="reading-pane" aria-label="阅读视图">
             <div className="pane-header"><div><span className="pane-symbol">▤</span><h2>阅读视图</h2><span className="pane-meta">连续滚动</span></div>
+              <div className="reading-actions"><button disabled={!selectedNode || !synced || isCss || busy || !!edit || composing || readingComposing || modalOpen}
+                onClick={locateSourceFromReading} title="将阅读侧已选中段落的源码起始位置居中，并聚焦源码；不修改内容或历史">定位源码</button>
               <label className="reading-zoom">缩放 <select aria-label="阅读缩放" value={readingZoom} onChange={event => setReadingZoom(Number(event.target.value))}>
                 {[75, 90, 100, 110, 125, 150].map(value => <option key={value} value={value}>{value}%</option>)}
-              </select></label>
+               </select></label></div>
             </div>
             {error && <div className="error-banner" role="alert"><strong>{previewFailure ? '阅读预览暂不可用' : '源码暂时无法解析'}</strong><p>{error}</p>
               <small>{preview ? '下面保留上一次有效预览，阅读侧编辑与从阅读侧定位源码已停用。' : previewFailure ? '原书资源与源码仍保留，可切换其他章节或备份源码。' : '请在代码视图修正文档。'}</small>
@@ -968,7 +979,7 @@ export default function App() {
                   disabled={!synced || busy || composing || readingComposing} onChange={event => changeBlockType(event.target.value)}>
                   <option value="p">段落</option>{[1, 2, 3, 4, 5, 6].map(level => <option key={level} value={`h${level}`}>标题 {level}</option>)}
                 </select>}
-                {selectedNode && !selectedNode.editable ? <button disabled={!synced || busy} onClick={() => { selectNode(selectedNode.id); setMobileView('code'); editor.current?.view.focus(); }}>在代码中编辑</button>
+                 {selectedNode && !selectedNode.editable ? <button disabled={!synced || busy || composing || readingComposing || modalOpen} onClick={locateSourceFromReading}>在代码中编辑</button>
                   : <button disabled={!synced || isCss || busy || !selectedNode?.editable} onClick={startEdit}>编辑文字</button>}
               </div>
             </div>}

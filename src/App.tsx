@@ -436,7 +436,7 @@ export default function App() {
   }
 
   function commitEdit() {
-    if (!edit || readingComposing || composing) return;
+    if (!edit || busy || readingComposing || composing) return;
     try {
       const current = editor.current?.view.state.doc.toString();
       if (current === undefined) throw new Error('代码编辑器尚未就绪。');
@@ -962,7 +962,7 @@ export default function App() {
                 onChange={event => setEdit({ ...edit, text: event.target.value })}
                 onCompositionStart={() => setReadingComposing(true)} onCompositionEnd={() => setReadingComposing(false)}
                 onKeyDown={event => {
-                  if (event.nativeEvent.isComposing) return;
+                  if (busy || readingComposing || event.nativeEvent.isComposing) return;
                   if (event.key === 'Escape') { setEdit(null); setNotice('已取消，源码未改变。'); }
                   if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); commitEdit(); }
                 }} />

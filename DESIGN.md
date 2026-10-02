@@ -4,6 +4,8 @@
 
 ## 1. 产品目标
 
+阅读文字键盘保护：textarea 的命令处理器先拒绝 busy、readingComposing 或 native isComposing，再处理 Escape / Ctrl/Meta+Enter；拒绝时不 preventDefault，让输入法自身继续处理候选取消。commitEdit 本身也核对 busy 与两侧组合输入状态，避免只依赖按钮 disabled。结束组合输入后才允许显式提交/取消；不丢弃中间文字、不改变草稿结构、局部补丁及单步历史规则。事件级测试与真实输入法验收分别记录。
+
 搜索连续定位契约：报告绑定查询、大小写、模式、文件范围及有序 path/source 列表。render 同步核对这些输入；不匹配时隐藏旧结果并禁用导航，不等延迟 effect 才失效。解析 effect 取消过期任务，查询组合输入时暂停计算；文件切换仅重建数组而 path/source 不变时复用报告，维持跨章导航序号。活动序号绑定报告对象，重新搜索后从未定位状态开始；查询/选项操作主动清除序号。上一/下一只循环报告实际显示的最多 200 项，不推算完整数量。父组件再次验证 hit.source，接受定位后才标记活动结果；弹窗、忙碌、输入法、未提交文字拒绝。Enter / Shift+Enter 仅搜索输入框处理，拒绝 repeat、AltGraph、Ctrl/Meta/Alt、已消费及组合输入事件。搜索仍仅定位完整源码段落/行，不产生修改补丁、不新增草稿字段，原预算和过期预览规则不变。
 
 生产回归契约：`npm run test:e2e:production` 每次构建后使用正式配置运行同一套三引擎用例，默认 6 workers、retries 0。生产配置明确替换开发 webServer，而不使用会追加服务列表的双配置合并；端口固定 4173、strictPort、reuseExistingServer false。结果/HTML 报告使用开发输出目录之外的独立忽略目录，避免开发 Playwright 清理根目录时删除生产证据。允许按文件/项目筛选，但文档区分完整/专项范围；产品和源码安全契约不变。

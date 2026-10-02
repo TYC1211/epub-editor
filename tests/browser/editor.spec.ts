@@ -218,3 +218,49 @@ test('composition pauses preview refresh and blocks premature commit', async ({ 
   await page.getByRole('button', { name: '完成编辑' }).click();
   await expect(frame(page).getByText('组合输入完成后的文字', { exact: true })).toBeVisible();
 });
+
+test('reading composition protects pending text from Escape even when the key lacks an IME flag', async ({ page }) => {
+  await frame(page).getByText(paragraphText, { exact: true }).click();
+  await page.getByRole('button', { name: '编辑文字', exact: true }).click();
+  const input = page.getByLabel('编辑段落文字'), text = '组合中的中文😀，尚未提交。';
+  await input.dispatchEvent('compositionstart');
+  await input.evaluate((element: HTMLTextAreaElement, text) => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(element, text);
+    element.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertCompositionText', data: text, isComposing: true }));
+  }, text);
+  await expect(page.getByRole('button', { name: '取消', exact: true })).toBeDisabled();
+  for (const key of [{ key: 'Escape', isComposing: false }, { key: 'Escape', isComposing: true },
+    { key: 'Enter', ctrlKey: true, isComposing: false }, { key: 'Enter', metaKey: true, isComposing: false }]) {
+    await input.dispatchEvent('keydown', { bubbles: true, ...key });
+    await expect(input).toHaveValue(text); await expect(source(page)).not.toContainText(text);
+  }
+  await input.dispatchEvent('compositionend', { data: text });
+  await expect(page.getByRole('button', { name: '完成编辑', exact: true })).toBeEnabled();
+  await input.dispatchEvent('keydown', { key: 'Escape', isComposing: true }); await expect(input).toHaveValue(text);
+  await input.press('ControlOrMeta+Enter'); await expect(input).toHaveCount(0);
+  await expect(frame(page).getByText(text, { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '撤销', exact: true }).locator('.history-count')).toHaveText('1');
+  await page.getByRole('button', { name: '撤销', exact: true }).click(); await expect(frame(page).getByText(paragraphText, { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '重做', exact: true }).click(); await expect(frame(page).getByText(text, { exact: true })).toBeVisible();
+});
+
+test('busy project loading blocks pending-reading Escape and submission, then normal Escape still cancels', async ({ page }) => {
+  await frame(page).getByText(paragraphText, { exact: true }).click(); await page.getByRole('button', { name: '编辑文字', exact: true }).click();
+  const input = page.getByLabel('编辑段落文字'), text = '加载期间需要保留的文字';
+  await input.fill(text); page.on('dialog', prompt => prompt.accept());
+  let release!: () => void; const gate = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/latest-test.epub', async route => { await gate; await route.fulfill({ status: 500, body: 'fixture unavailable' }); });
+  try {
+    const requested = page.waitForRequest(request => request.url().endsWith('/latest-test.epub'));
+    await page.getByRole('button', { name: '载入综合测试 EPUB ↗', exact: true }).click(); await requested;
+    await expect(input).toBeDisabled(); await expect(page.getByRole('button', { name: '取消', exact: true })).toBeDisabled();
+    for (const key of [{ key: 'Enter', ctrlKey: true }, { key: 'Enter', metaKey: true }, { key: 'Escape' }]) {
+      await input.dispatchEvent('keydown', { bubbles: true, ...key }); await expect(input).toHaveValue(text);
+      await expect(source(page)).not.toContainText(text);
+    }
+  } finally { release(); }
+  await expect(input).toBeEnabled(); await expect(page.getByRole('button', { name: '完成编辑', exact: true })).toBeEnabled();
+  await input.press('Escape'); await expect(input).toHaveCount(0);
+  await expect(source(page)).toContainText(paragraphText); await expect(source(page)).not.toContainText(text);
+  await expect(page.getByRole('button', { name: '撤销', exact: true })).toBeDisabled();
+});

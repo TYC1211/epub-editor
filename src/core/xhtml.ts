@@ -117,13 +117,23 @@ export function escapeText(text: string): string {
   return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 }
 
+/** Format-only feedback; source/version and XML validity are still checked at commit. */
+export function readingTextProblem(text: string): string | null {
+  if (!text) return '文字不能为空；如需删除段落，请在源码侧操作。';
+  if (/[\r\n]/.test(text)) return '暂不支持多行文字；请在源码侧编辑或拆分段落。';
+  if (/\t/.test(text)) return '暂不支持制表符；如需保留，请在源码侧编辑。';
+  if (text.trim() !== text) return '暂不支持首尾空白；不会自动删去，请自行调整或在源码侧编辑。';
+  if (/ {2}/.test(text)) return '暂不支持连续空格；不会自动合并，请自行调整或在源码侧编辑。';
+  return null;
+}
+
 export function applyTextEdit(current: string, revision: number, chapter: Chapter, id: string, text: string) {
   if (revision !== chapter.revision || current !== chapter.source) {
     throw new Error('源码已变化，无法提交到旧版本。请取消后重新选择段落；输入内容仍保留在这里。');
   }
   const node = chapter.nodes.find(item => item.id === id);
   if (!node?.editable) throw new Error('此段落不支持安全的阅读侧编辑。');
-  if (!text || text.trim() !== text || /[\r\n\t]| {2}/.test(text)) {
+  if (readingTextProblem(text)) {
     throw new Error('当前仅支持非空的单行文字，不支持首尾空白、制表符或连续空格。');
   }
   const replacement = escapeText(text);

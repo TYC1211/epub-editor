@@ -3,7 +3,7 @@ import type { EditorState } from '@codemirror/state';
 import { redo, redoDepth, undo, undoDepth } from '@codemirror/commands';
 import CodeEditor, { type EditorHandle } from './components/CodeEditor';
 import ReadingPreview from './components/ReadingPreview';
-import { applyTextEdit, canConvertBlock, convertBlock, inlineSelectionNode, wrapInlineText, removableInlineNode, unwrapInlineText, splittableParagraph, splitParagraph, mergeableParagraphs, mergeNextParagraph, movableParagraphs, moveParagraph, MAX_SOURCE_LENGTH, parseChapter, XhtmlSyntaxError, type Chapter, type ParagraphDirection } from './core/xhtml';
+import { applyTextEdit, readingTextProblem, canConvertBlock, convertBlock, inlineSelectionNode, wrapInlineText, removableInlineNode, unwrapInlineText, splittableParagraph, splitParagraph, mergeableParagraphs, mergeNextParagraph, movableParagraphs, moveParagraph, MAX_SOURCE_LENGTH, parseChapter, XhtmlSyntaxError, type Chapter, type ParagraphDirection } from './core/xhtml';
 import { buildPreview, type PreviewContext } from './core/preview';
 import { bookText, checkBook, exportEpub, importEpub, updateBookText, type BookIssue, type BookProject } from './core/epub';
 import { createBookResources, PreviewResourceError, sanitizeCss } from './core/resources';
@@ -133,6 +133,7 @@ export default function App() {
   const sourceReplaceCurrent = !!sourceReplace && sourceReplace.filename === filename && sourceReplace.editorKey === editorKey &&
     sourceReplace.revision === revision && sourceReplace.source === source;
   const selectedNode = preview?.chapter.nodes.find(node => node.id === selected);
+  const readingProblem = edit && !readingComposing ? readingTextProblem(edit.text) : null;
   const modalOpen = draftPanelOpen || contentsOpen || bookInfoOpen || comparisonOpen || !!sourceJump || !!sourceRestore || !!sourceReplace;
   const sourceReadingNode = useMemo(() => synced && !isCss && preview && codeRangeCount === 1
     ? sourceBlockAtOffset(preview.chapter, codeSelection.head) : undefined, [synced, isCss, preview, codeRangeCount, codeSelection.head]);
@@ -959,6 +960,7 @@ export default function App() {
             {edit ? <div className="inline-editor">
               <div className="edit-caption"><label htmlFor="paragraph-text">编辑段落文字</label><span>单次提交 · 局部修改</span></div>
               <textarea id="paragraph-text" ref={textarea} value={edit.text} rows={3} disabled={busy}
+                aria-describedby={readingProblem ? 'reading-edit-help reading-edit-problem' : 'reading-edit-help'} aria-invalid={!!readingProblem}
                 onChange={event => setEdit({ ...edit, text: event.target.value })}
                 onCompositionStart={() => setReadingComposing(true)} onCompositionEnd={() => setReadingComposing(false)}
                 onKeyDown={event => {
@@ -967,6 +969,8 @@ export default function App() {
                   if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && !event.altKey && !event.shiftKey &&
                     !event.nativeEvent.getModifierState('AltGraph')) { event.preventDefault(); commitEdit(); }
                 }} />
+              <p id="reading-edit-help" className="reading-edit-help">仅支持非空单行文字，无首尾空白、制表符或连续空格；提交时仍核对源码版本和 XML。</p>
+              <p id="reading-edit-problem" className="reading-edit-problem" aria-live="polite">{readingProblem}</p>
               <div className="edit-actions"><span>Esc 取消 · Ctrl / ⌘ + Enter 完成</span>
                 <button disabled={busy || readingComposing} onClick={() => downloadTextBackup(edit.text, `${filename.split('/').at(-1)}.pending.txt`)}>备份文字</button>
                 <button disabled={busy || readingComposing} onClick={() => { setEdit(null); setNotice('已取消，源码未改变。'); }}>取消</button>

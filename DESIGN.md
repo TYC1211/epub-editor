@@ -4,6 +4,8 @@
 
 ## 1. 产品目标
 
+阅读格式反馈：readingTextProblem 只检查现有阅读编辑的非空/单行/无制表符/无首尾空白/无连续普通空格规则，返回第一项原因；UI 与 applyTextEdit 共用该谓词，后者仍保留原有拒绝消息及版本、节点、XML 核对。反馈不解析文档、不产生补丁、不规范化文字，不扩展合法输入集合；内部单个普通空格及内部 NBSP 保持既有行为。文字框用 aria-describedby / aria-invalid 关联提示，组合输入期间不标记格式错误，结束后恢复；提示区域礼貌播报但不抢焦点。完成按钮仍允许尝试并由原提交校验拒绝，备份/取消/草稿恢复不因格式提示被禁用；没有提示不是 XML 或版本安全承诺，不新增草稿字段。
+
 阅读提交组合键只接受 Ctrl/Meta+Enter 且无 Alt、Shift、AltGraph；被拒绝的键盘事件不消费、不提交。普通 Enter 保持 textarea 原生换行行为，applyTextEdit 仍拒绝多行或其他不合法文字，不隐式清理、拆分或扩展编辑范围。
 
 阅读文字键盘保护：textarea 的命令处理器先拒绝 busy、readingComposing、native isComposing、defaultPrevented 或 repeat，再处理 Escape / Ctrl/Meta+Enter；拒绝时不 preventDefault，让输入法自身继续处理候选取消，也不重新执行已被其他处理器消费的命令。commitEdit 本身也核对 busy 与两侧组合输入状态，避免只依赖按钮 disabled。结束组合输入后才允许显式提交/取消；不丢弃中间文字、不改变草稿结构、局部补丁及单步历史规则。事件级测试与真实输入法验收分别记录。

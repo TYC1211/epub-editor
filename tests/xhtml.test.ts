@@ -1,10 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { applyTextEdit, parseChapter } from '../src/core/xhtml';
+import { applyTextEdit, parseChapter, readingTextProblem } from '../src/core/xhtml';
 import { sample } from '../src/sample';
 
 const book = (body: string) => `<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>测试</title></head><body>${body}</body></html>`;
 
 describe('XHTML source mapping', () => {
+  it('shares reading format feedback with commit rejection without normalizing text', () => {
+    const source = book('<p>原字</p>'), chapter = parseChapter(source, 0);
+    const node = chapter.nodes.find(node => node.name === 'p')!;
+    const invalid = ['', ' ', '甲\n乙', '甲\r乙', '甲\r\n乙', '甲\t乙', ' 甲', '甲 ', '\u00a0甲', '甲\u3000', '甲  乙'];
+    for (const text of invalid) {
+      expect(readingTextProblem(text)).toBeTypeOf('string');
+      expect(() => applyTextEdit(source, 0, chapter, node.id, text)).toThrow('当前仅支持非空的单行文字');
+    }
+    for (const text of ['中文😀', '甲 乙', '甲\u00a0乙', '风 & <月>']) {
+      expect(readingTextProblem(text)).toBeNull();
+      expect(applyTextEdit(source, 0, chapter, node.id, text).source).not.toBe(source);
+    }
+    // Feedback is not a replacement for source/version or XML validation.
+    expect(readingTextProblem('甲\u0000乙')).toBeNull();
+    expect(() => applyTextEdit(source, 0, chapter, node.id, '甲\u0000乙')).toThrow();
+    expect(() => applyTextEdit(source, 1, chapter, node.id, '中文😀')).toThrow('源码已变化');
+  });
   it('parses the sample and exposes safe paragraph ranges', () => {
     const chapter = parseChapter(sample, 0);
     const paragraph = chapter.nodes.find(node => node.text === '一本书的修改，可以从一个词开始。')!;

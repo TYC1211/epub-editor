@@ -1,6 +1,6 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReadingAnchor } from '../core/readingPosition';
-import { createPreviewDocument, readPreviewEvent, type PreviewSettings } from '../core/previewBridge';
+import { createPreviewDocument, readPreviewEvent, type PreviewDocument, type PreviewSettings } from '../core/previewBridge';
 
 interface Props { html: string; selected: string | null; onSelect: (id: string) => void;
   onNavigate?: (href: string) => void; fragment?: string; navigationKey?: number;
@@ -10,7 +10,8 @@ interface Props { html: string; selected: string | null; onSelect: (id: string) 
 export default function ReadingPreview({ html, selected, onSelect, onNavigate, fragment, navigationKey, initialScroll = 0, onScroll, zoom = 100, locateRequest }: Props) {
   const frame = useRef<HTMLIFrameElement>(null);
   const callbacks = useRef({ selected, onSelect, onNavigate, fragment, navigationKey, onScroll, zoom });
-  const document = useMemo(() => createPreviewDocument(html, window.location.origin), [html]);
+  const [prepared, setPrepared] = useState<{ input: string; document: PreviewDocument } | null>(null);
+  const document = prepared?.input === html ? prepared.document : null;
   const [readyChannel, setReadyChannel] = useState<string | null>(null);
   const scroll = useRef(initialScroll);
   const anchor = useRef<ReadingAnchor | null>(null);
@@ -18,9 +19,14 @@ export default function ReadingPreview({ html, selected, onSelect, onNavigate, f
   const loading = useRef(true);
   const locatedRequest = useRef<number | null>(null);
   callbacks.current = { selected, onSelect, onNavigate, fragment, navigationKey, onScroll, zoom };
+  // DOMParser may reenter window message handlers. Never prepare a document during
+  // render; retire the previous load's listener before parsing the next one.
+  useLayoutEffect(() => {
+    setPrepared({ input: html, document: createPreviewDocument(html, window.location.origin) });
+  }, [html]);
   function send(command: object) {
     // The sandbox has an opaque origin, never allow-same-origin. Channel and Window checks protect replies.
-    frame.current?.contentWindow?.postMessage({ ...command, channel: document.channel }, '*');
+    if (document) frame.current?.contentWindow?.postMessage({ ...command, channel: document.channel }, '*');
   }
   function initialize() {
     const current = callbacks.current;
@@ -31,6 +37,7 @@ export default function ReadingPreview({ html, selected, onSelect, onNavigate, f
   }
   useLayoutEffect(() => {
     loading.current = true;
+    if (!document) return;
     const receive = (event: MessageEvent) => {
       const message = readPreviewEvent(event, frame.current?.contentWindow, document);
       if (!message) return;
@@ -54,7 +61,7 @@ export default function ReadingPreview({ html, selected, onSelect, onNavigate, f
   }, [document]);
   useEffect(() => { send({ type: 'select', id: selected }); }, [selected]);
   useEffect(() => {
-    if (!locateRequest || loading.current || readyChannel !== document.channel ||
+    if (!document || !locateRequest || loading.current || readyChannel !== document.channel ||
       locatedRequest.current === locateRequest.key || !document.nodes.has(locateRequest.id)) return;
     locatedRequest.current = locateRequest.key;
     send({ type: 'locate-selection', id: locateRequest.id });
@@ -64,6 +71,6 @@ export default function ReadingPreview({ html, selected, onSelect, onNavigate, f
     if (!loading.current) send({ type: 'zoom', zoom });
   }, [zoom]);
   return <iframe ref={frame} title="阅读预览" className="reading-frame"
-    aria-busy={readyChannel !== document.channel} style={{ visibility: readyChannel === document.channel ? 'visible' : 'hidden' }}
-    sandbox="allow-scripts" referrerPolicy="no-referrer" srcDoc={document.html} onLoad={initialize} />;
+    aria-busy={!document || readyChannel !== document.channel} style={{ visibility: document && readyChannel === document.channel ? 'visible' : 'hidden' }}
+    sandbox="allow-scripts" referrerPolicy="no-referrer" srcDoc={document?.html ?? ''} onLoad={initialize} />;
 }

@@ -2,6 +2,35 @@ import { expect, test, type Page } from '@playwright/test';
 import { sample } from '../../src/sample';
 import { createFixture, paths } from '../fixtures/book';
 
+const previewWarnings = new WeakMap<Page, string[]>();
+test.beforeEach(async ({ page }) => {
+  const warnings: string[] = [];
+  page.on('console', message => {
+    if (/Cannot update a component|preview-render-stack/.test(message.text())) warnings.push(message.text());
+  });
+  await page.addInitScript(() => {
+    const original = console.error;
+    console.error = (...args: unknown[]) => {
+      original(...args);
+      if (args.some(arg => typeof arg === 'string' && arg.includes('Cannot update a component'))) original(new Error('preview-render-stack').stack);
+    };
+  });
+  previewWarnings.set(page, warnings);
+});
+test.afterEach(async ({ page }, testInfo) => {
+  const warnings = previewWarnings.get(page)!;
+  if (warnings.length) await testInfo.attach('preview-render-warnings', { body: warnings.join('\n'), contentType: 'text/plain' });
+  if (testInfo.status !== testInfo.expectedStatus) {
+    const diagnostics = await reading(page).locator('body').evaluate(() => ({
+      scroll: window.scrollY, viewport: window.innerHeight, documentHeight: document.documentElement.scrollHeight,
+      ready: document.documentElement.dataset.previewReady,
+      initialization: (window as Window & { previewInitialization?: unknown[] }).previewInitialization ?? [],
+    })).catch(() => null);
+    await testInfo.attach('preview-position-diagnostics', { body: JSON.stringify(diagnostics, null, 2), contentType: 'application/json' });
+  }
+  expect(warnings, 'Preview lifecycle must not update React state during render').toEqual([]);
+});
+
 test('preview retains the visible paragraph when preceding content grows', async ({ page }) => {
   await page.goto('/');
   const source = page.locator('.cm-content');
@@ -135,6 +164,30 @@ test('a current source-bound request locates once after preview readiness, witho
 });
 
 const reading = (page: Page) => page.frameLocator('iframe[title="阅读预览"]');
+test('preview document preparation tolerates a reentrant previous-frame message without render-phase updates', async ({ page }) => {
+  await page.goto('/'); await expect(reading(page).locator('html')).toHaveAttribute('data-preview-ready', 'true');
+  await page.evaluate(() => {
+    const state = window as Window & { previewPosition?: MessageEvent; injectPreviewPosition?: boolean; previewPositionInjected?: boolean };
+    window.addEventListener('message', event => {
+      if (event.origin === 'null' && event.data?.type === 'position') state.previewPosition = event;
+    });
+    const parse = DOMParser.prototype.parseFromString;
+    DOMParser.prototype.parseFromString = function(...args) {
+      const result = parse.apply(this, args);
+      if (state.injectPreviewPosition && state.previewPosition && String(args[0]).includes('data-source-node=')) {
+        state.injectPreviewPosition = false; state.previewPositionInjected = true;
+        window.dispatchEvent(state.previewPosition);
+      }
+      return result;
+    };
+  });
+  await command(page, { type: 'select', id: null });
+  await page.evaluate(() => { (window as Window & { injectPreviewPosition?: boolean }).injectPreviewPosition = true; });
+  await page.locator('.cm-content').focus(); await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.insertText(sample.replace('一个词', '重入验证'));
+  await expect(reading(page).getByText('一本书的修改，可以从重入验证开始。', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => (window as Window & { previewPositionInjected?: boolean }).previewPositionInjected)).toBe(true);
+});
 const longSource = '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>位置恢复</title></head><body>' +
   '<p id="first">第一段可编辑文字。</p>' + Array.from({ length: 80 }, (_, index) => `<p id="row-${index}">阅读位置段落 ${index}。</p>`).join('') + '</body></html>';
 async function importLong(page: Page) {
@@ -179,6 +232,15 @@ async function scrollAndSave(page: Page) {
 }
 
 test('duplicate selection cannot override a restored pending-text draft reading position', async ({ page }) => {
+  await page.addInitScript(() => {
+    const state = window as Window & { previewInitialization?: unknown[] };
+    state.previewInitialization = [];
+    window.addEventListener('message', event => {
+      if (event.source === window.parent && event.data?.type === 'init') state.previewInitialization!.push({
+        scroll: event.data.settings?.scroll, anchor: event.data.settings?.anchor, viewport: window.innerHeight,
+      });
+    });
+  });
   await importLong(page); await reading(page).locator('#first').click();
   await page.getByRole('button', { name: '编辑文字', exact: true }).click(); await page.getByLabel('编辑段落文字').fill('尚未提交的恢复文字');
   await scrollAndSave(page); await page.reload();

@@ -95,7 +95,7 @@ export default function CodeEditor(props: Props) {
     props.handle.current = {
       view,
       locate: (from, to) => {
-        view.dispatch({ selection: { anchor: from, head: to }, scrollIntoView: true,
+        view.dispatch({ selection: { anchor: from, head: to }, effects: EditorView.scrollIntoView(from, { y: 'center' }),
           annotations: Transaction.userEvent.of('select.preview') });
       },
       gotoLine: input => goto(sourceTarget(view.state.doc, input)),

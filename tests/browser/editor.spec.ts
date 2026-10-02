@@ -122,6 +122,28 @@ test('code cursor highlights the matching reading paragraph', async ({ page }) =
   await expect(page.getByText('已选择 <p>')).toBeVisible();
 });
 
+test('reading selection centers the source paragraph start and preserves source and history', async ({ page }) => {
+  const paragraphs = Array.from({ length: 120 }, (_, index) => `<p id="center-${index}">居中定位段落 ${index}。</p>`);
+  const text = '<html xmlns="http://www.w3.org/1999/xhtml">\n<head><title>居中</title></head>\n<body>\n' + paragraphs.join('\n') + '\n</body>\n</html>';
+  await page.getByLabel('选择 XHTML 文件').setInputFiles({ name: 'center.xhtml', mimeType: 'application/xhtml+xml', buffer: Buffer.from(text) });
+  await expect(frame(page).locator('p')).toHaveCount(120);
+  await expect(frame(page).locator('html')).toHaveAttribute('data-preview-ready', 'true');
+  for (const index of [60, 30]) {
+    await frame(page).locator(`#center-${index}`).click();
+    await expect.poll(() => page.locator('.cm-scroller').evaluate((scroller, text) => {
+      const line = [...scroller.querySelectorAll('.cm-line')].find(element => element.textContent === text);
+      if (!line) return 10000;
+      const target = line.getBoundingClientRect(), viewport = scroller.getBoundingClientRect();
+      return Math.abs((target.top + target.bottom) / 2 - (viewport.top + viewport.bottom) / 2);
+    }, paragraphs[index])).toBeLessThan(24);
+    await expect(page.getByRole('button', { name: '撤销', exact: true })).toBeDisabled();
+    await expect(page.getByRole('button', { name: '重做', exact: true })).toBeDisabled();
+  }
+  const downloaded = page.waitForEvent('download');
+  await page.getByRole('button', { name: '下载 XHTML' }).click();
+  expect(await readFile((await (await downloaded).path())!, 'utf8')).toBe(text);
+});
+
 test('composition pauses preview refresh and blocks premature commit', async ({ page }) => {
   await frame(page).getByText(paragraphText, { exact: true }).click();
   await page.getByRole('button', { name: '编辑文字', exact: true }).click();

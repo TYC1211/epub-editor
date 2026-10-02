@@ -4,6 +4,8 @@
 
 ## 1. 产品目标
 
+阅读编辑过期反馈：render 以 edit.chapter.revision/source 对照当前 revision/source，任一不同即显示基准过期说明，不依赖 250ms 预览解析。即使 undo 恢复相同源码，版本已变仍过期；文本格式提示与过期说明独立，可同时显示并由 aria-describedby 关联。过期说明不修改编辑会话、源码、历史或按钮行为，applyTextEdit 仍是提交时的最终校验，不自动重绑定版本、猜测范围或合并文字。
+
 阅读格式反馈：readingTextProblem 只检查现有阅读编辑的非空/单行/无制表符/无首尾空白/无连续普通空格规则，返回第一项原因；UI 与 applyTextEdit 共用该谓词，后者仍保留原有拒绝消息及版本、节点、XML 核对。反馈不解析文档、不产生补丁、不规范化文字，不扩展合法输入集合；内部单个普通空格及内部 NBSP 保持既有行为。文字框用 aria-describedby / aria-invalid 关联提示，组合输入期间不标记格式错误，结束后恢复；提示区域礼貌播报但不抢焦点。完成按钮仍允许尝试并由原提交校验拒绝，备份/取消/草稿恢复不因格式提示被禁用；没有提示不是 XML 或版本安全承诺，不新增草稿字段。
 
 阅读提交组合键只接受 Ctrl/Meta+Enter 且无 Alt、Shift、AltGraph；被拒绝的键盘事件不消费、不提交。普通 Enter 保持 textarea 原生换行行为，applyTextEdit 仍拒绝多行或其他不合法文字，不隐式清理、拆分或扩展编辑范围。

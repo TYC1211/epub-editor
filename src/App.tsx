@@ -134,6 +134,7 @@ export default function App() {
     sourceReplace.revision === revision && sourceReplace.source === source;
   const selectedNode = preview?.chapter.nodes.find(node => node.id === selected);
   const readingProblem = edit && !readingComposing ? readingTextProblem(edit.text) : null;
+  const readingEditStale = !!edit && (edit.chapter.revision !== revision || edit.chapter.source !== source);
   const modalOpen = draftPanelOpen || contentsOpen || bookInfoOpen || comparisonOpen || !!sourceJump || !!sourceRestore || !!sourceReplace;
   const sourceReadingNode = useMemo(() => synced && !isCss && preview && codeRangeCount === 1
     ? sourceBlockAtOffset(preview.chapter, codeSelection.head) : undefined, [synced, isCss, preview, codeRangeCount, codeSelection.head]);
@@ -960,7 +961,7 @@ export default function App() {
             {edit ? <div className="inline-editor">
               <div className="edit-caption"><label htmlFor="paragraph-text">编辑段落文字</label><span>单次提交 · 局部修改</span></div>
               <textarea id="paragraph-text" ref={textarea} value={edit.text} rows={3} disabled={busy}
-                aria-describedby={readingProblem ? 'reading-edit-help reading-edit-problem' : 'reading-edit-help'} aria-invalid={!!readingProblem}
+                aria-describedby={`reading-edit-help${readingProblem ? ' reading-edit-problem' : ''}${readingEditStale ? ' reading-edit-stale' : ''}`} aria-invalid={!!readingProblem}
                 onChange={event => setEdit({ ...edit, text: event.target.value })}
                 onCompositionStart={() => setReadingComposing(true)} onCompositionEnd={() => setReadingComposing(false)}
                 onKeyDown={event => {
@@ -971,6 +972,7 @@ export default function App() {
                 }} />
               <p id="reading-edit-help" className="reading-edit-help">仅支持非空单行文字，无首尾空白、制表符或连续空格；提交时仍核对源码版本和 XML。</p>
               <p id="reading-edit-problem" className="reading-edit-problem" aria-live="polite">{readingProblem}</p>
+              <p id="reading-edit-stale" className="reading-edit-problem" aria-live="polite">{readingEditStale && '编辑基准已过期：源码版本已改变，这份文字不能提交。请先备份文字，再取消并重新选择段落；撤销回原文也不会重新激活旧编辑。'}</p>
               <div className="edit-actions"><span>Esc 取消 · Ctrl / ⌘ + Enter 完成</span>
                 <button disabled={busy || readingComposing} onClick={() => downloadTextBackup(edit.text, `${filename.split('/').at(-1)}.pending.txt`)}>备份文字</button>
                 <button disabled={busy || readingComposing} onClick={() => { setEdit(null); setNotice('已取消，源码未改变。'); }}>取消</button>

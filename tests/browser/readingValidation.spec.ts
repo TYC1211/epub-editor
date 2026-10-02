@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { sample } from '../../src/sample';
 
 const original = '一本书的修改，可以从一个词开始。';
 const input = (page: Page) => page.getByLabel('编辑段落文字');
@@ -63,4 +64,42 @@ test('invalid pending reading text and its feedback recover from a local draft w
   await expect(input(page)).toHaveValue(text); await expect(problem(page)).toContainText('多行文字');
   await expect(source(page)).toContainText(original);
   await expect(page.getByRole('button', { name: '撤销', exact: true })).toBeDisabled();
+});
+
+test('reading edits announce stale source immediately and stay stale after undo restores identical source', async ({ page }) => {
+  await open(page); const pending = '需要保留的旧编辑😀';
+  await input(page).fill(pending);
+  const warning = page.locator('#reading-edit-stale');
+  await expect(warning).toBeEmpty();
+  await page.clock.install(); await page.clock.pauseAt(new Date(Date.now() + 1000));
+  await source(page).focus(); await page.keyboard.press('ControlOrMeta+End'); await page.keyboard.insertText(' ');
+  // Check before the 250ms parsing task, not just after the preview catches up.
+  await expect(warning).toContainText('编辑基准已过期');
+  await expect(input(page)).toHaveAttribute('aria-describedby', 'reading-edit-help reading-edit-stale');
+  await expect(input(page)).toHaveValue(pending);
+  await expect(page.getByRole('button', { name: '备份文字', exact: true })).toBeEnabled();
+  await input(page).fill('旧编辑\n仍需保留');
+  await expect(problem(page)).toContainText('多行文字'); await expect(warning).toContainText('编辑基准已过期');
+  await expect(input(page)).toHaveAttribute('aria-describedby', 'reading-edit-help reading-edit-problem reading-edit-stale');
+  await input(page).fill(pending); await expect(problem(page)).toBeEmpty();
+  await page.getByRole('button', { name: '撤销', exact: true }).click();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: '源码备份', exact: true }).click();
+  const stream = await (await download).createReadStream();
+  const chunks: Buffer[] = []; for await (const chunk of stream!) chunks.push(Buffer.from(chunk));
+  expect(Buffer.concat(chunks).toString('utf8')).toBe(sample);
+  await expect(warning).toContainText('撤销回原文也不会重新激活旧编辑');
+  await page.getByRole('button', { name: '完成编辑', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: '源码已变化，无法提交到旧版本' })).toBeVisible();
+  await expect(input(page)).toHaveValue(pending); await expect(source(page)).not.toContainText(pending);
+  await expect(page.getByRole('button', { name: '重做', exact: true }).locator('.history-count')).toHaveText('1');
+  await page.getByRole('button', { name: '取消', exact: true }).click(); await expect(input(page)).toHaveCount(0);
+  await page.clock.runFor(300);
+  await page.frameLocator('iframe').getByText(original, { exact: true }).click();
+  await page.getByRole('button', { name: '编辑文字', exact: true }).click();
+  await expect(warning).toBeEmpty(); await input(page).fill('重新选择后的合法文字');
+  await page.getByRole('button', { name: '完成编辑', exact: true }).click();
+  await expect(source(page)).toContainText('重新选择后的合法文字');
+  await expect(page.getByRole('button', { name: '撤销', exact: true }).locator('.history-count')).toHaveText('1');
+  await expect(page.getByRole('button', { name: '重做', exact: true })).toBeDisabled();
 });

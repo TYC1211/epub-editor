@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { sample } from '../../src/sample';
+import { createFixture, paths } from '../fixtures/book';
 
 test('preview retains the visible paragraph when preceding content grows', async ({ page }) => {
   await page.goto('/');
@@ -24,6 +25,113 @@ test('preview retains the visible paragraph when preceding content grows', async
   await expect(frame.getByText('前文新增加的段落。', { exact: true })).toHaveCount(4);
   await expect(frame.locator('html')).toHaveAttribute('data-preview-ready', 'true');
   await expect.poll(() => frame.locator('#para-30').evaluate((element, previous) => Math.abs(element.getBoundingClientRect().top - previous), before)).toBeLessThan(2);
+});
+
+const locateReading = (page: Page) => page.getByRole('button', { name: '定位阅读', exact: true });
+async function manualScroll(page: Page) {
+  await reading(page).locator('body').evaluate(() => window.scrollTo(0, 850));
+  await expect.poll(() => reading(page).locator('body').evaluate(() => window.scrollY)).toBe(850);
+}
+async function jumpToParagraph(page: Page, text: string) {
+  await page.getByRole('button', { name: '跳转行', exact: true }).click();
+  await page.getByLabel('行号或行号:列号').fill(`1:${longSource.indexOf(text) + 1}`);
+  await page.getByRole('button', { name: '跳转', exact: true }).click();
+  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+}
+async function holdReadingPositions(page: Page) {
+  await page.addInitScript(() => {
+    const state = window as Window & { holdPositions?: boolean; positions?: Array<{ data: unknown; source: MessageEventSource | null; origin: string }> };
+    state.holdPositions = true; state.positions = [];
+    window.addEventListener('message', event => {
+      if (state.holdPositions && event.data?.type === 'position' && event.origin === 'null') {
+        state.positions!.push({ data: event.data, source: event.source, origin: event.origin }); event.stopImmediatePropagation();
+      }
+    }, true);
+  });
+}
+async function releaseReadingPositions(page: Page) {
+  const positions = await page.evaluate(() => {
+    const state = window as Window & { holdPositions?: boolean; positions?: Array<{ data: unknown; source: MessageEventSource | null; origin: string }> };
+    state.holdPositions = false;
+    const target = document.querySelector<HTMLIFrameElement>('iframe[title="阅读预览"]')!.contentWindow;
+    const current = state.positions!.filter(position => position.source === target).map(position => position.data);
+    state.positions = [];
+    return current;
+  });
+  // Detached WindowProxy objects cannot be used in synthetic MessageEvent constructors
+  // on Firefox/WebKit. Replay only the current frame's data through native postMessage.
+  await reading(page).locator('body').evaluate((_, positions) => {
+    for (const position of positions) window.parent.postMessage(position, '*');
+  }, positions);
+}
+
+test('explicit reading location repeats for the same source paragraph without changing cursor or the redo branch', async ({ page }) => {
+  await importLong(page); await page.locator('.cm-content').focus(); await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.insertText(longSource.replace('第一段可编辑文字', '修改验证文字'));
+  await expect(reading(page).locator('#first')).toHaveText('修改验证文字。');
+  await page.getByRole('button', { name: '撤销', exact: true }).click(); await expect(reading(page).locator('#first')).toHaveText('第一段可编辑文字。');
+  await reading(page).locator('#first').click(); await expect(locateReading(page)).toBeEnabled();
+  const cursor = await page.getByRole('button', { name: '源码光标位置' }).textContent();
+  for (let index = 0; index < 2; index++) {
+    await manualScroll(page); await locateReading(page).click();
+    await expect.poll(() => reading(page).locator('body').evaluate(() => window.scrollY)).toBeLessThan(850);
+    await expect(reading(page).locator('#first')).toHaveAttribute('data-selected', 'true');
+    await expect(page.getByRole('button', { name: '源码光标位置' })).toHaveText(cursor!);
+    await expect(page.getByRole('button', { name: '重做', exact: true }).locator('.history-count')).toHaveText('1');
+    await expect(locateReading(page)).toBeFocused();
+  }
+  await page.getByRole('button', { name: '重做', exact: true }).click(); await expect(reading(page).locator('#first')).toHaveText('修改验证文字。');
+});
+
+test('reading location rejects source composition, pending text and invalid source, including synthetic clicks', async ({ page }) => {
+  await importLong(page); await reading(page).locator('#first').click(); await manualScroll(page);
+  await page.locator('.cm-content').dispatchEvent('compositionstart'); await expect(locateReading(page)).toBeDisabled();
+  await locateReading(page).dispatchEvent('click'); await expect.poll(() => reading(page).locator('body').evaluate(() => window.scrollY)).toBe(850);
+  await page.locator('.cm-content').dispatchEvent('compositionend');
+  await page.getByRole('button', { name: '编辑文字', exact: true }).click(); const pending = page.getByLabel('编辑段落文字');
+  await pending.fill('未提交的定位文字'); await expect(locateReading(page)).toBeDisabled(); await locateReading(page).dispatchEvent('click');
+  await expect(pending).toHaveValue('未提交的定位文字'); await page.getByRole('button', { name: '取消', exact: true }).click();
+  await page.locator('.cm-content').focus(); await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.insertText(longSource.replace('</html>', ''));
+  await expect(page.getByText('源码暂时无法解析', { exact: true })).toBeVisible(); await expect(locateReading(page)).toBeDisabled();
+  await locateReading(page).dispatchEvent('click'); await expect(reading(page).locator('p')).toHaveCount(81);
+  await expect.poll(() => reading(page).locator('body').evaluate(() => window.scrollY)).toBe(850);
+});
+
+test('reading location requires one mapped source selection and is unavailable for CSS, then works after a chapter switch', async ({ page }) => {
+  await importLong(page); await expect(locateReading(page)).toBeDisabled();
+  await jumpToParagraph(page, '阅读位置段落'); await expect(locateReading(page)).toBeEnabled();
+  for (const _character of Array.from('阅读位置段落')) await page.keyboard.press('Shift+ArrowRight');
+  await page.keyboard.press('ControlOrMeta+d'); await expect(locateReading(page)).toBeDisabled();
+  await locateReading(page).dispatchEvent('click'); await expect(page.locator('.modified')).toHaveCount(0);
+  const bytes = Buffer.from(await createFixture({ [paths.one]: longSource }));
+  await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'locate.epub', mimeType: 'application/epub+zip', buffer: bytes });
+  await page.locator(`.book-files button[title="${paths.css}"]`).click(); await expect(locateReading(page)).toBeDisabled();
+  await locateReading(page).dispatchEvent('click'); await page.locator(`.book-files button[title="${paths.one}"]`).click();
+  await reading(page).locator('#first').click(); await manualScroll(page); await locateReading(page).click();
+  await expect.poll(() => reading(page).locator('body').evaluate(() => window.scrollY)).toBeLessThan(850);
+  await expect(page.locator('.modified')).toHaveCount(0);
+});
+
+test('a source-bound location awaiting preview readiness is cancelled when the source changes', async ({ page }) => {
+  await holdReadingPositions(page);
+  await importLong(page); await jumpToParagraph(page, '第一段可编辑文字'); await manualScroll(page);
+  await locateReading(page).click(); await expect(page.locator('iframe')).toHaveAttribute('aria-busy', 'true');
+  await page.locator('.cm-content').focus(); await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.insertText(longSource.replace('</html>', ''));
+  await expect(locateReading(page)).toBeDisabled();
+  await releaseReadingPositions(page);
+  await expect(page.locator('iframe')).toHaveAttribute('aria-busy', 'false');
+  await expect.poll(() => reading(page).locator('body').evaluate(() => window.scrollY)).toBe(850);
+  await expect(page.getByText('源码暂时无法解析', { exact: true })).toBeVisible();
+});
+
+test('a current source-bound request locates once after preview readiness, without replaying on later scroll reports', async ({ page }) => {
+  await holdReadingPositions(page); await importLong(page); await jumpToParagraph(page, '第一段可编辑文字'); await manualScroll(page);
+  await locateReading(page).click(); await expect(page.locator('iframe')).toHaveAttribute('aria-busy', 'true');
+  await releaseReadingPositions(page); await expect(page.locator('iframe')).toHaveAttribute('aria-busy', 'false');
+  await expect.poll(() => reading(page).locator('body').evaluate(() => window.scrollY)).toBeLessThan(850);
+  await manualScroll(page); const id = await reading(page).locator('#first').getAttribute('data-source-node');
+  expect(await command(page, { type: 'select', id })).toBe(850);
+  await expect(page.getByRole('button', { name: '撤销', exact: true })).toBeDisabled();
 });
 
 const reading = (page: Page) => page.frameLocator('iframe[title="阅读预览"]');

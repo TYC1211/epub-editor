@@ -36,6 +36,7 @@ interface OriginCandidate { bytes: Uint8Array; kind: 'epub' | 'xhtml'; filename:
 interface SourceRestore { filename: string; editorKey: number; revision: number; current: string; original: string }
 interface SourceReplaceSession { filename: string; editorKey: number; revision: number; source: string; initialQuery: string; initialOffset: number; selection?: SourceMatch }
 interface SyntaxDiagnostic extends SourceLocation { filename: string; editorKey: number; revision: number; source: string; offset: number }
+interface ReadingLocation { key: number; id: string; filename: string; editorKey: number; revision: number; source: string; html: string }
 const newDraftSession = (origin: DraftOrigin): DraftSession => ({ id: newDraftId(), activation: newDraftId(), origin, version: 0 });
 
 function snapshot(source: string, revision: number, context?: PreviewContext): Snapshot {
@@ -102,6 +103,10 @@ export default function App() {
   const history = historyDepths.editorKey === editorKey ? historyDepths : { undo: 0, redo: 0 };
   const [readingScroll, setReadingScroll] = useState(0);
   const readingPositions = useRef(new Map<string, number>());
+  const previewGeneration = useRef(0);
+  const currentPreviewGeneration = previewGeneration.current;
+  const [readingLocation, setReadingLocation] = useState<ReadingLocation | null>(null);
+  const readingLocationKey = useRef(0);
   const [draftSession, setDraftSession] = useState<DraftSession | null>(null);
   const [originCandidate, setOriginCandidate] = useState<OriginCandidate | null>(null);
   const [identityError, setIdentityError] = useState('');
@@ -128,6 +133,13 @@ export default function App() {
   const sourceReplaceCurrent = !!sourceReplace && sourceReplace.filename === filename && sourceReplace.editorKey === editorKey &&
     sourceReplace.revision === revision && sourceReplace.source === source;
   const selectedNode = preview?.chapter.nodes.find(node => node.id === selected);
+  const modalOpen = draftPanelOpen || contentsOpen || bookInfoOpen || comparisonOpen || !!sourceJump || !!sourceRestore || !!sourceReplace;
+  const sourceReadingNode = useMemo(() => synced && !isCss && preview && codeRangeCount === 1
+    ? sourceBlockAtOffset(preview.chapter, codeSelection.head) : undefined, [synced, isCss, preview, codeRangeCount, codeSelection.head]);
+  const readingLocationCurrent = readingLocation && preview && synced && !isCss && !busy && !edit && !readingComposing && !modalOpen &&
+    readingLocation.filename === filename && readingLocation.editorKey === editorKey && readingLocation.revision === revision &&
+    readingLocation.source === source && readingLocation.html === preview.html ? readingLocation : null;
+  useEffect(() => { setReadingLocation(null); }, [filename, editorKey, revision, source, busy, !!edit, composing, readingComposing, modalOpen]);
   const formatNode = useMemo(() => preview && codeRangeCount === 1 ? inlineSelectionNode(preview.chapter, codeSelection.anchor, codeSelection.head) : undefined,
     [preview?.chapter, codeSelection, codeRangeCount]);
   const removableFormat = useMemo(() => preview && codeRangeCount === 1 ? removableInlineNode(preview.chapter, codeSelection.anchor, codeSelection.head) : undefined,
@@ -389,6 +401,18 @@ export default function App() {
     setNotice('');
   }
 
+  function locateReadingFromSource() {
+    const view = editor.current?.view;
+    if (!view || !preview || !synced || isCss || busy || edit || composing || readingComposing || modalOpen || view.compositionStarted || view.state.readOnly) return;
+    if (view.state.selection.ranges.length !== 1 || view.state.doc.toString() !== source || source !== preview.chapter.source) return;
+    const node = sourceBlockAtOffset(preview.chapter, view.state.selection.main.head);
+    if (!node) { setNotice('请把源码光标放在可映射的段落或标题内，再定位阅读视图。'); return; }
+    setSelected(node.id); setFragment('');
+    setReadingLocation({ key: ++readingLocationKey.current, id: node.id, filename, editorKey, revision, source, html: preview.html });
+    setMobileView('reading');
+    setNotice('已请求定位阅读视图到当前源码段落；源码、光标和撤销/重做历史未改变。');
+  }
+
   function commitEdit() {
     if (!edit || readingComposing || composing) return;
     try {
@@ -487,6 +511,7 @@ export default function App() {
 
   function replaceDocument(value: string, name: string, origin: DraftOrigin | null = null, candidate: OriginCandidate | null = null) {
     const nextSession = origin ? newDraftSession(origin) : null;
+    previewGeneration.current++;
     setSource(value); setBaseline(value); setRevision(0); setPreview(null);
     setFilename(name); setSelected(null); setEdit(null); setError(''); setSyntaxDiagnostic(null);
     setNotice(''); setEditorKey(key => key + 1); setComposing(false);
@@ -521,6 +546,7 @@ export default function App() {
     const { record, origin, book: project, baseline: original, pendingChapter } = restored;
     const saved = record.snapshot;
     const activation = newDraftId();
+    previewGeneration.current++;
     setSearchTarget(null); setSearchOpen(false);
     sessions.current.clear(); readingPositions.current.clear();
     setSource(saved.source); setBaseline(original); setFilename(saved.activePath); setRevision(saved.revision);
@@ -599,6 +625,7 @@ export default function App() {
     if (path === filename) { setFragment(targetFragment); setNavigationKey(key => key + 1); return; }
     try {
       const text = bookText(book, path);
+      previewGeneration.current++;
       setSource(text); setFilename(path); setRevision(0); setPreview(null); setError(''); setSyntaxDiagnostic(null);
       setSourceJump(null);
       setSelected(null); setFragment(targetFragment); setComposing(false); setNotice('');
@@ -839,6 +866,7 @@ export default function App() {
           <section className="code-pane" aria-label="代码视图">
             <div className="pane-header"><div><span className="pane-symbol">〈/〉</span><h2>代码视图</h2><span className="pane-meta">{isCss ? 'CSS' : 'XHTML'}</span></div>
               <div className="history-actions">
+                <button disabled={!sourceReadingNode || busy || !!edit || composing || readingComposing} onClick={locateReadingFromSource} title="显式定位到源码光标所在段落或标题；即使已选中也可再次定位，不改源码">定位阅读</button>
                 <button disabled={busy || composing || readingComposing || !!edit} onClick={openSourceReplace} title="仅当前文件的单行字面替换，先预览再确认（Ctrl / ⌘ + Alt + H），不提供替换全部" aria-keyshortcuts="Control+Alt+H Meta+Alt+H">源码替换</button>
                 <button disabled={busy || composing || readingComposing || !!edit} onClick={openSourceJump} title="跳转到源码行（Ctrl / ⌘ + Alt + G）" aria-keyshortcuts="Control+Alt+G Meta+Alt+G">跳转行</button>
                 <button disabled={busy || composing || readingComposing} onClick={() => setComparisonOpen(true)}>原文对照</button>
@@ -897,8 +925,11 @@ export default function App() {
                 <button disabled={!diagnosticCurrent || busy || composing || readingComposing || !!edit} onClick={locateSyntaxError}>定位解析错误</button>
                 <small>{diagnosticCurrent ? '这是解析器报告处，问题可能出现在此前；只定位，不自动修复。' : '诊断已过期，等待当前源码的最新诊断。'}</small></div>}
             </div>}
-            {preview ? <ReadingPreview key={isCss ? lastChapter : filename} html={preview.html} zoom={readingZoom} selected={selected} onSelect={id => selectNode(id)} onNavigate={navigateBook} fragment={fragment} navigationKey={navigationKey}
-              initialScroll={readingScroll} onScroll={position => { setReadingScroll(position); readingPositions.current.set(isCss ? lastChapter : filename, position); }} />
+            {preview ? <ReadingPreview key={`${currentPreviewGeneration}:${isCss ? lastChapter : filename}`} html={preview.html} zoom={readingZoom} selected={selected} onSelect={id => selectNode(id)} onNavigate={navigateBook} fragment={fragment} navigationKey={navigationKey}
+              initialScroll={readingScroll} locateRequest={readingLocationCurrent} onScroll={position => {
+                if (previewGeneration.current !== currentPreviewGeneration) return;
+                setReadingScroll(position); readingPositions.current.set(isCss ? lastChapter : filename, position);
+              }} />
               : <div className="empty-preview">{previewFailure ? '该章节暂不预览，原源码仍保留。' : '等待有效的 XHTML 文档…'}</div>}
             {edit ? <div className="inline-editor">
               <div className="edit-caption"><label htmlFor="paragraph-text">编辑段落文字</label><span>单次提交 · 局部修改</span></div>

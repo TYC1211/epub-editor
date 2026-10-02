@@ -236,3 +236,38 @@ test('shows estimated storage pressure and treats persistence denial as nonfatal
   await panel(page).getByRole('button', { name: '申请持久存储', exact: true }).click();
   await expect(panel(page).getByText(/浏览器未允许持久存储，草稿仍可保存/)).toBeVisible();
 });
+
+test('an old preview position arriving during draft activation cannot overwrite the restored position', async ({ page }) => {
+  await page.addInitScript(() => {
+    const state = window as Window & { oldPosition?: MessageEvent; injectOldPosition?: boolean; oldPositionInjected?: boolean };
+    state.injectOldPosition = false; state.oldPositionInjected = false;
+    window.addEventListener('message', event => {
+      if (event.origin === 'null' && event.data?.type === 'position' && event.data.scroll === 0) state.oldPosition = event;
+    }, true);
+    const previous = Map.prototype.set;
+    Map.prototype.set = function(this: Map<unknown, unknown>, key: unknown, value: unknown) {
+      const result = previous.call(this, key, value);
+      // applyRestored seeds the new reading-position map synchronously, before React's
+      // old iframe cleanup. Replay an actual earlier native event at that boundary.
+      if (state.injectOldPosition && key === 'chapter-01.xhtml' && value === 850 && state.oldPosition) {
+        state.injectOldPosition = false; state.oldPositionInjected = true;
+        window.dispatchEvent(state.oldPosition);
+      }
+      return result;
+    };
+  });
+  await page.goto('/'); const long = sample.replace('</body>', '<p>激活边界段落。</p>'.repeat(80) + '</body>');
+  await setSource(page, long); await expect(frame(page).getByText('激活边界段落。', { exact: true })).toHaveCount(80);
+  await expect(frame(page).locator('html')).toHaveAttribute('data-preview-ready', 'true');
+  await frame(page).locator('body').evaluate(() => window.scrollTo(0, 850));
+  await expect.poll(() => frame(page).locator('body').evaluate(() => window.scrollY)).toBe(850); await save(page);
+  await expect.poll(async () => (await stored(page)).records[0]?.snapshot.readingScroll).toBe(850);
+  await page.reload(); await expect(panel(page)).toBeVisible(); await expect(frame(page).locator('html')).toHaveAttribute('data-preview-ready', 'true');
+  await expect.poll(() => page.evaluate(() => !!(window as Window & { oldPosition?: MessageEvent }).oldPosition)).toBe(true);
+  await page.evaluate(() => { (window as Window & { injectOldPosition?: boolean }).injectOldPosition = true; });
+  await restoreFirst(page);
+  await expect.poll(() => page.evaluate(() => (window as Window & { oldPositionInjected?: boolean }).oldPositionInjected)).toBe(true);
+  await expect(frame(page).getByText('激活边界段落。', { exact: true })).toHaveCount(80);
+  await expect(frame(page).locator('html')).toHaveAttribute('data-preview-ready', 'true');
+  await expect.poll(() => frame(page).locator('body').evaluate(() => window.scrollY)).toBe(850);
+});

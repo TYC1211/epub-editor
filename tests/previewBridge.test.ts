@@ -74,11 +74,26 @@ it('explicit fragment navigation remains independent of duplicate selection and 
   expect(bridge.window.scrollY).toBe(850);
   bridge.send({ type: 'locate', fragment: 'block-0', navigation: '2:block-0' }); expect(bridge.window.scrollY).toBe(0);
 });
+
+it('explicit source-location requests can locate an unchanged selection without weakening automatic deduplication', () => {
+  const bridge = bridgeFixture(); bridge.send({ type: 'init', settings: bridge.settings });
+  bridge.send({ type: 'locate-selection', id: 'node-0' }); expect(bridge.window.scrollY).toBe(0);
+  bridge.window.scrollTo(0, 850); bridge.send({ type: 'select', id: 'node-0' }); expect(bridge.window.scrollY).toBe(850);
+  bridge.send({ type: 'locate-selection', id: 'node-0' }); expect(bridge.window.scrollY).toBe(0);
+  expect(bridge.located).toEqual(['node-0', 'node-0']);
+});
+
+it('explicit source-location requests before initialization are discarded, never replayed after load', () => {
+  const bridge = bridgeFixture('loading');
+  bridge.send({ type: 'locate-selection', id: 'node-0' }); bridge.send({ type: 'init', settings: bridge.settings });
+  bridge.send({ type: 'locate-selection', id: 'node-0' }); bridge.load();
+  expect(bridge.window.scrollY).toBe(850); expect(bridge.located).toEqual([]);
+});
 it('allows only mapped node ids and sanitized book links, never edit messages', () => {
   expect(read({ type: 'select', channel: document.channel, id: 'node-3' })?.type).toBe('select');
   expect(read({ type: 'navigate', channel: document.channel, href: 'next.xhtml#top' })?.type).toBe('navigate');
   for (const data of [null, 'not an event', { type: 'select', id: 'node-4' }, { type: 'navigate', href: 'https://example.com' },
-    { type: 'navigate', href: 'javascript:alert(1)' }, { type: 'edit', source: 'overwrite' }, { type: 'select', id: 'node-3', navigation: 12 }]) {
+    { type: 'navigate', href: 'javascript:alert(1)' }, { type: 'edit', source: 'overwrite' }, { type: 'locate-selection', id: 'node-3' }, { type: 'select', id: 'node-3', navigation: 12 }]) {
     expect(read(typeof data === 'object' && data ? { ...data, channel: document.channel } : data)).toBeNull();
   }
 });

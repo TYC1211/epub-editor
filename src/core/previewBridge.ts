@@ -68,7 +68,7 @@ function runPreviewBridge(resolveAnchor: typeof resolveReadingAnchor, channel: s
     const y = target && position.anchor ? target.getBoundingClientRect().top + window.scrollY + position.anchor.fraction * target.getBoundingClientRect().height : position.scroll;
     window.scrollTo(0, y);
   }
-  function highlight(id: string | null, locate: boolean) {
+  function highlight(id: string | null, locate: boolean, explicit = false) {
     const changed = selectedId !== id;
     selectedId = id;
     document.querySelectorAll('[data-selected]').forEach(node => node.removeAttribute('data-selected'));
@@ -76,7 +76,7 @@ function runPreviewBridge(resolveAnchor: typeof resolveReadingAnchor, channel: s
     const target = [...document.querySelectorAll<HTMLElement>('[data-source-node]')].find(element => element.dataset.sourceNode === id);
     target?.setAttribute('data-selected', 'true');
     // A late/repeated initial selection must not override a restored or manually scrolled position.
-    if (target && locate && changed) {
+    if (target && locate && (changed || explicit)) {
       const rect = target.getBoundingClientRect();
       if (rect.top < 16 || rect.bottom > window.innerHeight - 16) target.scrollIntoView({ block: 'center' });
     }
@@ -109,6 +109,10 @@ function runPreviewBridge(resolveAnchor: typeof resolveReadingAnchor, channel: s
     } else if (command.type === 'select') {
       if (pending) pending.selected = command.id;
       if (initialized) { highlight(command.id, true); reportPosition(); }
+    } else if (command.type === 'locate-selection') {
+      // Only an explicit parent request may locate an unchanged selection.
+      // Never queue it in the bridge across initialization or another load.
+      if (initialized) { highlight(command.id, true, true); reportPosition(); }
     } else if (command.type === 'zoom') {
       if (pending) pending.zoom = command.zoom;
       if (initialized) {

@@ -4,9 +4,10 @@ import { createPreviewDocument, readPreviewEvent, type PreviewSettings } from '.
 
 interface Props { html: string; selected: string | null; onSelect: (id: string) => void;
   onNavigate?: (href: string) => void; fragment?: string; navigationKey?: number;
-  initialScroll?: number; onScroll?: (position: number) => void; zoom?: number }
+  initialScroll?: number; onScroll?: (position: number) => void; zoom?: number;
+  locateRequest?: { key: number; id: string } | null }
 
-export default function ReadingPreview({ html, selected, onSelect, onNavigate, fragment, navigationKey, initialScroll = 0, onScroll, zoom = 100 }: Props) {
+export default function ReadingPreview({ html, selected, onSelect, onNavigate, fragment, navigationKey, initialScroll = 0, onScroll, zoom = 100, locateRequest }: Props) {
   const frame = useRef<HTMLIFrameElement>(null);
   const callbacks = useRef({ selected, onSelect, onNavigate, fragment, navigationKey, onScroll, zoom });
   const document = useMemo(() => createPreviewDocument(html, window.location.origin), [html]);
@@ -15,6 +16,7 @@ export default function ReadingPreview({ html, selected, onSelect, onNavigate, f
   const anchor = useRef<ReadingAnchor | null>(null);
   const appliedNavigation = useRef<string | null>(null);
   const loading = useRef(true);
+  const locatedRequest = useRef<number | null>(null);
   callbacks.current = { selected, onSelect, onNavigate, fragment, navigationKey, onScroll, zoom };
   function send(command: object) {
     // The sandbox has an opaque origin, never allow-same-origin. Channel and Window checks protect replies.
@@ -51,6 +53,12 @@ export default function ReadingPreview({ html, selected, onSelect, onNavigate, f
     return () => window.removeEventListener('message', receive);
   }, [document]);
   useEffect(() => { send({ type: 'select', id: selected }); }, [selected]);
+  useEffect(() => {
+    if (!locateRequest || loading.current || readyChannel !== document.channel ||
+      locatedRequest.current === locateRequest.key || !document.nodes.has(locateRequest.id)) return;
+    locatedRequest.current = locateRequest.key;
+    send({ type: 'locate-selection', id: locateRequest.id });
+  }, [locateRequest, readyChannel, document]);
   useEffect(() => { send({ type: 'locate', fragment, navigation: `${navigationKey ?? 0}:${fragment ?? ''}` }); }, [fragment, navigationKey]);
   useLayoutEffect(() => {
     if (!loading.current) send({ type: 'zoom', zoom });

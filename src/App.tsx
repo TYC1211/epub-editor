@@ -265,6 +265,10 @@ export default function App() {
     const onKeyDown = (event: KeyboardEvent) => {
       const shortcut = editorShortcut(event);
       if (!shortcut || event.defaultPrevented || draftPanelOpen || contentsOpen || bookInfoOpen || comparisonOpen || sourceJump || sourceRestore || sourceReplace) return;
+      if (shortcut === 'locate-reading') {
+        if (sourceReadingNode && locateReadingFromSource()) event.preventDefault();
+        return;
+      }
       event.preventDefault();
       if (busy || composing || readingComposing) return;
       if (shortcut === 'save') saveDraftNow();
@@ -411,14 +415,15 @@ export default function App() {
 
   function locateReadingFromSource() {
     const view = editor.current?.view;
-    if (!view || !preview || !synced || isCss || busy || edit || composing || readingComposing || modalOpen || view.compositionStarted || view.state.readOnly) return;
-    if (view.state.selection.ranges.length !== 1 || view.state.doc.toString() !== source || source !== preview.chapter.source) return;
+    if (!view || !preview || !synced || isCss || busy || edit || composing || readingComposing || modalOpen || view.compositionStarted || view.state.readOnly) return false;
+    if (view.state.selection.ranges.length !== 1 || view.state.doc.toString() !== source || source !== preview.chapter.source) return false;
     const node = sourceBlockAtOffset(preview.chapter, view.state.selection.main.head);
-    if (!node) { setNotice('请把源码光标放在可映射的段落或标题内，再定位阅读视图。'); return; }
+    if (!node) { setNotice('请把源码光标放在可映射的段落或标题内，再定位阅读视图。'); return false; }
     setSelected(node.id); setFragment('');
     setReadingLocation({ key: ++readingLocationKey.current, id: node.id, filename, editorKey, revision, source, html: preview.html });
     setMobileView('reading');
     setNotice('已请求定位阅读视图到当前源码段落；源码、光标和撤销/重做历史未改变。');
+    return true;
   }
 
   function commitEdit() {
@@ -874,7 +879,7 @@ export default function App() {
           <section className="code-pane" aria-label="代码视图">
             <div className="pane-header"><div><span className="pane-symbol">〈/〉</span><h2>代码视图</h2><span className="pane-meta">{isCss ? 'CSS' : 'XHTML'}</span></div>
               <div className="history-actions">
-                <button disabled={!sourceReadingNode || busy || !!edit || composing || readingComposing} onClick={locateReadingFromSource} title="显式定位到源码光标所在段落或标题；即使已选中也可再次定位，不改源码">定位阅读</button>
+                <button disabled={!sourceReadingNode || busy || !!edit || composing || readingComposing} onClick={locateReadingFromSource} aria-keyshortcuts="Control+Alt+L Meta+Alt+L" title="定位源码光标所在段落或标题（Ctrl/⌘ + Alt + L）；即使已选中也可再次定位，不改源码">定位阅读</button>
                 <button disabled={busy || composing || readingComposing || !!edit} onClick={openSourceReplace} title="仅当前文件的单行字面替换，先预览再确认（Ctrl / ⌘ + Alt + H），不提供替换全部" aria-keyshortcuts="Control+Alt+H Meta+Alt+H">源码替换</button>
                 <button disabled={busy || composing || readingComposing || !!edit} onClick={openSourceJump} title="跳转到源码行（Ctrl / ⌘ + Alt + G）" aria-keyshortcuts="Control+Alt+G Meta+Alt+G">跳转行</button>
                 <button disabled={busy || composing || readingComposing} onClick={() => setComparisonOpen(true)}>原文对照</button>

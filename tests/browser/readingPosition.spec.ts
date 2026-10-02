@@ -59,6 +59,76 @@ test('preview retains the visible paragraph when preceding content grows', async
 });
 
 const locateReading = (page: Page) => page.getByRole('button', { name: '定位阅读', exact: true });
+async function locateKey(page: Page, change: Record<string, unknown> = {}) {
+  return page.evaluate(change => {
+    const event = new KeyboardEvent('keydown', { key: 'l', code: 'KeyL', ctrlKey: true, altKey: true, bubbles: true, cancelable: true, ...change });
+    if (change.altGraph) Object.defineProperty(event, 'getModifierState', { value: (key: string) => key === 'AltGraph' });
+    if (change.consumed) event.preventDefault();
+    // Dispatch at window to measure only the application's global shortcut,
+    // not CodeMirror's independent Ctrl+L/select-line handling.
+    window.dispatchEvent(event); return event.defaultPrevented;
+  }, change);
+}
+
+test('reading location shortcut works repeatedly on PC and Option layouts without changing source history or focus', async ({ page }) => {
+  await importLong(page); await reading(page).locator('#first').click(); await page.locator('.cm-content').focus();
+  await expect(locateReading(page)).toHaveAttribute('aria-keyshortcuts', 'Control+Alt+L Meta+Alt+L');
+  const cursor = await page.getByRole('button', { name: '源码光标位置' }).textContent();
+  await manualScroll(page); await page.keyboard.press('ControlOrMeta+Alt+l');
+  await expect.poll(() => reading(page).locator('body').evaluate(() => window.scrollY)).toBeLessThan(850);
+  await manualScroll(page); expect(await locateKey(page, { ctrlKey: false, metaKey: true, key: '¬' })).toBe(true);
+  await expect.poll(() => reading(page).locator('body').evaluate(() => window.scrollY)).toBeLessThan(850);
+  await expect(page.locator('.cm-content')).toBeFocused();
+  await expect(page.getByRole('button', { name: '源码光标位置' })).toHaveText(cursor!);
+  await expect(page.getByRole('button', { name: '撤销', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: '重做', exact: true })).toBeDisabled();
+});
+
+test('reading location shortcut rejects modified, repeated, consumed and composing keys without scrolling', async ({ page }) => {
+  await importLong(page); await reading(page).locator('#first').click(); await page.locator('.cm-content').focus(); await manualScroll(page);
+  for (const change of [{ repeat: true }, { shiftKey: true }, { isComposing: true }, { altGraph: true }, { altKey: false }, { ctrlKey: false }, { key: 'x', code: 'KeyX' }]) {
+    expect(await locateKey(page, change)).toBe(false);
+  }
+  expect(await locateKey(page, { consumed: true })).toBe(true);
+  await page.locator('.cm-content').dispatchEvent('compositionstart'); expect(await locateKey(page)).toBe(false);
+  await page.locator('.cm-content').dispatchEvent('compositionend');
+  await expect.poll(() => reading(page).locator('body').evaluate(() => window.scrollY)).toBe(850);
+});
+
+test('reading location shortcut leaves pending text, modal dialogs and opaque iframe keys untouched', async ({ page }) => {
+  await importLong(page); await reading(page).locator('#first').click();
+  await page.getByRole('button', { name: '编辑文字', exact: true }).click(); await page.getByLabel('编辑段落文字').fill('快捷键不得提交文字');
+  await manualScroll(page); expect(await locateKey(page)).toBe(false);
+  await expect(page.getByLabel('编辑段落文字')).toHaveValue('快捷键不得提交文字');
+  await page.getByRole('button', { name: '取消', exact: true }).click();
+  await page.getByRole('button', { name: '跳转行', exact: true }).click(); expect(await locateKey(page)).toBe(false);
+  await expect(page.getByRole('dialog', { name: '跳转到源码行' })).toBeVisible(); await page.keyboard.press('Escape');
+  await reading(page).locator('body').dispatchEvent('keydown', { key: 'l', code: 'KeyL', ctrlKey: true, altKey: true });
+  await expect.poll(() => reading(page).locator('body').evaluate(() => window.scrollY)).toBe(850);
+  await expect(page.locator('.cm-content')).toContainText('第一段可编辑文字。');
+});
+
+test('reading location shortcut does not consume keys for unmapped, stale, CSS or busy states', async ({ page }) => {
+  await importLong(page); expect(await locateKey(page)).toBe(false);
+  await reading(page).locator('#first').click();
+  await page.locator('.cm-content').focus(); await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.insertText(longSource.replace('</html>', ''));
+  expect(await locateKey(page)).toBe(false);
+  await expect(page.getByText('源码暂时无法解析', { exact: true })).toBeVisible(); expect(await locateKey(page)).toBe(false);
+  page.on('dialog', prompt => prompt.accept());
+  await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'shortcut-css.epub', mimeType: 'application/epub+zip', buffer: Buffer.from(await createFixture()) });
+  await page.locator(`.book-files button[title="${paths.css}"]`).click(); expect(await locateKey(page)).toBe(false);
+  await page.locator(`.book-files button[title="${paths.one}"]`).click();
+  await reading(page).getByText('第一章的原始文字。', { exact: true }).click();
+  let release!: () => void; const gate = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/latest-test.epub', async route => { await gate; await route.fulfill({ status: 500, body: 'fixture unavailable' }); });
+  try {
+    const requested = page.waitForRequest(request => request.url().endsWith('/latest-test.epub'));
+    await page.getByRole('button', { name: '载入综合测试 EPUB ↗', exact: true }).click(); await requested;
+    await expect(locateReading(page)).toBeDisabled(); expect(await locateKey(page)).toBe(false);
+  } finally { release(); }
+  await expect(locateReading(page)).toBeEnabled();
+  await expect(page.locator('.modified')).toHaveCount(0);
+});
 async function manualScroll(page: Page) {
   await reading(page).locator('body').evaluate(() => window.scrollTo(0, 850));
   await expect.poll(() => reading(page).locator('body').evaluate(() => window.scrollY)).toBe(850);
@@ -133,6 +203,7 @@ test('reading location requires one mapped source selection and is unavailable f
   await jumpToParagraph(page, '阅读位置段落'); await expect(locateReading(page)).toBeEnabled();
   for (const _character of Array.from('阅读位置段落')) await page.keyboard.press('Shift+ArrowRight');
   await page.keyboard.press('ControlOrMeta+d'); await expect(locateReading(page)).toBeDisabled();
+  expect(await locateKey(page)).toBe(false);
   await locateReading(page).dispatchEvent('click'); await expect(page.locator('.modified')).toHaveCount(0);
   const bytes = Buffer.from(await createFixture({ [paths.one]: longSource }));
   await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'locate.epub', mimeType: 'application/epub+zip', buffer: bytes });

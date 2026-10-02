@@ -32,3 +32,13 @@ it('recognizes the source-line shortcut without stealing find-next or AltGr inpu
     expect(editorShortcut({ ...jump, ...change })).toBeNull();
   }
 });
+
+it('recognizes explicit reading location, including macOS Option, without stealing ordinary L or AltGr', () => {
+  const locate = { ...event, key: 'L', code: 'KeyL', altKey: true };
+  expect(editorShortcut(locate)).toBe('locate-reading');
+  expect(editorShortcut({ ...locate, ctrlKey: false, metaKey: true, key: '¬' })).toBe('locate-reading');
+  for (const change of [{ isComposing: true }, { repeat: true }, { shiftKey: true }, { ctrlKey: false }, { altKey: false },
+    { getModifierState: (key: string) => key === 'AltGraph' }, { key: 'x', code: 'KeyX' }]) {
+    expect(editorShortcut({ ...locate, ...change })).toBeNull();
+  }
+});

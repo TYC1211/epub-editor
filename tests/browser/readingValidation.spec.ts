@@ -103,3 +103,59 @@ test('reading edits announce stale source immediately and stay stale after undo 
   await expect(page.getByRole('button', { name: '撤销', exact: true }).locator('.history-count')).toHaveText('1');
   await expect(page.getByRole('button', { name: '重做', exact: true })).toBeDisabled();
 });
+
+for (const restoreOriginal of [false, true]) {
+  test(`stale pending reading drafts retain their baseline after reload with ${restoreOriginal ? 'identical' : 'changed'} source`, async ({ page }) => {
+    await open(page); const pending = '刷新也不能提交的旧文字😀';
+    await input(page).fill(pending);
+    await source(page).focus(); await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.insertText(sample.replace('一个词', '一个字'));
+    if (restoreOriginal) await page.getByRole('button', { name: '撤销', exact: true }).click();
+    const current = restoreOriginal ? sample : sample.replace('一个词', '一个字');
+    await expect(page.locator('#reading-edit-stale')).toContainText('编辑基准已过期');
+    await page.getByRole('button', { name: '保存草稿', exact: true }).click();
+    await expect(page.getByText('草稿已保存到本机', { exact: true })).toBeVisible();
+    const saved = await page.evaluate(async () => {
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open('page-between-drafts');
+        request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error);
+      });
+      try {
+        return await new Promise<{ snapshot: { source: string; revision: number; pending: { text: string; baseSource: string; baseRevision: number } } }>((resolve, reject) => {
+          const request = db.transaction('drafts').objectStore('drafts').getAll();
+          request.onsuccess = () => {
+            if (request.result.length !== 1) reject(new Error('Expected exactly one isolated draft.'));
+            else resolve(request.result[0]);
+          };
+          request.onerror = () => reject(request.error);
+        });
+      } finally { db.close(); }
+    });
+    expect(saved.snapshot.source).toBe(current);
+    expect(saved.snapshot.pending.text).toBe(pending); expect(saved.snapshot.pending.baseSource).toBe(sample);
+    expect(saved.snapshot.pending.baseRevision).toBeLessThan(saved.snapshot.revision);
+    await page.reload(); await expect(page.getByRole('dialog', { name: '本地草稿' })).toBeVisible();
+    await page.getByRole('button', { name: '恢复草稿', exact: true }).first().click();
+    await expect(input(page)).toHaveValue(pending);
+    await expect(page.locator('#reading-edit-stale')).toContainText('编辑基准已过期');
+    await expect(input(page)).toHaveAttribute('aria-describedby', 'reading-edit-help reading-edit-stale');
+    await expect(page.getByRole('button', { name: '撤销', exact: true })).toBeDisabled();
+    await expect(page.getByRole('button', { name: '重做', exact: true })).toBeDisabled();
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: '备份文字', exact: true }).click();
+    const stream = await (await download).createReadStream();
+    const chunks: Buffer[] = []; for await (const chunk of stream!) chunks.push(Buffer.from(chunk));
+    expect(Buffer.concat(chunks).toString('utf8')).toBe(pending);
+    await input(page).press('ControlOrMeta+Enter');
+    await expect(page.getByRole('status').filter({ hasText: '源码已变化，无法提交到旧版本' })).toBeVisible();
+    await expect(input(page)).toHaveValue(pending); await expect(source(page)).not.toContainText(pending);
+    const backup = page.waitForEvent('download');
+    await page.getByRole('button', { name: '源码备份', exact: true }).click();
+    const sourceStream = await (await backup).createReadStream();
+    const sourceChunks: Buffer[] = []; for await (const chunk of sourceStream!) sourceChunks.push(Buffer.from(chunk));
+    expect(Buffer.concat(sourceChunks).toString('utf8')).toBe(current);
+    await page.getByRole('button', { name: '取消', exact: true }).click();
+    await expect(input(page)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '撤销', exact: true })).toBeDisabled();
+  });
+}

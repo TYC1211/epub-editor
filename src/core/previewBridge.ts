@@ -43,6 +43,7 @@ function runPreviewBridge(resolveAnchor: typeof resolveReadingAnchor, channel: s
   let initialized = false;
   let pending: PreviewSettings | null = null;
   let appliedNavigation: string | null = null;
+  let selectedId: string | null = null;
   let positionFrame = 0;
   const send = (event: PreviewPayload) => window.parent.postMessage({ ...event, channel }, parentOrigin);
   const blocks = () => [...document.querySelectorAll<HTMLElement>('[data-locatable]')]
@@ -68,11 +69,14 @@ function runPreviewBridge(resolveAnchor: typeof resolveReadingAnchor, channel: s
     window.scrollTo(0, y);
   }
   function highlight(id: string | null, locate: boolean) {
+    const changed = selectedId !== id;
+    selectedId = id;
     document.querySelectorAll('[data-selected]').forEach(node => node.removeAttribute('data-selected'));
     if (!id) return;
     const target = [...document.querySelectorAll<HTMLElement>('[data-source-node]')].find(element => element.dataset.sourceNode === id);
     target?.setAttribute('data-selected', 'true');
-    if (target && locate) {
+    // A late/repeated initial selection must not override a restored or manually scrolled position.
+    if (target && locate && changed) {
       const rect = target.getBoundingClientRect();
       if (rect.top < 16 || rect.bottom > window.innerHeight - 16) target.scrollIntoView({ block: 'center' });
     }

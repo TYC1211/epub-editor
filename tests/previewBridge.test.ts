@@ -1,6 +1,6 @@
 import { runInNewContext } from 'node:vm';
 import { expect, it } from 'vitest';
-import { previewBridgeScript, readPreviewEvent, type PreviewDocument } from '../src/core/previewBridge';
+import { previewBridgeScript, readPreviewEvent, type PreviewDocument, type PreviewSettings } from '../src/core/previewBridge';
 
 const target = {} as Window;
 const document: PreviewDocument = { html: '', channel: 'current-load', nodes: new Set(['node-3']), links: new Set(['next.xhtml#top']) };
@@ -16,6 +16,63 @@ it('accepts only the current opaque frame and load channel', () => {
   expect(readPreviewEvent({ source: target, origin: 'https://example.com', data: position }, target, document)).toBeNull();
   expect(readPreviewEvent({ source: target, origin: 'null', data: position }, null, document)).toBeNull();
   expect(read({ ...position, channel: 'previous-load' })).toBeNull();
+});
+
+function bridgeFixture(readyState = 'complete') {
+  const handlers = new Map<string, (event?: unknown) => void>(), messages: unknown[] = [], located: string[] = [];
+  const parent = { postMessage: (message: unknown) => messages.push(message) };
+  const window = { parent, scrollY: 0, innerHeight: 600,
+    addEventListener: (name: string, handler: (event?: unknown) => void) => handlers.set(name, handler),
+    scrollTo: (_x: number, y: number) => { window.scrollY = y; }, requestAnimationFrame: () => 1 };
+  const elements = [0, 1800, 3600].map((y, index) => ({
+    id: `block-${index}`, textContent: `段落 ${index}`, dataset: { sourceNode: `node-${index}`, selected: '' },
+    getClientRects: () => [1], getBoundingClientRect: () => ({ top: y - window.scrollY, bottom: y + 100 - window.scrollY, height: 100 }),
+    setAttribute: () => { elements[index].dataset.selected = 'true'; }, removeAttribute: () => { elements[index].dataset.selected = ''; },
+    scrollIntoView: () => { located.push(`node-${index}`); window.scrollY = Math.max(0, y - 250); },
+  }));
+  const document = { readyState, documentElement: { style: { zoom: '' }, dataset: {} as Record<string, string> },
+    addEventListener: window.addEventListener,
+    getElementById: (id: string) => elements.find(element => element.id === id),
+    querySelectorAll: (selector: string) => selector === '[data-selected]' ? elements.filter(element => element.dataset.selected) : elements };
+  runInNewContext(previewBridgeScript('test-channel', 'https://editor.example'), { window, document });
+  const send = (command: object) => handlers.get('message')!({ source: parent, origin: 'https://editor.example', data: { channel: 'test-channel', ...command } });
+  const settings: PreviewSettings = { selected: 'node-0', scroll: 850, anchor: null, zoom: 100, navigation: '0:', appliedNavigation: null };
+  return { window, document, elements, located, messages, settings, send, load: () => { document.readyState = 'complete'; handlers.get('load')!(); } };
+}
+
+it('duplicate selection after initialization does not override the restored position', () => {
+  const bridge = bridgeFixture(); bridge.send({ type: 'init', settings: bridge.settings });
+  expect(bridge.window.scrollY).toBe(850); expect(bridge.elements[0].dataset.selected).toBe('true');
+  bridge.send({ type: 'select', id: 'node-0' });
+  expect(bridge.window.scrollY).toBe(850); expect(bridge.located).toEqual([]);
+});
+
+it('selection pending before load and repeated init/selection after load remain idempotent', () => {
+  const bridge = bridgeFixture('loading'); bridge.send({ type: 'init', settings: bridge.settings });
+  bridge.send({ type: 'select', id: 'node-1' }); bridge.load();
+  expect(bridge.window.scrollY).toBe(850); expect(bridge.elements[1].dataset.selected).toBe('true');
+  bridge.send({ type: 'select', id: 'node-1' }); bridge.send({ type: 'init', settings: { ...bridge.settings, scroll: 0 } });
+  expect(bridge.window.scrollY).toBe(850); expect(bridge.located).toEqual([]);
+});
+
+it('a genuinely changed selection still locates, but replay after manual scrolling does not', () => {
+  const bridge = bridgeFixture(); bridge.send({ type: 'init', settings: bridge.settings });
+  bridge.send({ type: 'select', id: 'node-2' });
+  expect(bridge.located).toEqual(['node-2']); expect(bridge.window.scrollY).toBe(3350);
+  bridge.window.scrollTo(0, 850); bridge.send({ type: 'select', id: 'node-2' });
+  expect(bridge.window.scrollY).toBe(850); expect(bridge.located).toEqual(['node-2']);
+  bridge.send({ type: 'select', id: null }); bridge.send({ type: 'select', id: 'node-2' });
+  expect(bridge.window.scrollY).toBe(3350); expect(bridge.located).toEqual(['node-2', 'node-2']);
+});
+
+it('explicit fragment navigation remains independent of duplicate selection and zoom preserves position', () => {
+  const bridge = bridgeFixture(); bridge.send({ type: 'init', settings: bridge.settings });
+  bridge.send({ type: 'zoom', zoom: 125 }); expect(bridge.window.scrollY).toBe(850);
+  bridge.send({ type: 'locate', fragment: 'block-0', navigation: '1:block-0' });
+  expect(bridge.window.scrollY).toBe(0); expect(bridge.located).toEqual(['node-0']);
+  bridge.window.scrollTo(0, 850); bridge.send({ type: 'locate', fragment: 'block-0', navigation: '1:block-0' });
+  expect(bridge.window.scrollY).toBe(850);
+  bridge.send({ type: 'locate', fragment: 'block-0', navigation: '2:block-0' }); expect(bridge.window.scrollY).toBe(0);
 });
 it('allows only mapped node ids and sanitized book links, never edit messages', () => {
   expect(read({ type: 'select', channel: document.channel, id: 'node-3' })?.type).toBe('select');

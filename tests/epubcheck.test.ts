@@ -4,9 +4,10 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { expect, it } from 'vitest';
-import { exportEpub, importEpub, updateBookText } from '../src/core/epub';
+import { bookText, exportEpub, importEpub, updateBookText } from '../src/core/epub';
 import { chapterOne, createFixture, paths } from './fixtures/book';
 import { moveParagraph, parseChapter } from '../src/core/xhtml';
+import { sourceReplacementMatches, sourceReplacementPatch } from '../src/core/sourceReplace';
 
 const jar = process.env.EPUBCHECK_JAR ?? join(homedir(), '.local/opt/epubcheck-5.4.0/epubcheck.jar');
 const java = process.env.JAVA_HOME ? join(process.env.JAVA_HOME, 'bin/java') : 'java';
@@ -25,6 +26,23 @@ it.skipIf(!existsSync(jar))('EPUBCheck accepts unchanged and edited round-trip f
       expect(result.stdout).toContain('0 errors');
       expect(result.stdout).toContain('0 warnings');
     }
+  } finally { await rm(directory, { recursive: true, force: true }); }
+}, 120_000);
+
+it.skipIf(!existsSync(jar))('EPUBCheck accepts scoped explicit literal XHTML/CSS replacements and unchanged resource references', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'epub-editor-replace-check-'));
+  try {
+    let book = await importEpub(await createFixture(), 'replace-check.epub');
+    for (const [path, query, replacement] of [[paths.one, '原始文字', '源码替换😀文字'], [paths.css, 'rgb(45, 110, 70)', 'rgb(20, 40, 180)']]) {
+      const source = bookText(book, path), match = sourceReplacementMatches(source, query).matches[0];
+      expect(match).toBeDefined();
+      const patch = sourceReplacementPatch(source, source, { ...match, query, replacement, scope: { ...match } });
+      book = updateBookText(book, path, patch.source);
+    }
+    const path = join(directory, 'replaced.epub'); await writeFile(path, await exportEpub(book));
+    const result = spawnSync(java, ['-jar', jar, path], { encoding: 'utf8', timeout: 60_000 });
+    expect(result.error).toBeUndefined(); expect(result.status, result.stdout + result.stderr).toBe(0);
+    expect(result.stdout).toContain('0 errors'); expect(result.stdout).toContain('0 warnings');
   } finally { await rm(directory, { recursive: true, force: true }); }
 }, 120_000);
 

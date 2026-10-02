@@ -26,12 +26,15 @@ import SourceComparison from './components/SourceComparison';
 import GoToSource from './components/GoToSource';
 import ResizableSplit from './components/ResizableSplit';
 import RestoreSource from './components/RestoreSource';
+import SourceReplace from './components/SourceReplace';
 import { sourceLocation, sourceOffsetTarget, type SourceLocation } from './core/sourcePosition';
+import { MAX_SOURCE_QUERY_LENGTH, sourceReplacementMatches, sourceReplacementPatch, sourceReplacementScope, type SourceMatch, type SourceReplacement } from './core/sourceReplace';
 
 interface Snapshot { chapter: Chapter; html: string }
 interface EditSession { id: string; chapter: Chapter; text: string }
 interface OriginCandidate { bytes: Uint8Array; kind: 'epub' | 'xhtml'; filename: string; title: string }
 interface SourceRestore { filename: string; editorKey: number; revision: number; current: string; original: string }
+interface SourceReplaceSession { filename: string; editorKey: number; revision: number; source: string; initialQuery: string; initialOffset: number; selection?: SourceMatch }
 interface SyntaxDiagnostic extends SourceLocation { filename: string; editorKey: number; revision: number; source: string; offset: number }
 const newDraftSession = (origin: DraftOrigin): DraftSession => ({ id: newDraftId(), activation: newDraftId(), origin, version: 0 });
 
@@ -76,6 +79,8 @@ export default function App() {
   const [comparisonOpen, setComparisonOpen] = useState(false);
   const [sourceRestore, setSourceRestore] = useState<SourceRestore | null>(null);
   const sourceRestoreWasOpen = useRef(false);
+  const [sourceReplace, setSourceReplace] = useState<SourceReplaceSession | null>(null);
+  const sourceReplaceWasOpen = useRef(false);
   const [sourceJump, setSourceJump] = useState<{ filename: string; editorKey: number; initial: SourceLocation; lines: number } | null>(null);
   const [cursorLocation, setCursorLocation] = useState<SourceLocation>({ line: 1, column: 1 });
   const [sourceWrapping, setSourceWrapping] = useState(true);
@@ -120,6 +125,8 @@ export default function App() {
   const synced = !!preview && preview.chapter.revision === revision && !composing && !error;
   const diagnosticCurrent = !!syntaxDiagnostic && syntaxDiagnostic.filename === filename && syntaxDiagnostic.editorKey === editorKey &&
     syntaxDiagnostic.revision === revision && syntaxDiagnostic.source === source;
+  const sourceReplaceCurrent = !!sourceReplace && sourceReplace.filename === filename && sourceReplace.editorKey === editorKey &&
+    sourceReplace.revision === revision && sourceReplace.source === source;
   const selectedNode = preview?.chapter.nodes.find(node => node.id === selected);
   const formatNode = useMemo(() => preview && codeRangeCount === 1 ? inlineSelectionNode(preview.chapter, codeSelection.anchor, codeSelection.head) : undefined,
     [preview?.chapter, codeSelection, codeRangeCount]);
@@ -229,11 +236,15 @@ export default function App() {
     if (sourceRestoreWasOpen.current && !sourceRestore) editor.current?.view.focus();
     sourceRestoreWasOpen.current = !!sourceRestore;
   }, [!!sourceRestore]);
+  useEffect(() => {
+    if (sourceReplaceWasOpen.current && !sourceReplace) editor.current?.view.focus();
+    sourceReplaceWasOpen.current = !!sourceReplace;
+  }, [!!sourceReplace]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const shortcut = editorShortcut(event);
-      if (!shortcut || event.defaultPrevented || draftPanelOpen || contentsOpen || bookInfoOpen || comparisonOpen || sourceJump || sourceRestore) return;
+      if (!shortcut || event.defaultPrevented || draftPanelOpen || contentsOpen || bookInfoOpen || comparisonOpen || sourceJump || sourceRestore || sourceReplace) return;
       event.preventDefault();
       if (busy || composing || readingComposing) return;
       if (shortcut === 'save') saveDraftNow();
@@ -325,6 +336,50 @@ export default function App() {
     editor.current.replaceSource(sourceRestore.original);
     setSourceRestore(null); setSelected(null); setSearchTarget(null); setFragment('');
     setNotice('当前文件已恢复原文，其他文件未改变。可用“撤销”找回恢复前的修改。');
+  }
+
+  function openSourceReplace() {
+    const view = editor.current?.view;
+    if (!view || busy || composing || readingComposing || edit || view.compositionStarted || view.state.readOnly) return;
+    const current = view.state.doc.toString(), { from, to, head } = view.state.selection.main;
+    if (current.length > MAX_SOURCE_LENGTH) { setNotice('当前源码超过 100 万字符的替换限制，请先在源码中缩小文档。'); return; }
+    let initialQuery = '';
+    let selection: SourceMatch | undefined;
+    if (view.state.selection.ranges.length === 1 && to > from) {
+      try { selection = sourceReplacementScope(current, { from, to }); } catch { /* Do not expose an invalid selection scope. */ }
+      if (selection && to - from <= MAX_SOURCE_QUERY_LENGTH) {
+        const candidate = current.slice(from, to);
+        try { sourceReplacementMatches(current, candidate); initialQuery = candidate; } catch { /* Unsupported selection does not seed a query. */ }
+      }
+    }
+    setSourceReplace({ filename, editorKey, revision, source: current, initialQuery, initialOffset: initialQuery ? from : head, selection });
+  }
+
+  function replacementEditor() {
+    const handle = editor.current;
+    if (!handle || !sourceReplace || busy || composing || readingComposing || edit || handle.view.compositionStarted || handle.view.state.readOnly) {
+      throw new Error('当前不能替换或定位，请先完成编辑或输入法输入。');
+    }
+    if (!sourceReplaceCurrent || handle.view.state.doc.toString() !== sourceReplace.source) throw new Error('当前文件或源码版本已变化，请取消后重新查找。');
+    return { handle, session: sourceReplace };
+  }
+
+  function locateSourceReplacement(from: number, to: number) {
+    const { handle } = replacementEditor();
+    const target = handle.gotoOffset(from, to);
+    setSourceReplace(null); setSearchTarget(null); setFragment(''); setMobileView('code');
+    setNotice(`已选中第 ${target.line} 行、第 ${target.column} 列的字面源码匹配；源码与历史未改变。`);
+  }
+
+  function replaceCurrentSourceMatch(request: SourceReplacement) {
+    const { handle, session } = replacementEditor();
+    if (request.scope !== undefined && (!session.selection || request.scope.from !== session.selection.from || request.scope.to !== session.selection.to)) {
+      throw new Error('源码选区与打开窗口时不一致，请取消后重新选择。');
+    }
+    const patch = sourceReplacementPatch(handle.view.state.doc.toString(), session.source, request);
+    handle.patch(patch, { anchor: patch.from, head: patch.from + patch.insert.length });
+    setSourceReplace(null); setSearchTarget(null); setFragment(''); setMobileView('code');
+    setNotice('已替换当前文件的一处字面源码，可独立一次撤销；其他匹配和文件未改变，请检查语法与预览。');
   }
 
   function startEdit() {
@@ -783,6 +838,7 @@ export default function App() {
           <section className="code-pane" aria-label="代码视图">
             <div className="pane-header"><div><span className="pane-symbol">〈/〉</span><h2>代码视图</h2><span className="pane-meta">{isCss ? 'CSS' : 'XHTML'}</span></div>
               <div className="history-actions">
+                <button disabled={busy || composing || readingComposing || !!edit} onClick={openSourceReplace} title="仅当前文件的单行字面替换，先预览再确认，不提供替换全部">源码替换</button>
                 <button disabled={busy || composing || readingComposing || !!edit} onClick={openSourceJump} title="跳转到源码行（Ctrl / ⌘ + Alt + G）" aria-keyshortcuts="Control+Alt+G Meta+Alt+G">跳转行</button>
                 <button disabled={busy || composing || readingComposing} onClick={() => setComparisonOpen(true)}>原文对照</button>
                 <button disabled={busy || composing || readingComposing || !!edit || !currentFileDirty} onClick={openSourceRestore} title="确认后只恢复当前文件的导入原文，可一次撤销">恢复原文</button>
@@ -883,6 +939,9 @@ export default function App() {
     {comparisonOpen && <SourceComparison filename={filename} original={originalSource} current={source} pending={!!edit} onClose={() => setComparisonOpen(false)} />}
     {sourceRestore && <RestoreSource filename={sourceRestore.filename} originalLength={sourceRestore.original.length} currentLength={sourceRestore.current.length}
       disabled={busy || composing || readingComposing || !!edit} onRestore={restoreCurrentSource} onClose={() => setSourceRestore(null)} />}
+    {sourceReplace && <SourceReplace filename={sourceReplace.filename} source={sourceReplace.source} initialQuery={sourceReplace.initialQuery} initialOffset={sourceReplace.initialOffset} selection={sourceReplace.selection}
+      stale={!sourceReplaceCurrent} disabled={busy || composing || readingComposing || !!edit} onReplace={replaceCurrentSourceMatch}
+      onLocate={locateSourceReplacement} onClose={() => setSourceReplace(null)} />}
     {sourceJump && <GoToSource filename={sourceJump.filename} initial={sourceJump.initial} lines={sourceJump.lines}
       disabled={busy || composing || readingComposing || !!edit} onJump={jumpToSource} onClose={() => setSourceJump(null)} />}
     <DraftPanel open={draftPanelOpen} drafts={localDrafts.drafts} currentId={draftSession?.id} busy={busy} error={localDrafts.error || draftActionError || (draftPanelOpen ? persistence.message : '')}

@@ -19,7 +19,7 @@ export interface EditorHandle {
   view: EditorView;
   locate: (from: number, to: number) => void;
   gotoLine: (input: string) => SourceLocation;
-  gotoOffset: (offset: number) => SourceLocation;
+  gotoOffset: (offset: number, to?: number) => SourceLocation;
   replaceSource: (source: string) => void;
   patch: (change: { from: number; to: number; insert: string }, selection?: { anchor: number; head?: number }) => void;
   patchMany: (changes: { from: number; to: number; insert: string }[]) => void;
@@ -87,8 +87,8 @@ export default function CodeEditor(props: Props) {
       }),
     });
     view.dispatch({ effects: callbackConfig.reconfigure(listeners) });
-    const goto = (target: SourceLocation & { offset: number }) => {
-      view.dispatch({ selection: { anchor: target.offset }, effects: EditorView.scrollIntoView(target.offset, { y: 'center' }),
+    const goto = (target: SourceLocation & { offset: number }, to = target.offset) => {
+      view.dispatch({ selection: { anchor: target.offset, head: to }, effects: EditorView.scrollIntoView(target.offset, { y: 'center' }),
         annotations: [Transaction.userEvent.of('select.goto'), Transaction.addToHistory.of(false)] });
       return target;
     };
@@ -99,7 +99,7 @@ export default function CodeEditor(props: Props) {
           annotations: Transaction.userEvent.of('select.preview') });
       },
       gotoLine: input => goto(sourceTarget(view.state.doc, input)),
-      gotoOffset: offset => goto(sourceOffsetTarget(view.state.doc, offset)),
+      gotoOffset: (offset, to = offset) => goto(sourceOffsetTarget(view.state.doc, offset), sourceOffsetTarget(view.state.doc, to).offset),
       patch: (change, selection) => {
         view.dispatch({ changes: change,
           selection: selection ?? { anchor: change.from, head: change.from + change.insert.length },

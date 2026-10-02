@@ -211,14 +211,22 @@ export default function App() {
 
   useEffect(() => {
     if (composing) return;
+    const generation = currentPreviewGeneration;
+    let cancelled = false;
+    const current = () => !cancelled && previewGeneration.current === generation;
     const timer = window.setTimeout(() => {
+      if (!current()) return;
       try {
         const path = isCss ? lastChapter : filename;
         const context = book && resources ? { book, resources, path } : undefined;
         if (isCss && book && resources) sanitizeCss(source, book, filename, resources);
-        setPreview(snapshot(isCss && book ? bookText(book, path) : source, revision, context)); setError(''); setPreviewFailure(false); setSyntaxDiagnostic(null);
+        const next = snapshot(isCss && book ? bookText(book, path) : source, revision, context);
+        // Parsing can reenter browser events; the project may have changed while it ran.
+        if (!current()) return;
+        setPreview(next); setError(''); setPreviewFailure(false); setSyntaxDiagnostic(null);
       }
       catch (failure) {
+        if (!current()) return;
         setError(failure instanceof Error ? failure.message : '解析失败'); setPreviewFailure(failure instanceof PreviewResourceError);
         let diagnostic: SyntaxDiagnostic | null = null;
         const doc = editor.current?.view.state.doc;
@@ -229,8 +237,8 @@ export default function App() {
         setSyntaxDiagnostic(diagnostic);
       }
     }, 250);
-    return () => window.clearTimeout(timer);
-  }, [source, revision, composing, book, resources, filename, isCss, lastChapter, editorKey]);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [source, revision, composing, book, resources, filename, isCss, lastChapter, editorKey, currentPreviewGeneration]);
 
   useEffect(() => {
     if (!composing && !readingComposing && ((!draftSession && !dirty && !edit && !originCandidate) || draftStatus === 'saved')) return;

@@ -271,3 +271,36 @@ test('an old preview position arriving during draft activation cannot overwrite 
   await expect(frame(page).locator('html')).toHaveAttribute('data-preview-ready', 'true');
   await expect.poll(() => frame(page).locator('body').evaluate(() => window.scrollY)).toBe(850);
 });
+
+test('a previous project parsing task cannot publish a preview during draft activation', async ({ page }) => {
+  await page.addInitScript(() => {
+    const state = window as Window & { previousParse?: () => void; injectPreviousParse?: boolean; previousParseInjected?: boolean };
+    const timeout = window.setTimeout;
+    window.setTimeout = ((handler: TimerHandler, delay?: number, ...args: unknown[]) => {
+      if (delay === 250 && typeof handler === 'function') state.previousParse = () => handler(...args);
+      return timeout(handler, delay, ...args);
+    }) as typeof window.setTimeout;
+    const set = Map.prototype.set;
+    Map.prototype.set = function(this: Map<unknown, unknown>, key: unknown, value: unknown) {
+      const result = set.call(this, key, value);
+      if (state.injectPreviousParse && key === 'chapter-01.xhtml' && value === 850 && state.previousParse) {
+        state.injectPreviousParse = false; state.previousParseInjected = true; state.previousParse();
+      }
+      return result;
+    };
+  });
+  await page.goto('/'); const long = sample.replace('</body>', '<p>延迟解析边界段落。</p>'.repeat(80) + '</body>');
+  await setSource(page, long); await expect(frame(page).getByText('延迟解析边界段落。', { exact: true })).toHaveCount(80);
+  await expect(frame(page).locator('html')).toHaveAttribute('data-preview-ready', 'true');
+  await frame(page).locator('body').evaluate(() => window.scrollTo(0, 850));
+  await expect.poll(() => frame(page).locator('body').evaluate(() => window.scrollY)).toBe(850); await save(page);
+  await expect.poll(async () => (await stored(page)).records[0]?.snapshot.readingScroll).toBe(850);
+  await page.reload(); await expect(panel(page)).toBeVisible();
+  await expect.poll(() => page.evaluate(() => !!(window as Window & { previousParse?: () => void }).previousParse)).toBe(true);
+  await page.evaluate(() => { (window as Window & { injectPreviousParse?: boolean }).injectPreviousParse = true; });
+  await restoreFirst(page);
+  expect(await page.evaluate(() => (window as Window & { previousParseInjected?: boolean }).previousParseInjected)).toBe(true);
+  await expect(frame(page).getByText('延迟解析边界段落。', { exact: true })).toHaveCount(80);
+  await expect(frame(page).locator('html')).toHaveAttribute('data-preview-ready', 'true');
+  await expect.poll(() => frame(page).locator('body').evaluate(() => window.scrollY)).toBe(850);
+});

@@ -27,6 +27,8 @@ test.afterEach(async ({ page }, testInfo) => {
       initialization: (window as Window & { previewInitialization?: unknown[] }).previewInitialization ?? [],
     })).catch(() => null);
     await testInfo.attach('preview-position-diagnostics', { body: JSON.stringify(diagnostics, null, 2), contentType: 'application/json' });
+    const timeline = await page.evaluate(() => sessionStorage.getItem('reading-position-timeline')).catch(() => null);
+    await testInfo.attach('reading-position-timeline', { body: timeline ?? 'unavailable', contentType: 'application/json' });
   }
   expect(warnings, 'Preview lifecycle must not update React state during render').toEqual([]);
 });
@@ -235,6 +237,18 @@ test('duplicate selection cannot override a restored pending-text draft reading 
   await page.addInitScript(() => {
     const state = window as Window & { previewInitialization?: unknown[] };
     state.previewInitialization = [];
+    if (window === window.parent) {
+      const record = (entry: object) => {
+        const entries = JSON.parse(sessionStorage.getItem('reading-position-timeline') ?? '[]') as unknown[];
+        entries.push({ time: Date.now(), ...entry });
+        sessionStorage.setItem('reading-position-timeline', JSON.stringify(entries.slice(-100)));
+      };
+      record({ type: 'page-start' });
+      window.addEventListener('message', event => {
+        if (event.origin === 'null' && event.data?.type === 'position') record({ type: 'position', scroll: event.data.scroll, channel: event.data.channel });
+      });
+      window.addEventListener('pagehide', () => record({ type: 'pagehide' }));
+    }
     window.addEventListener('message', event => {
       if (event.source === window.parent && event.data?.type === 'init') state.previewInitialization!.push({
         scroll: event.data.settings?.scroll, anchor: event.data.settings?.anchor, viewport: window.innerHeight,
@@ -244,6 +258,19 @@ test('duplicate selection cannot override a restored pending-text draft reading 
   await importLong(page); await reading(page).locator('#first').click();
   await page.getByRole('button', { name: '编辑文字', exact: true }).click(); await page.getByLabel('编辑段落文字').fill('尚未提交的恢复文字');
   await scrollAndSave(page); await page.reload();
+  const savedBeforeRestore = await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>(resolve => { const request = indexedDB.open('page-between-drafts'); request.onsuccess = () => resolve(request.result); });
+    try {
+      return await new Promise<number>(resolve => {
+        const request = db.transaction('drafts').objectStore('drafts').getAll(); request.onsuccess = () => resolve(request.result[0]?.snapshot.readingScroll);
+      });
+    } finally { db.close(); }
+  });
+  await page.evaluate(scroll => {
+    const entries = JSON.parse(sessionStorage.getItem('reading-position-timeline') ?? '[]');
+    entries.push({ type: 'saved-before-restore', scroll }); sessionStorage.setItem('reading-position-timeline', JSON.stringify(entries));
+  }, savedBeforeRestore);
+  expect(savedBeforeRestore, 'The persisted draft must still contain 850 before activation').toBe(850);
   await page.getByRole('dialog', { name: '本地草稿' }).getByRole('button', { name: '恢复草稿', exact: true }).first().click();
   await expect(page.getByLabel('编辑段落文字')).toHaveValue('尚未提交的恢复文字');
   await expect(reading(page).locator('html')).toHaveAttribute('data-preview-ready', 'true');

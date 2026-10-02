@@ -48,9 +48,14 @@ export default function DraftPanel({ open, drafts, currentId, busy, error, onClo
   }
 
   return <dialog ref={dialog} className="draft-dialog" aria-labelledby="draft-title"
-    onCancel={event => { if (busy) event.preventDefault(); else onClose(); }} onClose={onClose}>
+    onCancel={event => { if (busy) event.preventDefault(); }}
+    onClose={event => {
+      // close() queues a native event. Parent-driven closes need no second update,
+      // and an old event must not close a dialog that has already reopened.
+      if (open && !event.currentTarget.open) onClose();
+    }}>
     <div className="draft-header"><div><h2 id="draft-title">本地草稿</h2><p>仅保存在当前浏览器，不上传，也不等于已导出文件。</p></div>
-      <button disabled={busy} onClick={onClose}>关闭草稿</button></div>
+      <button disabled={busy} onClick={() => { if (!busy) onClose(); }}>关闭草稿</button></div>
     {error && <div className="draft-alert" role="alert">{error}<button disabled={busy} onClick={onRetry}>重试读取</button></div>}
     <div className="draft-list">
       {!drafts.length && !error && <p className="draft-empty">还没有草稿。打开文件或修改示例后会自动保存。</p>}

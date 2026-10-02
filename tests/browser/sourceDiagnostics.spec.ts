@@ -52,6 +52,10 @@ test('parser EOF in a long chapter scrolls source into view while old preview st
   const rows = Array.from({ length: 350 }, (_, index) => `<p>长文档段落 ${index + 1}</p>`);
   const long = [original.split('\r\n')[0], '<head><title>长文档</title></head>', '<body>', ...rows, '</body>', '</html>'].join('\n');
   await importSource(page, long); await expect(page.getByText('预览已同步', { exact: true })).toBeVisible();
+  // File input loading is asynchronous: the status can still describe the pre-import preview.
+  // Establish the exact last-valid document and initialized bridge before making it invalid.
+  await expect(page.frameLocator('iframe').locator('p')).toHaveCount(350);
+  await expect(page.frameLocator('iframe').locator('html')).toHaveAttribute('data-preview-ready', 'true');
   const broken = long.slice(0, -'</html>'.length); await setSource(page, broken);
   await expect(locate(page)).toBeEnabled(); await locate(page).click();
   await expect(cursor(page)).toHaveText('第 355 行 · 第 1 列');

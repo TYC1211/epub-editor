@@ -962,7 +962,7 @@ export default function App() {
                 onChange={event => setEdit({ ...edit, text: event.target.value })}
                 onCompositionStart={() => setReadingComposing(true)} onCompositionEnd={() => setReadingComposing(false)}
                 onKeyDown={event => {
-                  if (busy || readingComposing || event.nativeEvent.isComposing) return;
+                  if (busy || readingComposing || event.nativeEvent.isComposing || event.defaultPrevented || event.repeat) return;
                   if (event.key === 'Escape') { setEdit(null); setNotice('已取消，源码未改变。'); }
                   if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); commitEdit(); }
                 }} />

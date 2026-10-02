@@ -16,6 +16,35 @@ async function setSource(page: Page, text: string) {
 
 test.beforeEach(async ({ page }) => { await page.goto('/'); });
 
+for (const kind of ['consumed', 'repeat'] as const) {
+  test(`reading keyboard ignores ${kind} commands without losing pending text`, async ({ page }) => {
+    await frame(page).getByText(paragraphText, { exact: true }).click();
+    await page.getByRole('button', { name: '编辑文字', exact: true }).click();
+    const input = page.getByLabel('编辑段落文字'), text = '仍待确认的中文😀文字';
+    await input.fill(text);
+    for (const command of [{ key: 'Enter', ctrlKey: true }, { key: 'Enter', metaKey: true }, { key: 'Escape' }]) {
+      await input.evaluate((element, { kind, command }) => {
+        const event = new KeyboardEvent('keydown', { ...command, bubbles: true, cancelable: true, repeat: kind === 'repeat' });
+        if (kind === 'consumed') event.preventDefault();
+        element.dispatchEvent(event);
+      }, { kind, command });
+      await expect(input).toHaveValue(text);
+      await expect(source(page)).not.toContainText(text);
+      await expect(page.getByRole('button', { name: '撤销', exact: true })).toBeDisabled();
+    }
+    await input.press('ControlOrMeta+Enter');
+    await expect(input).toHaveCount(0);
+    await expect(frame(page).getByText(text, { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: '撤销', exact: true }).locator('.history-count')).toHaveText('1');
+    await page.getByRole('button', { name: '撤销', exact: true }).click();
+    await expect(frame(page).getByText(paragraphText, { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: '编辑文字', exact: true }).click();
+    await input.fill('普通 Escape 仍可取消'); await input.press('Escape');
+    await expect(input).toHaveCount(0); await expect(source(page)).not.toContainText('普通 Escape 仍可取消');
+    await expect(page.getByRole('button', { name: '重做', exact: true }).locator('.history-count')).toHaveText('1');
+  });
+}
+
 test('visual edit changes only its text and participates in shared undo/redo', async ({ page }) => {
   await frame(page).getByText(paragraphText, { exact: true }).click();
   await expect(page.getByText('已选择 <p>')).toBeVisible();

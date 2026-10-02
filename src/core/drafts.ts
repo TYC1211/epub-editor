@@ -41,7 +41,7 @@ export interface DraftRecord {
   kind: DraftOrigin['kind'];
   snapshot: DraftSnapshot;
 }
-export type DraftSummary = Omit<DraftRecord, 'snapshot'> & { changedFiles: number; hasPending: boolean };
+export type DraftSummary = Omit<DraftRecord, 'snapshot'> & { changedFiles: number; hasPending: boolean; pendingStale?: boolean };
 export interface RestoredDraft {
   record: DraftRecord;
   origin: DraftOrigin;
@@ -142,6 +142,7 @@ export class DraftRepository {
       assertText(head.id, 128); assertText(head.filename, 1024); assertText(head.title, 4096);
       assertInteger(head.updatedAt, 8_640_000_000_000_000); assertInteger(head.version);
       if (!['epub', 'xhtml'].includes(head.kind)) throw new Error('草稿列表格式无效，数据未被删除。');
+      if (head.pendingStale !== undefined && typeof head.pendingStale !== 'boolean') throw new Error('草稿待提交文字摘要格式无效，数据未被删除。');
     }
     return heads;
   }
@@ -164,7 +165,8 @@ export class DraftRepository {
         kind: origin.kind, snapshot };
       await this.db.drafts.put(record);
       const { snapshot: saved, ...head } = record;
-      await this.db.heads.put({ ...head, changedFiles: origin.kind === 'epub' ? saved.changes.length : Number(saved.source !== new TextDecoder().decode(origin.bytes)), hasPending: !!saved.pending });
+      await this.db.heads.put({ ...head, changedFiles: origin.kind === 'epub' ? saved.changes.length : Number(saved.source !== new TextDecoder().decode(origin.bytes)), hasPending: !!saved.pending,
+        ...(saved.pending ? { pendingStale: saved.pending.baseRevision !== saved.revision || saved.pending.baseSource !== saved.source } : {}) });
       return record;
     });
   }

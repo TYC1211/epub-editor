@@ -4,6 +4,8 @@
 
 ## 1. 产品目标
 
+草稿列表基准摘要：heads 增加可选 pendingStale boolean，仅在有 pending 时写入，与 origins/drafts/heads 在既有事务中一起保存。值来自 saved.pending baseRevision/baseSource 与 saved revision/source 比较，源码相同但版本不同仍为 true；无 pending 时不写字段。数据库版本和 DraftSnapshot/DraftRecord 正文结构不变，不迁移旧数据、不为列表读取大正文或运行 XML 解析。缺少字段视为未知，不补猜 false；非 boolean 可选值使 list 明确报错但不删除数据。列表只陈述上次保存的基准状态，不承诺可提交，恢复仍从真实 snapshot 重建旧基准并由提交校验核对。
+
 过期 pending 草稿恢复契约回归：snapshot 保存当前 source/revision 和 pending baseSource/baseRevision/text，各自保持原义，恢复按旧基准解析 pendingChapter，不重绑定到当前 revision。源码不同和 undo 后源码相同但版本不同两种状态都保留过期提示/提交拒绝；备份旧文字和当前源码不改内容，刷新恢复的源码历史为空。此轮只验证既有实现，不新增迁移或草稿字段。
 
 阅读编辑过期反馈：render 以 edit.chapter.revision/source 对照当前 revision/source，任一不同即显示基准过期说明，不依赖 250ms 预览解析。即使 undo 恢复相同源码，版本已变仍过期；文本格式提示与过期说明独立，可同时显示并由 aria-describedby 关联。过期说明不修改编辑会话、源码、历史或按钮行为，applyTextEdit 仍是提交时的最终校验，不自动重绑定版本、猜测范围或合并文字。

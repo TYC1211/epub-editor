@@ -135,6 +135,7 @@ for (const restoreOriginal of [false, true]) {
     expect(saved.snapshot.pending.text).toBe(pending); expect(saved.snapshot.pending.baseSource).toBe(sample);
     expect(saved.snapshot.pending.baseRevision).toBeLessThan(saved.snapshot.revision);
     await page.reload(); await expect(page.getByRole('dialog', { name: '本地草稿' })).toBeVisible();
+    await expect(page.locator('.draft-row')).toContainText('文字基准已过期');
     await page.getByRole('button', { name: '恢复草稿', exact: true }).first().click();
     await expect(input(page)).toHaveValue(pending);
     await expect(page.locator('#reading-edit-stale')).toContainText('编辑基准已过期');
@@ -159,3 +160,32 @@ for (const restoreOriginal of [false, true]) {
     await expect(page.getByRole('button', { name: '撤销', exact: true })).toBeDisabled();
   });
 }
+
+test('draft list distinguishes current pending baselines from legacy unknown metadata without changing restoration', async ({ page }) => {
+  await open(page); const text = '旧摘要也应保留的文字😀';
+  await input(page).fill(text); await page.getByRole('button', { name: '保存草稿', exact: true }).click();
+  await expect(page.getByText('草稿已保存到本机', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '本地草稿', exact: true }).click();
+  await expect(page.locator('.draft-row')).toContainText('文字基准与已存源码版本一致');
+  await page.getByRole('button', { name: '关闭草稿', exact: true }).click();
+  await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('page-between-drafts'); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error);
+    });
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const transaction = db.transaction('heads', 'readwrite'), store = transaction.objectStore('heads');
+        const request = store.getAll();
+        request.onsuccess = () => { for (const head of request.result) { delete head.pendingStale; store.put(head); } };
+        transaction.oncomplete = () => resolve(); transaction.onerror = () => reject(transaction.error); transaction.onabort = () => reject(transaction.error);
+      });
+    } finally { db.close(); }
+  });
+  await page.reload(); await expect(page.getByRole('dialog', { name: '本地草稿' })).toBeVisible();
+  await expect(page.locator('.draft-row')).toContainText('文字基准状态未记录');
+  await expect(page.locator('.draft-row')).not.toContainText('文字基准与已存源码版本一致');
+  await page.getByRole('button', { name: '恢复草稿', exact: true }).first().click();
+  await expect(input(page)).toHaveValue(text); await expect(page.locator('#reading-edit-stale')).toBeEmpty();
+  await page.getByRole('button', { name: '完成编辑', exact: true }).click();
+  await expect(source(page)).toContainText(text);
+});

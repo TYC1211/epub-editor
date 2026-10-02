@@ -62,6 +62,10 @@ export default function DraftPanel({ open, drafts, currentId, busy, error, onClo
       {drafts.map(draft => <article key={draft.id} className="draft-row" data-draft-id={draft.id}>
         <div className="draft-info"><h3>{draft.title} {draft.id === currentId && <span>当前</span>}</h3>
           <p>{draft.filename} · {draft.kind.toUpperCase()} · {draft.changedFiles} 个文件已修改{draft.hasPending && ' · 含未提交文字'}</p>
+          {draft.hasPending && <p className={draft.pendingStale ? 'storage-warning' : undefined}>{draft.pendingStale === undefined
+            ? '文字基准状态未记录；恢复后核对，不代表可以提交。'
+            : draft.pendingStale ? '文字基准已过期；恢复后仍需先备份，再取消重新选段。'
+              : '文字基准与已存源码版本一致；恢复后仍需通过格式和 XML 校验。'}</p>}
           <time dateTime={new Date(draft.updatedAt).toISOString()}>{new Date(draft.updatedAt).toLocaleString('zh-CN')} · v{draft.version} · {draft.originId.split(':').at(-1)?.slice(0, 8)}</time></div>
         <div className="draft-row-actions"><button disabled={busy} onClick={() => onRestore(draft)}>恢复草稿</button>
           <button className="danger-button" disabled={busy} onClick={() => onDelete(draft)}>删除草稿</button></div>

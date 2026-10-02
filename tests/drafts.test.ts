@@ -23,6 +23,36 @@ afterEach(async () => {
 });
 
 describe('Local draft persistence', () => {
+  it('stores pending baseline metadata atomically without treating identical source at a newer revision as current', async () => {
+    const repo = repository(), origin = await createOrigin(new TextEncoder().encode(sample), 'xhtml', 'sample.xhtml');
+    const node = parseChapter(sample, 0).nodes.find(node => node.text === '一本书的修改，可以从一个词开始。')!;
+    const pending = { id: node.id, baseSource: sample, baseRevision: 0, text: '待提交' };
+    await repo.save('summary', origin, standalone({ pending }), 0);
+    expect((await repo.list())[0]).toMatchObject({ hasPending: true, pendingStale: false });
+    expect((await repo.matching(origin.id))?.pendingStale).toBe(false);
+    await repo.save('summary', origin, standalone({ pending, revision: 2 }), 1);
+    expect((await repo.list())[0].pendingStale).toBe(true);
+    await repo.save('summary', origin, standalone({ pending, source: sample.replace('一个词', '一个字') }), 2);
+    expect((await repo.list())[0].pendingStale).toBe(true);
+    await repo.save('summary', origin, standalone(), 3);
+    expect((await repo.list())[0]).toMatchObject({ hasPending: false });
+    expect((await repo.list())[0].pendingStale).toBeUndefined();
+  });
+
+  it('reads legacy pending summaries without guessing their baseline and rejects malformed optional metadata without deleting data', async () => {
+    const repo = repository(), origin = await createOrigin(new TextEncoder().encode(sample), 'xhtml', 'sample.xhtml');
+    const node = parseChapter(sample, 0).nodes.find(node => node.text === '一本书的修改，可以从一个词开始。')!;
+    const snapshot = standalone({ pending: { id: node.id, baseSource: sample, baseRevision: 0, text: '旧草稿文字' } });
+    await repo.save('legacy', origin, snapshot, 0);
+    const { pendingStale: _, ...legacy } = (await repo.list())[0];
+    await repo.db.heads.put(legacy);
+    expect((await repo.list())[0].pendingStale).toBeUndefined();
+    expect((await repo.restore('legacy')).record.snapshot).toEqual(snapshot);
+    await repo.db.heads.update('legacy', { pendingStale: 'invalid' as unknown as boolean });
+    await expect(repo.list()).rejects.toThrow('摘要格式无效');
+    expect(await repo.db.drafts.count()).toBe(1);
+    expect((await repo.restore('legacy')).record.snapshot).toEqual(snapshot);
+  });
   it('generates independent workspace ids', () => {
     expect(newDraftId()).toMatch(/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/);
     expect(newDraftId()).not.toBe(newDraftId());

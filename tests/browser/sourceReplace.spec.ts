@@ -337,3 +337,74 @@ test('the match limit is counted within the frozen selection instead of filterin
   await dialog(page).getByRole('button', { name: '下一处匹配', exact: true }).click(); await preview(page).click(); await confirm(page).click();
   expect(await backup(page)).toBe(text.replace('<p id="two">甲甲', '<p id="two">甲乙'));
 });
+
+test('source replacement shortcut captures the selection and repeated invocations do not reset the dialog or edit history', async ({ page }) => {
+  await importSource(page); await selectRows(page, 5, 6);
+  await expect(open(page)).toHaveAttribute('aria-keyshortcuts', 'Control+Alt+H Meta+Alt+H');
+  await page.keyboard.press('ControlOrMeta+Alt+h'); await expect(query(page)).toBeFocused();
+  await scope(page).check(); await query(page).fill(marker); await value(page).fill(replacement);
+  await page.keyboard.press('ControlOrMeta+Alt+h'); await expect(scope(page)).toBeChecked();
+  await expect(query(page)).toHaveValue(marker); await expect(value(page)).toHaveValue(replacement);
+  await preview(page).click(); await page.keyboard.press('ControlOrMeta+Alt+h'); await expect(confirm(page)).toBeVisible();
+  await page.keyboard.press('Escape'); await expect(page.locator('.cm-content')).toBeFocused();
+  expect(await backup(page)).toBe(source); await expect(history(page, '撤销')).toHaveText('0');
+  await page.keyboard.press('ControlOrMeta+Alt+h'); await expect(scope(page)).not.toBeChecked();
+  await query(page).fill(marker); await value(page).fill(replacement);
+  await expect(dialog(page).getByRole('status')).toContainText('第 1 / 2 处');
+  await dialog(page).getByRole('button', { name: '下一处匹配', exact: true }).click(); await preview(page).click(); await confirm(page).click();
+  expect(await backup(page)).toBe(source.replace(`<p id="two">${marker}`, `<p id="two">${replacement}`));
+});
+
+test('replacement shortcut rejects composition, repeats, AltGraph, Shift and consumed events without opening a dialog', async ({ page }) => {
+  await importSource(page); const editor = page.locator('.cm-content'); await editor.focus();
+  for (const change of [{ isComposing: true }, { repeat: true }, { shiftKey: true }, { ctrlKey: false, altKey: true }, { altKey: false }]) {
+    await editor.dispatchEvent('keydown', { key: 'h', code: 'KeyH', ctrlKey: true, altKey: true, ...change });
+    await expect(dialog(page)).toHaveCount(0);
+  }
+  await editor.evaluate(el => {
+    const event = new KeyboardEvent('keydown', { key: 'h', code: 'KeyH', ctrlKey: true, altKey: true, bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'getModifierState', { value: (key: string) => key === 'AltGraph' }); el.dispatchEvent(event);
+    const consumed = new KeyboardEvent('keydown', { key: 'h', code: 'KeyH', ctrlKey: true, altKey: true, bubbles: true, cancelable: true });
+    consumed.preventDefault(); el.dispatchEvent(consumed);
+  });
+  await expect(dialog(page)).toHaveCount(0);
+  await editor.dispatchEvent('compositionstart'); await page.keyboard.press('ControlOrMeta+Alt+h'); await expect(dialog(page)).toHaveCount(0);
+  await editor.dispatchEvent('compositionend');
+  await editor.dispatchEvent('keydown', { key: '˙', code: 'KeyH', metaKey: true, altKey: true });
+  await expect(query(page)).toBeFocused(); await page.keyboard.press('Escape'); expect(await backup(page)).toBe(source);
+});
+
+test('replacement shortcut leaves pending reading text and other modal dialogs untouched, and iframe keys do not open it', async ({ page }) => {
+  await importSource(page); await expect(page.frameLocator('iframe').locator('#pending')).toBeVisible();
+  await page.frameLocator('iframe').locator('#pending').click(); await page.keyboard.press('ControlOrMeta+Alt+h'); await expect(dialog(page)).toHaveCount(0);
+  await page.getByRole('button', { name: '编辑文字', exact: true }).click(); const pending = page.getByLabel('编辑段落文字');
+  await pending.fill('未提交的输入'); await page.keyboard.press('ControlOrMeta+Alt+h'); await expect(dialog(page)).toHaveCount(0);
+  await expect(pending).toHaveValue('未提交的输入'); await pending.dispatchEvent('compositionstart');
+  await page.keyboard.press('ControlOrMeta+Alt+h'); await expect(dialog(page)).toHaveCount(0); await pending.dispatchEvent('compositionend');
+  await page.getByRole('button', { name: '取消', exact: true }).click();
+  await page.getByRole('button', { name: '跳转行', exact: true }).click(); const position = page.getByLabel('行号或行号:列号');
+  await position.fill('5:1'); await page.keyboard.press('ControlOrMeta+Alt+h'); await expect(dialog(page)).toHaveCount(0); await expect(position).toHaveValue('5:1');
+  await page.keyboard.press('Escape'); await page.getByRole('button', { name: '原文对照', exact: true }).click();
+  await page.keyboard.press('ControlOrMeta+Alt+h'); await expect(dialog(page)).toHaveCount(0); await page.keyboard.press('Escape');
+  expect(await backup(page)).toBe(source);
+});
+
+test('replacement shortcut is blocked during project loading and works for invalid XHTML and CSS', async ({ page }) => {
+  await importSource(page, '<broken'); await page.locator('.cm-content').focus(); await page.keyboard.press('ControlOrMeta+Alt+h');
+  await query(page).fill('broken'); await value(page).fill('fixed'); await preview(page).click(); await confirm(page).click();
+  expect(await backup(page)).toBe('<fixed');
+  let release!: () => void; const gate = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/latest-test.epub', async route => { await gate; await route.fulfill({ status: 500, body: 'fixture unavailable' }); });
+  page.on('dialog', prompt => prompt.accept());
+  try {
+    const requested = page.waitForRequest(request => request.url().endsWith('/latest-test.epub'));
+    await page.getByRole('button', { name: '载入综合测试 EPUB ↗', exact: true }).click(); await requested;
+    await page.keyboard.press('ControlOrMeta+Alt+h'); await expect(dialog(page)).toHaveCount(0);
+  } finally { release(); }
+  await expect(open(page)).toBeEnabled(); expect(await backup(page)).toBe('<fixed');
+  await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'shortcut.epub', mimeType: 'application/epub+zip', buffer: Buffer.from(await createFixture()) });
+  await page.locator(`.book-files button[title="${paths.css}"]`).click(); await page.locator('.cm-content').focus();
+  await page.keyboard.press('ControlOrMeta+Alt+h'); await expect(query(page)).toBeFocused();
+  await query(page).fill('rgb(45, 110, 70)'); await value(page).fill('rgb(20, 40, 180)'); await preview(page).click(); await confirm(page).click();
+  await expect(page.frameLocator('iframe').locator('.accent')).toHaveCSS('color', 'rgb(20, 40, 180)');
+});

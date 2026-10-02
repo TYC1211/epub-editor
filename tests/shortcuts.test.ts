@@ -10,6 +10,19 @@ it('recognizes Windows/Linux and macOS save and search shortcuts', () => {
   }
   expect(editorShortcut({ ...event, key: 'f' })).toBeNull();
 });
+it('recognizes explicit source replacement on PC and macOS Option layouts', () => {
+  const replace = { ...event, key: 'H', altKey: true };
+  expect(editorShortcut(replace)).toBe('replace');
+  expect(editorShortcut({ ...replace, ctrlKey: false, metaKey: true })).toBe('replace');
+  expect(editorShortcut({ ...replace, ctrlKey: false, metaKey: true, key: '˙', code: 'KeyH' })).toBe('replace');
+  expect(editorShortcut({ ...replace, key: 'h', code: 'KeyH', getModifierState: key => key === 'AltGraph' })).toBeNull();
+  for (const change of [{ isComposing: true }, { repeat: true }, { shiftKey: true }, { ctrlKey: false }, { altKey: false }]) {
+    expect(editorShortcut({ ...replace, ...change })).toBeNull();
+  }
+  for (const candidate of [{ ...event, key: 'h' }, { ...event, key: 'h', shiftKey: true }, { ...replace, key: 'x', code: 'KeyX' }]) {
+    expect(editorShortcut(candidate)).toBeNull();
+  }
+});
 it('recognizes the source-line shortcut without stealing find-next or AltGr input', () => {
   const jump = { ...event, key: 'g', altKey: true };
   expect(editorShortcut(jump)).toBe('goto');

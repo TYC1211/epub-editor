@@ -205,3 +205,13 @@ EPUB_ACCEPTANCE_FILE='/absolute/path/to/standard-alice.epub' \
 EPUB_ACCEPTANCE_QUERY='Alice was beginning' \
 npm run test:e2e:external -- --reporter=dot --output='/safe/local/path/external-css-standard'
 ```
+
+## 2026-10-04 ZIP 导出最终检查后的代表样本复验
+
+本轮产品在每份生成ZIP后重查安全上限，只对完整目录核对后的压缩比违规条目一次STORE回退，再检查失败仍拒绝；不改输入预算或原资源字节。合成300/+1往返方法见 [压缩比验收](ZIP-RATIO-ACCEPTANCE.md)。
+
+- 复用上述Standard Alice同SHA-256原书 `8f957fd0c7fabc290f8a423ea2f9a2d2215291514f5f9959d23cbb91f4bc0c7f`，18,398,848 bytes/118非目录条目/20spine，不重新下载或增加书籍数。查询、编辑目标与[上一轮](#2026-10-03-css-修复后的代表样本复验)一致，仅在首处附加验收标记。
+- 首轮三引擎 **3次通过**，每次构建/独立4173/3 workers/无重试，与完整开发/生产大套件分开。显式EPUBCheck5.3.0严格路径，原/未改/编辑均0fatal/error/warning；未改118条目字节保真，编辑仅目标XHTML一处；初始1张图片/无SVG说明、目标章3张PNG实际加载、再导入新文件名/全文/空历史均正确，无外部HTTP(S)请求。未启用搜索/草稿扩展，不借此宣称全书显示或长期存储完成。
+- Python另外对三引擎6份新导出逐条CRC/字节核对，编辑严格等于原资源首处追加标记、其余117条目不变；9份原/未改/编辑报告版本均5.3.0、全部零fatal/error/warning。不是新增样本、独立阅读器或额外常规浏览器用例。
+- 本轮未复跑该样本5.4.0交叉、其他三份发行样本或独立EPUB.js，前文5.4.0已知诊断仍为历史记录；默认5.4.0与严格策略未改，不自动回退或过滤已知诊断。人工阅读器、真实输入法/Mac、真实配额/长期存储与更大资源/内存仍保留。
+- 证据仅留本机 `/tmp/opencode/epub-editor-tyc-temp/external-zip-ratio-standard`，不提交原书/导出/完整报告/trace；命令沿用前节，将输出目录改为新的安全位置。

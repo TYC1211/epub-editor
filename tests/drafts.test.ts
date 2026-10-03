@@ -144,6 +144,25 @@ describe('Local draft persistence', () => {
     expect(draftErrorMessage(new DOMException('full', 'QuotaExceededError'))).toContain('空间不足');
   });
 
+  it('keeps the previous saved snapshot, summary and version after a failed update and retries from that version', async () => {
+    const repo = repository(), origin = await createOrigin(new TextEncoder().encode(sample), 'xhtml', 'sample.xhtml');
+    await repo.save('quota-update', origin, standalone(), 0);
+    const before = { origins: await repo.db.origins.toArray(), drafts: await repo.db.drafts.toArray(), heads: await repo.list() };
+    const node = parseChapter(sample, 0).nodes.find(node => node.text === '一本书的修改，可以从一个词开始。')!;
+    const snapshot = standalone({ source: sample.replace('一个词', '失败更新'), revision: 1,
+      pending: { id: node.id, baseSource: sample, baseRevision: 0, text: '需要保留的未提交文字😀' } });
+    const fail = () => { throw new DOMException('full after snapshot write', 'QuotaExceededError'); };
+    repo.db.heads.hook('updating', fail);
+    try { await expect(repo.save('quota-update', origin, snapshot, 1)).rejects.toThrow(); }
+    finally { repo.db.heads.hook('updating').unsubscribe(fail); }
+    expect({ origins: await repo.db.origins.toArray(), drafts: await repo.db.drafts.toArray(), heads: await repo.list() }).toEqual(before);
+    expect((await repo.restore('quota-update')).record).toEqual(before.drafts[0]);
+    const retried = await repo.save('quota-update', origin, snapshot, 1);
+    expect(retried.version).toBe(2); expect(retried.snapshot).toEqual(snapshot);
+    expect((await repo.list())[0]).toMatchObject({ version: 2, hasPending: true, pendingStale: true, changedFiles: 1 });
+    expect(await repo.db.origins.toArray()).toEqual(before.origins);
+  });
+
   it('rejects corrupt originals and unsupported schemas without deleting stored data', async () => {
     const repo = repository();
     const origin = await createOrigin(new TextEncoder().encode(sample), 'xhtml', 'sample.xhtml');

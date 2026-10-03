@@ -53,6 +53,9 @@ test('external EPUB production round trip preserves bytes and introduces no EPUB
   page.on('request', request => { if (/^https?:/.test(request.url()) && new URL(request.url()).origin !== origin) externalRequests.push(request.url()); });
   await page.goto('/');
   await page.getByLabel('选择 EPUB 文件').setInputFiles(file);
+  // setInputFiles only waits for the input event, not async import/activation.
+  // Do not accept the still-ready demo preview as the imported cover.
+  await expect(page.locator(`.book-files button.file-item.active[title=${JSON.stringify(book.spine[0].path)}]`)).toBeVisible();
   await expect(page.getByText('预览已同步', { exact: true })).toBeVisible();
   const frame = page.frameLocator('iframe');
   async function previewImages() {

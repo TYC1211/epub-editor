@@ -4,6 +4,8 @@
 
 ## 1. 产品目标
 
+外部导入等待：setInputFiles 只保证输入事件已触发，不保证异步 EPUB 导入/激活完成。验收先等待新书 spine[0] 对应 `.book-files .file-item.active` 可见，再接受“预览已同步”和 iframe 就绪，避免读取仍就绪的旧示例封面；不采用固定 sleep，也不改变产品时序。
+
 内嵌 SVG 预览边界：仅识别 SVG 命名空间 svg，复制阶段替换为 role=note 的固定中文提示，不复制 SVG 子树/属性，不附源码定位映射。全局样式收集也排除该子树内的 XHTML style/link，正常 XHTML 样式保持。桥接点击先拒绝 data-preview-notice，避免提示落在段落/链接内时选中或导航；原书属性不允许伪造该标记。提示仅属派生预览，不进入源码、历史或导出，不意味着支持 SVG 渲染。
 
 外部诊断交叉核对：JSON nError 可能计分组消息而非位置数量，比较必须保留每个 locations 的文件/行/列，并拒绝 additionalLocations 表示截断的报告。原/导出须使用相同 checkerVersion。验收汇总使用 checkerPassed（替代旧 conformant 标签），只陈述配置检查器的零错误结果，不把工具失败直接归因为书籍缺陷；版本交叉使用显式 EPUBCHECK_JAR，不改变默认检查器或过滤已知诊断。目标章额外核对源码/预览 img 数量及实际 naturalWidth，文件定位限定 `.file-item`，避免目录项同 title 导致测试歧义。

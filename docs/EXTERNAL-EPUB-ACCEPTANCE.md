@@ -4,6 +4,8 @@
 
 **2026-10-03 更正：** 下述历史 Gutenberg 样本的导航 ARIA 报错与 EPUBCheck 5.4.0 已确认回归 [#1726](https://github.com/w3c/epubcheck/issues/1726) 吻合，不能由此直接判定书籍缺陷。两个发行版本在 5.3.0 下原/未改/编辑均零错误、零警告；详见末节。默认检查器和严格拒绝策略未改变，不自动过滤诊断。
 
+**后续初始预览更正：** 旧脚本未确认异步导入已激活，可能读取仍就绪的示例预览；此前 Standard 初始 img=0 不再作为有效结论。最终脚本等待新书首章 active 后，三引擎均为初始 img=1、目标章 img=3。最新三份发行样本与等待修正详见末节，历史输出保留。
+
 ## 运行
 
 安装项目依赖、Playwright 浏览器、Java 和 EPUBCheck。EPUBCheck 必须实际运行，缺少 JAR 不跳过；路径规则与 `npm run check:epub` 一致，可设置 `EPUBCHECK_JAR` / `JAVA_HOME`。
@@ -82,3 +84,36 @@ npm run test:e2e:external -- --output='/safe/local/path/standard-alice-5.3'
 - 同散列 Standard 样本三引擎初始 **0 个提示**，目标章 3 张 PNG 实际加载成功，不把没有提示当作全部资源显示完整。
 - 两份样本各三引擎通过，共 6 次；使用显式 5.3.0 严格路径，原/未改/编辑均零 fatal/error/warning，未修改条目字节保真、目标局部修改和再导入一致。默认 5.4.0 不变；本轮没有重新进行 5.4.0 版本交叉，前节结果为上一轮记录。
 - 本机隔离结果目录为 `/tmp/opencode/epub-editor-tyc-temp/external-svg-notice-gutenberg` 和 `external-svg-notice-standard`，不提交书籍或完整报告。独立阅读器及其他人工验收仍未完成。
+
+## 2026-10-03 第二部作品与导入等待复验
+
+### Frankenstein 样本
+
+- [来源页](https://www.gutenberg.org/ebooks/84)，[EPUB 3 下载](https://www.gutenberg.org/ebooks/84.epub3.images)，作者 Mary Wollstonecraft Shelley，来源标注 Public domain in the USA，其他地区仍需核对使用权。
+- 本机文件 `/tmp/opencode/epub-editor-tyc-temp/pg84.epub`，474,733 bytes、41 非目录条目、32 spine 项，SHA-256 `b82b1ad5cdd15439ab99e864741a0343f107adc796ce4326e44235a3f6f558a7`，package version 3.0。下载内容可能更新。
+- 查询 `You will rejoice`，首处目标 `OEBPS/7573587683849186817_84-h-2.htm.xhtml`，UTF-16 [786,802)，替换仍为查询加 ` [EPUB editor acceptance]`。三引擎资源条目字节保真、局部修改精确、再导入一致。
+- 显式 5.3.0 严格路径：原书/未改/编辑均零 fatal/error/warning，最终三引擎 3 次通过。初始各 1 个可见 SVG 提示、img 0，目标章 img 0；不能据此宣称 SVG 封面已显示。
+- 5.4.0 对原书和六份最终导出均 0 fatal / 1 ERROR / 0 warning，完整消息/位置相同：RSC-005、`OEBPS/toc.xhtml` 第13行第72列 aria-label。与已确认导航 ARIA 回归吻合，无新增诊断，但未通过该版本检查器。
+
+### 等待漏洞与旧样本复验
+
+首轮 Frankenstein 导出套件三引擎通过，但初始 SVG 提示记为 Chromium 0 / Firefox 1 / WebKit 0。调查发现 setInputFiles 不等待异步导入，旧示例的“预览已同步”和 iframe ready 会先满足测试。该轮初始数量不作为书籍显示结论；不将测试等待漏洞推断为产品代次保护失败。
+
+脚本现先确认导入书籍 spine[0] 的 active 文件按钮，再等待同步和 iframe ready。无固定延迟，产品代码不变。最终各三引擎复验：
+
+| 样本 | 初始 SVG 提示 | 初始加载 img | 目标章加载 img | 5.3.0 严格验收 |
+| --- | --- | --- | --- | --- |
+| Gutenberg Frankenstein | 1 | 0 | 0 | 3 次通过 |
+| Gutenberg Alice | 1 | 0 | 0 | 3 次通过 |
+| Standard Alice | 0 | 1 | 3 | 3 次通过 |
+
+Standard 初始 img=1 更正旧记录的 0，实际图片已加载；不宣称整个阅读体验完整。三份发行样本涉及两部作品，共 9 次最终外部验收，不累计首轮/中间复跑。原/未改/编辑的 5.3.0 结果均零 fatal/error/warning；本轮只有 Frankenstein 再做六份最终导出的 5.4.0 交叉，Alice 的 5.4.0 结论仍是前轮记录。
+
+```bash
+EPUBCHECK_JAR='/absolute/path/to/epubcheck-5.3.0/epubcheck.jar' \
+EPUB_ACCEPTANCE_FILE='/absolute/path/to/pg84.epub' \
+EPUB_ACCEPTANCE_QUERY='You will rejoice' \
+npm run test:e2e:external -- --output='/safe/local/path/frankenstein-5.3'
+```
+
+本机首轮结果目录 `external-frankenstein-5.3`，最终 `external-frankenstein-5.3-final`；旧样本复验 `external-import-wait-gutenberg`、`external-import-wait-standard`，均在 `/tmp/opencode/epub-editor-tyc-temp/` 下，不上传书籍或完整报告。独立阅读器、真实输入法/Mac、大书和长期存储仍未完成；本轮不安装额外阅读器、不切换默认检查器。

@@ -1,0 +1,101 @@
+import { expect, it } from 'vitest';
+import JSZip from 'jszip';
+import { bookText, checkBook, exportEpub, importEpub, updateBookText } from '../src/core/epub';
+import { createBookResources, createCssBudget, PreviewResourceError, previewCss, sanitizeCss } from '../src/core/resources';
+import { paths } from './fixtures/book';
+import { accentCss, createCssLimitFixture, cssCharacterLimit, cssFileLimit, cssImportRule, cssLoadLimit, sizedCss } from './fixtures/cssLimits';
+
+it('accepts 64 loads including the root and counts repeated imports instead of treating them as global deduplication', async () => {
+  const fixture = await createCssLimitFixture('loads'), book = await importEpub(fixture.bytes, 'css-loads.epub'), resources = createBookResources(book);
+  try {
+    for (let i = 0; i < 2; i++) {
+      const budget = createCssBudget(), output = previewCss(book, paths.css, resources, new Set(), budget);
+      expect(output.match(/\.accent\{/g)).toHaveLength(cssLoadLimit - 1);
+      expect(budget).toEqual({ loads: cssLoadLimit, characters: fixture.rootCss.length + (cssLoadLimit - 1) * fixture.importedCss.length });
+    }
+    const changed = updateBookText(book, paths.css, fixture.rootCss + cssImportRule), budget = createCssBudget();
+    expect(() => previewCss(changed, paths.css, resources, new Set(), budget)).toThrow(PreviewResourceError);
+    expect(budget.loads).toBe(cssLoadLimit + 1); expect(bookText(book, paths.css)).toBe(fixture.rootCss); expect(book.changes.size).toBe(0);
+  } finally { resources.dispose(); }
+});
+
+it('accepts exactly four million accumulated source units and rejects one more while each CSS file remains within its own limit', async () => {
+  const fixture = await createCssLimitFixture('characters'), book = await importEpub(fixture.bytes, 'css-characters.epub'), resources = createBookResources(book);
+  try {
+    expect(cssImportRule.length).toBe(25); expect(fixture.rootCss.length).toBe(100); expect(fixture.importedCss.length).toBe(999_975);
+    const budget = createCssBudget(), output = previewCss(book, paths.css, resources, new Set(), budget);
+    expect(budget).toEqual({ loads: 5, characters: cssCharacterLimit }); expect(output.match(/--synthetic-budget/g)).toHaveLength(4);
+    const changed = updateBookText(book, paths.css, fixture.rootCss + ' '), failed = createCssBudget();
+    expect(() => previewCss(changed, paths.css, resources, new Set(), failed)).toThrow(PreviewResourceError);
+    expect(failed).toEqual({ loads: 5, characters: cssCharacterLimit + 1 });
+    expect(bookText(book, paths.importedCss)).toBe(fixture.importedCss); expect(book.changes.size).toBe(0);
+  } finally { resources.dispose(); }
+}, 20_000);
+
+it('shares the same budget across separate linked and embedded stylesheet calls, then starts fresh for another preview', async () => {
+  const fixture = await createCssLimitFixture('shared'), book = await importEpub(fixture.bytes, 'css-shared.epub'), resources = createBookResources(book);
+  try {
+    const budget = createCssBudget();
+    for (let i = 0; i < 32; i++) previewCss(book, paths.css, resources, new Set(), budget);
+    for (let i = 0; i < 32; i++) sanitizeCss(accentCss, book, paths.one, resources, new Set(), budget);
+    expect(budget).toEqual({ loads: cssLoadLimit, characters: cssLoadLimit * accentCss.length });
+    expect(() => sanitizeCss(accentCss, book, paths.one, resources, new Set(), budget)).toThrow('预览样式数量或导入展开大小');
+    const next = createCssBudget(); expect(previewCss(book, paths.css, resources, new Set(), next)).toContain('color:rgb(45,110,70)');
+    expect(next).toEqual({ loads: 1, characters: accentCss.length }); expect(book.changes.size).toBe(0);
+  } finally { resources.dispose(); }
+});
+
+it('keeps the individual one-million-unit CSS source limit separate from preview expansion errors', async () => {
+  const fixture = await createCssLimitFixture('loads'), book = await importEpub(fixture.bytes, 'css-file-limit.epub'), resources = createBookResources(book);
+  try {
+    const source = sizedCss(cssFileLimit), budget = createCssBudget();
+    expect(sanitizeCss(source, book, paths.css, resources, new Set(), budget)).toContain('--synthetic-budget:');
+    expect(budget).toEqual({ loads: 1, characters: cssFileLimit });
+    try { sanitizeCss(source + ' ', book, paths.css, resources); throw new Error('Expected single-file budget rejection.'); }
+    catch (failure) { expect(failure).not.toBeInstanceOf(PreviewResourceError); expect((failure as Error).message).toContain('CSS 超过 100 万字符'); }
+  } finally { resources.dispose(); }
+}, 20_000);
+
+it('reparses imported custom properties structurally while preserving local URL ownership, external blocking and unsupported-token rejection', async () => {
+  const fixture = await createCssLimitFixture('loads'), book = await importEpub(fixture.bytes, 'css-properties.epub'), resources = createBookResources(book);
+  const source = 'body { --local: url("../../Images/pixel.png"); --remote: url("https://example.com/remote.png"); --label: "</style><script>bad</script>"; } .accent { background-image: var(--local); }';
+  const changed = updateBookText(updateBookText(book, paths.css, cssImportRule), paths.importedCss, source);
+  try {
+    const output = previewCss(changed, paths.css, resources);
+    expect(output).toContain('--local:url(data:image/png;base64,'); expect(output).toContain('--remote:url(about:blank)');
+    expect(output).toContain('var(--local)'); expect(output).toContain('\\3c '); expect(output).not.toContain('<'); expect(output).not.toContain('example.com');
+    expect(() => previewCss(updateBookText(changed, paths.importedCss, 'body { --broken: ???; }'), paths.css, resources)).toThrow();
+    expect(book.changes.size).toBe(0); expect(bookText(changed, paths.importedCss)).toBe(source);
+  } finally { resources.dispose(); }
+});
+
+it('bounds cyclic imports and the 12-sheet chain without charging skipped sheets or modifying their original bytes', async () => {
+  const fixture = await createCssLimitFixture('loads'), initial = await importEpub(fixture.bytes, 'css-chain.epub');
+  const entries = new Map(initial.originalEntries), manifest = [...initial.manifest];
+  const root = '@import "parts/type.css"; .root { color: red; }', leaf = '@import "../book.css"; .leaf { color: blue; }';
+  entries.set(paths.css, new TextEncoder().encode(root)); entries.set(paths.importedCss, new TextEncoder().encode(leaf));
+  const book = { ...initial, originalEntries: entries, manifest }, resources = createBookResources(book);
+  try {
+    const cycle = createCssBudget(), output = previewCss(book, paths.css, resources, new Set(), cycle);
+    expect(cycle).toEqual({ loads: 2, characters: root.length + leaf.length }); expect(output).toContain('.root'); expect(output).toContain('.leaf'); expect(output).not.toContain('@import');
+    const sources = [ '@import "depth/1.css"; .depth-0 { color: red; }' ];
+    entries.set(paths.css, new TextEncoder().encode(sources[0]));
+    for (let i = 1; i <= 12; i++) {
+      const path = `OPS/Styles/depth/${i}.css`, source = (i < 12 ? `@import "${i + 1}.css"; ` : '') + `.depth-${i} { color: blue; }`;
+      sources.push(source); entries.set(path, new TextEncoder().encode(source)); manifest.push({ id: `depth-${i}`, path, mediaType: 'text/css', properties: [] });
+    }
+    const depth = createCssBudget(), expanded = previewCss(book, paths.css, resources, new Set(), depth);
+    expect(depth).toEqual({ loads: 12, characters: sources.slice(0, 12).reduce((sum, source) => sum + source.length, 0) });
+    expect(expanded).toContain('.depth-11'); expect(expanded).not.toContain('.depth-12'); expect(bookText(book, 'OPS/Styles/depth/12.css')).toBe(sources[12]);
+    expect(book.changes.size).toBe(0); expect(checkBook(book)).toEqual([]);
+  } finally { resources.dispose(); }
+});
+
+it('does not make preview-only load/character limits an EPUB export error and preserves every unchanged entry', async () => {
+  for (const kind of ['loads', 'characters'] as const) {
+    const fixture = await createCssLimitFixture(kind, true), book = await importEpub(fixture.bytes, `css-${kind}-over.epub`);
+    expect(checkBook(book)).toEqual([]); const output = await JSZip.loadAsync(await exportEpub(book));
+    for (const [path, bytes] of book.originalEntries) expect(await output.file(path)!.async('uint8array')).toEqual(bytes);
+    expect(book.changes.size).toBe(0);
+  }
+}, 20_000);

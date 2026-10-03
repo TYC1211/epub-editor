@@ -77,7 +77,7 @@ export function sanitizeCss(source: string, book: BookProject, path: string, res
   if (source.length > 1_000_000) throw new Error(`CSS 超过 100 万字符的处理限制：${path}`);
   if (seen.has(path) || seen.size >= 12) return '';
   budget.characters += source.length;
-  if (++budget.loads > 64 || budget.characters > 4_000_000) throw new Error('预览样式数量或导入展开大小超过安全限制。');
+  if (++budget.loads > 64 || budget.characters > 4_000_000) throw new PreviewResourceError('预览样式数量或导入展开大小超过安全限制。');
   const nextSeen = new Set(seen).add(path);
   const tree = css.parse(source, { parseCustomProperty: true, onParseError: error => { throw error; } });
   css.walk(tree, {
@@ -90,7 +90,10 @@ export function sanitizeCss(source: string, book: BookProject, path: string, res
         try { ref = href ? resolveBookReference(path, href) : null; } catch { ref = null; }
         const imported = ref && book.manifest.find(item => item.path === ref.path && item.mediaType === 'text/css');
         if (imported && node.prelude?.type === 'AtrulePrelude' && node.prelude.children.size === 1) {
-          const stylesheet = css.parse(previewCss(book, imported.path, resources, nextSeen, budget));
+          // Keep the same structural parsing rules when reparsing sanitized imports.
+          const stylesheet = css.parse(previewCss(book, imported.path, resources, nextSeen, budget), {
+            parseCustomProperty: true, onParseError: error => { throw error; },
+          });
           // Conservative: imported sheets with media/layer/supports conditions are not applied.
           if (node.prelude?.type === 'AtrulePrelude' && node.prelude.children.size === 1 && stylesheet.type === 'StyleSheet' && list) {
             list.insertList(stylesheet.children, item);

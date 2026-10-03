@@ -188,3 +188,20 @@ npm run test:e2e:external -- --output='/safe/local/path/war-and-peace-workflow'
 - 本机结果在 `/tmp/opencode/epub-editor-tyc-temp/` 下的 `external-svg-outer-gutenberg`、`external-svg-outer-standard`、`external-svg-outer-war-and-peace`。命令沿用前文，前两者不设置扩展标记，后者设置 `EPUB_ACCEPTANCE_WORKFLOW=1`；每次构建、各3 workers、无重试，与开发/完整生产大套件分开。
 - 本轮没有复跑 Frankenstein、5.4.0版本交叉或独立 EPUB.js；前轮5.4.0诊断结论仍是历史结果，不替新导出宣称已完成该版本检查。默认5.4.0和严格拒绝策略未改，没有过滤已知误报。
 - 普通图片封面/目标PNG与SVG限制说明的有限检查不等于全书显示或完整桌面阅读器验收；真实输入法/Mac、配额耗尽/长期存储和极限规模仍未完成。
+
+## 2026-10-03 CSS 修复后的代表样本复验
+
+本轮修复导入CSS自定义属性二次解析选项和累计预览预算错误分类，安全上限不变；合成边界方法见 [CSS展开验收](CSS-EXPANSION-ACCEPTANCE.md)。另外复验一份既有真实样本，不重新下载或增加作品：
+
+- Standard Alice仍为上文SHA-256 `8f957fd0c7fabc290f8a423ea2f9a2d2215291514f5f9959d23cbb91f4bc0c7f`，18,398,848 bytes、118非目录条目、20spine项。查询 `Alice was beginning`，首处目标 `epub/text/chapter-1.xhtml`、UTF-16 [718,737)，仍只附加 ` [EPUB editor acceptance]`。
+- 每次构建、独立4173服务、3 workers、无重试，与完整开发/生产大套件分开。本轮首轮三引擎 **3次通过**；显式5.3.0严格路径，原/未改/编辑均0fatal/error/warning，初始img=1/无SVG占位，目标章3张PNG实际加载。未改条目字节保真、目标只改指定一处、再导入文件名/全文及空历史通过，无外部网络请求；未启用搜索/草稿扩展。
+- Python另外对本轮6份导出逐个解压条目核对，编辑文件严格等于原字节只在首次查询后追加标记，其余117条目字节保持原样；9份原/未改/编辑检查报告均版本5.3.0、零fatal/error/warning。不是新增书籍、独立阅读器或全书显示验收。
+- 本轮**未复跑该书5.4.0交叉、其他三份发行样本或独立EPUB.js**；前文5.4.0已知诊断与阅读器结果保持历史记录，不替新导出宣称已检查。默认5.4.0与严格拒绝策略不变，没有过滤错误或自动回退检查器。人工阅读器、真实输入法/Mac、配额/长期存储及更大资源/内存仍未完成。
+- 本机结果：`/tmp/opencode/epub-editor-tyc-temp/external-css-standard`，不上传书籍/完整报告。
+
+```bash
+EPUBCHECK_JAR='/absolute/path/to/epubcheck-5.3.0/epubcheck.jar' \
+EPUB_ACCEPTANCE_FILE='/absolute/path/to/standard-alice.epub' \
+EPUB_ACCEPTANCE_QUERY='Alice was beginning' \
+npm run test:e2e:external -- --reporter=dot --output='/safe/local/path/external-css-standard'
+```

@@ -12,6 +12,7 @@
     "test:e2e:webkit": "playwright test --project=webkit",
     "test:e2e:all": "playwright test",
     "test:e2e:production": "npm run build && playwright test --config=playwright.production.config.ts",
+    "test:e2e:external": "npm run build && playwright test --config=playwright.external.config.ts",
     "preview": "vite preview --host 127.0.0.1",
     "demo": "node --experimental-strip-types scripts/create-demo.mjs",
     "test:fixture": "node scripts/create-test-epub.mjs",

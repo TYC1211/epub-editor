@@ -6,6 +6,8 @@
 
 PC文件路径筛选：`filterBookFiles`只读取spine/manifest的路径与类型，128个UTF-16单位内按trim/toLowerCase/includes匹配，不读二进制/正文，不作排序、正则/模糊/URI查询解码。保留spine原索引/重复项/非主线标记，其他XHTML/CSS/导航与资源按manifest顺序；非spine XHTML增加普通打开入口，spine导航不重复列出。可见数是列表行数，不是ZIP记录/去重资源。当前文件隐藏仍保持源码/预览/编辑器/历史，显式文件打开沿用switchFile；顶部选择器、目录/前后章/正文搜索不受筛选限制。BookFileList只在自身状态中维护输入/已提交查询，组合输入期间延迟筛选并拒绝清空/打开，blocked状态下结束的组合待重新启用后发布；App仅在真正替换项目/恢复时改变key，文件/源码修改不重置，失败导入不激活。没有渲染阶段父回调、查询持久化、批量/结构修改或新全局快捷键；完整契约见 [文件筛选验收](docs/FILE-FILTER-ACCEPTANCE.md)。
 
+ZIP压缩包字节验收：按完整ZIP实际数组长度核对64MiB，包括全部头/目录/载荷，不用声明/注释/尾部填充冒充实际包；File入口还在arrayBuffer前核对真实File.size。合成3个STORE完整1×1 PNG（22MiB/22MiB/余量）与小文件/固定头共同组成精确67,108,864/下一字节，其他预算不超限，大资源不用于预览。重新压缩后回退STORE的未改输出正好上限，等长文字修改也可能让小章压缩表示增一byte并触发最终拒绝，源码长度不等于包长度；保留修改/草稿后可显式缩短一个范围再安全导出。只增测试不改产品/数据库/上限；方法与续接状态见 [压缩包边界验收](docs/ZIP-ARCHIVE-ACCEPTANCE.md)，不把64MiB原书草稿保真称累计128MiB或峰值内存/图片解码完成。
+
 ZIP压缩比与导出：保持size>1MiB且size>max(1,compressedSize)×300才拒绝。inspectZip完整核对目录/大小/路径/冲突后才抛ZipCompressionRatioError，冻结全部违规路径，不把结构/其他预算错误或部分目录视为可回退。exportEpub每次生成都重新inspect，只捕获该错误并以相同解压字节将全部违规条目改STORE，至多再生成一次且重新核对全部ZIP预算；其他资源仍压缩，不改原书/源码/草稿。STORE包可能越64MiB，最终拒绝而不下载，输入不回退、不放宽上限。合成合法PNG用真正空DEFLATE块实现300/+1，独立解码EOF/无unused数据，真实草稿/往返保真；三个22MiB资源回退后的66MiB拒绝只测核心生成后保护，不是压缩包/累计解压完整边界。方法见 [压缩比验收](docs/ZIP-RATIO-ACCEPTANCE.md)。
 
 ZIP单条目大小验收：24 MiB限制按实际解压二进制字节，声明大小/累计量/压缩比由inspectZip预先核对；readBounded逐chunk累加并在超声明/条目预算时暂停拒绝，结束仍核对长度/CRC。最后资源真实+1字节先拒绝，单改本地/中央声明为24 MiB不改压缩载荷/CRC，预检后仍实际读取拒绝，不能发布部分BookProject/origin/激活。合成10文件/7manifest/2spine/3XHTML，单个合法1×1 PNG以完整tEXt填充至24 MiB、随机ASCII压缩比约1.33；大资源只声明不用于预览，完整导入、原ZIP草稿/刷新恢复和逐文件导出保真仍包含它。不能把限量流/约19 MB压缩原书当峰值内存、累计解压/64 MiB全部边界或浏览器大图显示证明，源码/URL预算仍独立，不改产品/数据库/上限。

@@ -9,6 +9,7 @@ import JSZip from 'jszip';
 import { bookText, importEpub } from '../../src/core/epub';
 import { parseChapter } from '../../src/core/xhtml';
 import { sourceReplacementMatches, sourceReplacementPatch } from '../../src/core/sourceReplace';
+import { diagnostics, type CheckReport } from './epubcheckReport';
 
 const input = process.env.EPUB_ACCEPTANCE_FILE;
 if (!input) throw new Error('请指定 EPUB_ACCEPTANCE_FILE 为有权使用的本机 EPUB 3；此命令不会下载书籍。');
@@ -19,14 +20,6 @@ const jar = process.env.EPUBCHECK_JAR ?? join(homedir(), '.local/opt/epubcheck-5
 if (!existsSync(jar)) throw new Error('外部书籍验收必须实际运行 EPUBCheck，请安装或指定 EPUBCHECK_JAR。');
 const java = process.env.JAVA_HOME ? join(process.env.JAVA_HOME, 'bin/java') : 'java';
 const hash = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
-interface CheckReport {
-  checker: { nFatal: number; nError: number; nWarning: number; checkerVersion: string };
-  messages: Array<{ ID: string; severity: string; message: string; locations: Array<{ path: string; line: number; column: number }> }>;
-}
-function diagnostics(report: CheckReport) {
-  return report.messages.map(message => ({ id: message.ID, severity: message.severity, message: message.message,
-    locations: message.locations.map(({ path, line, column }) => ({ path, line, column })) }));
-}
 async function check(path: string, reportPath: string) {
   const result = spawnSync(java, ['-jar', jar, path, '--json', reportPath], { encoding: 'utf8', timeout: 60_000 });
   expect(result.error, result.stdout + result.stderr).toBeUndefined();
@@ -51,7 +44,7 @@ test('external EPUB production round trip preserves bytes and introduces no EPUB
   parseChapter(expectedSource, 0);
   const baseline = await check(file, info.outputPath('original-epubcheck.json'));
   if (baseline.checker.nError) {
-    console.warn(`原书存在 ${baseline.checker.nError} 条 EPUBCheck 错误；不代表符合规范。`);
+    console.warn(`EPUBCheck ${baseline.checker.checkerVersion} 对原书报告 ${baseline.checker.nError} 条 ERROR 诊断；此检查结果不等于已确定书籍缺陷。`);
     expect(process.env.EPUB_ACCEPTANCE_ALLOW_BASELINE_ERRORS,
       '原书不符合 EPUBCheck；仅显式设置 EPUB_ACCEPTANCE_ALLOW_BASELINE_ERRORS=1 可核对既有诊断未增加，不视为规范通过').toBe('1');
   }
@@ -62,11 +55,16 @@ test('external EPUB production round trip preserves bytes and introduces no EPUB
   await page.getByLabel('选择 EPUB 文件').setInputFiles(file);
   await expect(page.getByText('预览已同步', { exact: true })).toBeVisible();
   const frame = page.frameLocator('iframe');
-  await expect(frame.locator('html')).toHaveAttribute('data-preview-ready', 'true');
-  const coverImages = await frame.locator('img').count();
-  for (let index = 0; index < coverImages; index++) {
-    await expect.poll(() => frame.locator('img').nth(index).evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+  async function previewImages() {
+    await expect(page.locator('iframe[title="阅读预览"]')).toHaveAttribute('aria-busy', 'false');
+    await expect(frame.locator('html')).toHaveAttribute('data-preview-ready', 'true');
+    const images = await frame.locator('img').count();
+    for (let index = 0; index < images; index++) {
+      await expect.poll(() => frame.locator('img').nth(index).evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+    }
+    return images;
   }
+  const coverImages = await previewImages();
   async function exported(name: string) {
     const event = page.waitForEvent('download');
     await page.getByRole('button', { name: '导出 EPUB', exact: true }).click();
@@ -82,14 +80,17 @@ test('external EPUB production round trip preserves bytes and introduces no EPUB
     expect(output.readUInt16LE(8), 'mimetype 必须为首个无压缩 ZIP 条目').toBe(0);
     expect(output.subarray(30, 38).toString()).toBe('mimetype');
     const report = await check(path, info.outputPath(`${name}-epubcheck.json`));
+    expect(report.checker.checkerVersion).toBe(baseline.checker.checkerVersion);
     expect(diagnostics(report)).toEqual(diagnostics(baseline));
     expect(report.checker.nError).toBe(baseline.checker.nError);
     expect(report.checker.nWarning).toBe(baseline.checker.nWarning);
     return { sha256: hash(output), diagnosticsUnchanged: true };
   }
   const unchanged = await exported('unchanged');
-  await page.locator(`.book-files button[title=${JSON.stringify(target.path)}]`).click();
+  await page.locator(`.book-files button.file-item[title=${JSON.stringify(target.path)}]`).click();
   await expect(page.getByText('预览已同步', { exact: true })).toBeVisible();
+  const chapterImages = await previewImages();
+  expect(chapterImages).toBe(parseChapter(target.source, 0).nodes.filter(node => node.namespace === 'http://www.w3.org/1999/xhtml' && node.name === 'img').length);
   await page.locator('.cm-content').focus(); await page.keyboard.press('ControlOrMeta+Home');
   await page.getByRole('button', { name: '源码替换', exact: true }).click();
   await page.getByLabel('查找源码（区分大小写）').fill(query);
@@ -102,7 +103,7 @@ test('external EPUB production round trip preserves bytes and introduces no EPUB
   page.on('dialog', async dialog => { expect(dialog.type()).toBe('confirm'); await dialog.accept(); });
   await page.getByLabel('选择 EPUB 文件').setInputFiles(info.outputPath('edited.epub'));
   await expect(page.getByText('预览已同步', { exact: true })).toBeVisible();
-  await page.locator(`.book-files button[title=${JSON.stringify(target.path)}]`).click();
+  await page.locator(`.book-files button.file-item[title=${JSON.stringify(target.path)}]`).click();
   await expect(page.getByText('预览已同步', { exact: true })).toBeVisible();
   const sourceDownload = page.waitForEvent('download');
   await page.getByRole('button', { name: '源码备份', exact: true }).click();
@@ -111,6 +112,6 @@ test('external EPUB production round trip preserves bytes and introduces no EPUB
   expect(externalRequests).toEqual([]);
   await writeFile(info.outputPath('acceptance-summary.json'), JSON.stringify({ inputSha256: hash(bytes), inputBytes: bytes.length,
     spineItems: book.spine.length, entries: Object.values(originalZip.files).filter(item => !item.dir).length,
-    initialPreviewImagesLoaded: coverImages, editedReimportVerified: true, editedPath: target.path, editedRange: target.match,
-    checker: baseline.checker, baselineDiagnostics: diagnostics(baseline), conformant: baseline.checker.nError === 0, unchanged, edited }, null, 2));
+    initialPreviewImagesLoaded: coverImages, editedChapterPreviewImagesLoaded: chapterImages, editedReimportVerified: true, editedPath: target.path, editedRange: target.match,
+    checker: baseline.checker, baselineDiagnostics: diagnostics(baseline), checkerPassed: baseline.checker.nError === 0, unchanged, edited }, null, 2));
 });

@@ -4,7 +4,9 @@
 
 ## 1. 产品目标
 
-外部 EPUB 验收隔离：playwright.external.config.ts 继承正式生产服务/三个引擎，但 testDir 为 tests/external、3 workers、无重试、actionTimeout 15s，结果写独立同级忽略目录 test-results-external。仅显式环境变量传入有权使用的本机文件与单行字面查询，不自动下载、修改原文件或加入常规套件。原书/两份导出实际运行 EPUBCheck、比对诊断及解压条目字节，UI 单处源码替换后再导入核对。既有 error 默认拒绝，显式允许时只能报告诊断未增加且 conformant=false；fatal 始终拒绝。输出可能含完整书籍，不上传；这不是独立阅读器、SVG 显示、真实输入法或长期存储验收。
+外部诊断交叉核对：JSON nError 可能计分组消息而非位置数量，比较必须保留每个 locations 的文件/行/列，并拒绝 additionalLocations 表示截断的报告。原/导出须使用相同 checkerVersion。验收汇总使用 checkerPassed（替代旧 conformant 标签），只陈述配置检查器的零错误结果，不把工具失败直接归因为书籍缺陷；版本交叉使用显式 EPUBCHECK_JAR，不改变默认检查器或过滤已知诊断。目标章额外核对源码/预览 img 数量及实际 naturalWidth，文件定位限定 `.file-item`，避免目录项同 title 导致测试歧义。
+
+外部 EPUB 验收隔离：playwright.external.config.ts 继承正式生产服务/三个引擎，但 testDir 为 tests/external、3 workers、无重试、actionTimeout 15s，结果写独立同级忽略目录 test-results-external。仅显式环境变量传入有权使用的本机文件与单行字面查询，不自动下载、修改原文件或加入常规套件。原书/两份导出实际运行 EPUBCheck、比对诊断及解压条目字节，UI 单处源码替换后再导入核对。配置检查器报告 error 时默认拒绝，显式允许时只能报告诊断未增加且 checkerPassed=false；fatal 始终拒绝。输出可能含完整书籍，不上传；这不是独立阅读器、SVG 显示、真实输入法或长期存储验收。
 
 搜索结果可视性：结果列表以 140px 最大高度独立滚动，外层面板上限 320px。接受显式定位后，layout effect 核对 active.report 与当前报告，读取受控列表的当前条目范围，只调整列表 scrollTop 使其可见；超高条目对齐顶部。不使用会联动父页面的 scrollIntoView，不转移焦点，不触发源码或预览滚动补偿。effect 只绑定活动请求和报告对象，无关显示设置或普通 render 不重新跟随，不改变预算、草稿或替换规则。
 

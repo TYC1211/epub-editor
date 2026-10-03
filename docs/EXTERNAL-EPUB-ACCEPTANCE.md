@@ -2,6 +2,8 @@
 
 此命令为可选验收，不自动下载书籍，不加入常规浏览器套件。仅使用有权使用的无 DRM、可重排 EPUB 3，原文件不会被修改。它验证编辑器的生产包，不代替独立阅读器、真机输入法或大书验收。
 
+**2026-10-03 更正：** 下述历史 Gutenberg 样本的导航 ARIA 报错与 EPUBCheck 5.4.0 已确认回归 [#1726](https://github.com/w3c/epubcheck/issues/1726) 吻合，不能由此直接判定书籍缺陷。两个发行版本在 5.3.0 下原/未改/编辑均零错误、零警告；详见末节。默认检查器和严格拒绝策略未改变，不自动过滤诊断。
+
 ## 运行
 
 安装项目依赖、Playwright 浏览器、Java 和 EPUBCheck。EPUBCheck 必须实际运行，缺少 JAR 不跳过；路径规则与 `npm run check:epub` 一致，可设置 `EPUBCHECK_JAR` / `JAVA_HOME`。
@@ -15,9 +17,9 @@ npm run test:e2e:external
 - 每次构建，三个桌面引擎、3 workers、无重试，独立 4173 生产服务，不复用已有服务；开发/生产/外部大套件分开运行。
 - 查询为区分大小写、单行的原始源码，不解码实体。按 spine 顺序选择第一个含匹配的 XHTML，再取该文件第一处匹配，只将这处替换为原查询加 ` [EPUB editor acceptance]`。匹配不存在、超过源码替换预算或结果不能解析为 XHTML 时明确失败，不扩大范围或修复文字。
 - 通过真实 UI 执行未修改导出、源码替换预览/确认、编辑后导出及重新导入。比较解压后的条目路径集合与 SHA-256；编辑文件须逐字等于预期局部补丁，其余文件字节不变。核对 mimetype 首条目无压缩、单步源码历史、重新导入源码一致及空历史。
-- 原书与两份导出分别运行 EPUBCheck，比对错误/警告计数和完整诊断的 ID、严重性、消息、文件/行/列。原书有 fatal 一律失败；有 error 默认失败。
-- 原书已有 error 时，只有明确设置 `EPUB_ACCEPTANCE_ALLOW_BASELINE_ERRORS=1` 才可做“原有诊断不变”验收。**这不代表原书或导出符合规范**，汇总 `conformant` 为 false，不自动修复原书。
-- 页面加载期间若出现外部 HTTP(S) 请求则失败。初始预览中实际存在的 `img` 会检查加载；没有渲染图片时记录 0，不能据此宣称所有图片已显示。
+- 原书与两份导出分别运行同一版本 EPUBCheck，比对错误/警告计数和完整诊断的 ID、严重性、消息、文件/行/列。JSON 可能将同一错误的多个位置合并为一条诊断，不能只比较 nError；测试保留全部位置，报告有 additionalLocations 截断时明确失败。原书有 fatal 一律失败；有 error 默认失败。
+- 原书被配置的检查器报告 error 时，只有明确设置 `EPUB_ACCEPTANCE_ALLOW_BASELINE_ERRORS=1` 才可做“原有诊断不变”验收。**这不代表已证明符合规范或已确定书籍缺陷**，需记录检查器版本、诊断和可能的工具回归，不自动修复原书。汇总现使用 `checkerPassed` 而非旧 `conformant` 字段，只表示所配置检查器是否没有 error；旧报告字段也不能视为完整规范证明。
+- 页面加载期间若出现外部 HTTP(S) 请求则失败。初始预览与目标章实际存在的 `img` 会检查加载，并核对目标章 img 数量与源码一致；没有渲染图片时记录 0，不能据此宣称所有图片已显示。
 
 ## 输出和隐私
 
@@ -30,9 +32,44 @@ npm run test:e2e:external
 - 来源：[Project Gutenberg #11](https://www.gutenberg.org/ebooks/11)，[EPUB 3 下载地址](https://www.gutenberg.org/ebooks/11.epub3.images)。作品为 Lewis Carroll 的 *Alice's Adventures in Wonderland*；来源标注 **Public domain in the USA**，其他地区需自行核对使用权。
 - 本轮下载文件 189,249 bytes、24 个非目录条目、15 个 spine 项；SHA-256：`4f81245d31380ac1d6eafb9a321e3691369bc70985736ae4bccf849a4f784036`。下载地址内容可能更新，应以散列区别样本，不视为固定测试夹具。
 - 查询 `Alice was beginning`，目标 `OEBPS/4040227324556390537_11-h-1.htm.xhtml`；只替换该文件第一处字面匹配。
-- EPUBCheck 5.4.0：原书及未修改/编辑导出均 **0 fatal / 1 error / 0 warning**，同一 `RSC-005` 位于 `OEBPS/toc.xhtml` 第 13 行第 72 列，原因是该位置的 `aria-label` 不被允许。没有新增诊断，但三份书籍都不能称为 EPUBCheck 合格。
+- EPUBCheck 5.4.0：原书及未修改/编辑导出均 **0 fatal / 1 error / 0 warning**，同一 `RSC-005` 位于 `OEBPS/toc.xhtml` 第 13 行第 72 列，该版本报告 `aria-label` 不被允许。没有新增诊断，三份文件没有通过 **5.4.0**；后来与已确认工具回归交叉核对，不据此判定书籍不合规范。
 - 最终三个引擎各 1 项全部通过：未修改导出所有条目字节一致；编辑导出仅指定 XHTML 局部文字改变；重新导入源码正确；正文加载不向外部源站请求资源。
 - 限制：段落源码含换行，不满足安全阅读文字编辑条件，改用现有源码替换路径；封面是 SVG 包装，当前安全预览不显示该封面，初始渲染 `img` 数为 0。底层 JPG、SVG 包装 XHTML 和 CSS 等资源字节保留，不能把资源保真等同于显示完整。
 - 失败记录：首轮三个引擎找不到满足条件的阅读编辑段落；第二轮误操作 PC 上隐藏的窄屏文件下拉框，三个引擎超时，改用可见文件列表。默认不允许已有错误时另跑 Chromium，按预期拒绝该样本；显式允许基线错误后最终三引擎导出/重新导入通过。未放宽产品安全规则或 EPUBCheck 诊断比较。
 - 命令的严格零错误路径另用现有 `public/demo.epub` / 查询 `原始文字` 做 Chromium 冒烟，原/未改/编辑三份均 0 error / 0 warning，1 项通过；输出指定到本机临时目录，未覆盖公开样本结果。此夹具测试不算第二本真实书籍验收。
-- 尚未完成：独立阅读器验收、规范合格的第二本真实样本、真实中文输入法/Mac、大书及长期浏览器存储验收。此轮没有修改产品代码。
+- 此历史轮次尚未完成独立阅读器验收、第二个真实样本及其他人工验收；下一节更新版本交叉核对和第二个发行样本结果。产品代码未修改。
+
+## 2026-10-03 版本交叉核对与第二个发行样本
+
+### 检查器问题与版本隔离
+
+- 上游维护者确认 EPUBCheck 5.4.0 的导航文档 schema 集成回归，[#1726](https://github.com/w3c/epubcheck/issues/1726) 标为 false-positive / critical，已在源码关闭，目标为 5.4.1。本轮 GitHub 最新正式发行仍为 5.4.0；不把源码修复当成已经安装或发布。
+- [官方 5.3.0 发行包](https://github.com/w3c/epubcheck/releases/tag/v5.3.0) 下载后核对官方发布的 SHA-256：`6c07e68584b2e2ce2f89fe06e1246dfead3eb36b46b340e7d93524f29dcff6c5`。只在本机临时目录并排解压，用 `EPUBCHECK_JAR` 显式指定，不覆盖默认 5.4.0、不修改书籍、不忽略错误。
+- 5.3.0 按 EPUB 3.3 规则核对，5.4.0 按 EPUB 3.4 规则核对；两份样本实际 package version 均为 3.0。结论须绑定工具版本，不能推广为任意新特性的兼容证明。
+
+### Standard Ebooks 版（同一作品的另一发行版本，不是另一部作品）
+
+- [来源页](https://standardebooks.org/ebooks/lewis-carroll/alices-adventures-in-wonderland/john-tenniel)，[网页明确给出的实际下载地址](https://standardebooks.org/ebooks/lewis-carroll/alices-adventures-in-wonderland/john-tenniel/downloads/lewis-carroll_alices-adventures-in-wonderland_john-tenniel.epub?source=download)。来源说明美国公版、其制作内容 CC0；其他地区仍需核对使用权。
+- 样本 18,398,848 bytes、118 非目录条目、20 spine 项，SHA-256：`8f957fd0c7fabc290f8a423ea2f9a2d2215291514f5f9959d23cbb91f4bc0c7f`。查询仍为 `Alice was beginning`，编辑目标 `epub/text/chapter-1.xhtml`。
+- 三引擎导出/重新导入通过，原/未改/编辑均通过 **5.3.0，0 fatal / 0 error / 0 warning**。未改条目解压字节一致，编辑仅目标 XHTML 的指定一处变化；目标章 **3 张 PNG** 实际加载成功。初始预览 img 为 0，不宣称封面或全部插图已验收。
+- 5.4.0 的文本输出报告 toc.xhtml 第 7 行第 76 列与第 74 行第 79 列两处 `aria-labelledby` 错误；JSON 将相同消息合并成 **1 条 ERROR 诊断、2 个 locations**。原书及三个引擎的六份导出均保留完全相同的诊断/位置，与上游回归吻合。
+
+### Gutenberg 版复验
+
+- 同一前述散列样本在 5.3.0 严格路径三引擎通过，原/未改/编辑均 **0 fatal / 0 error / 0 warning**，无需允许基线错误标记。
+- 5.4.0 对其原书和六份导出仍报告相同 **1 条 ERROR、1 个位置**。SVG 包装封面不显示的产品限制仍存在，版本交叉核对不会解决预览显示问题。
+
+### 复现与保留结果
+
+```bash
+EPUBCHECK_JAR='/absolute/path/to/epubcheck-5.3.0/epubcheck.jar' \
+EPUB_ACCEPTANCE_FILE='/absolute/path/to/standard-alice.epub' \
+EPUB_ACCEPTANCE_QUERY='Alice was beginning' \
+npm run test:e2e:external -- --output='/safe/local/path/standard-alice-5.3'
+```
+
+一次只验证一种样本/版本，输出分目录以免覆盖旧结果。不要把临时 JAR、下载包、书籍或完整报告入仓库。默认严格 5.4.0 报错时仍失败；5.3.0 只是本轮交叉证据，不自动回退检查器。
+
+失败保留：首次 Standard 下载链接返回捐赠提示 HTML，误以 EPUB 检查得两个 ZIP fatal；按网页明确的 meta refresh 下载后得到真实 EPUB。Standard 首轮外部三引擎因目录项和文件项同 title，测试选择器严格冲突失败；改为 `.file-item` 后通过，没有选取任意首项或更改产品。一次交叉脚本误以为 JSON 应与文本输出一样计两个错误，实际是一个消息含两个位置；已更正并补三项诊断分组/截断单测，未减少核对位置。
+
+独立阅读器仍未完成：本机未发现 Calibre / ebook-viewer / Foliate / GNOME Books；没有安装新阅读器，也未把编辑器再导入当作独立阅读器。真实中文输入法/Mac、多部作品、大书/长时间阅读和长期存储验收仍保留。

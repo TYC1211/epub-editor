@@ -6,6 +6,18 @@
 
 ## 1. 当前结论
 
+### 最新一轮（2026-10-03）：检查器误报交叉核对与第二个发行样本
+
+- 基于 `2d5b705`，新增 Standard Ebooks 的 *Alice's Adventures in Wonderland* 发行版本（与 Gutenberg 同一作品，不是第二部作品），18,398,848 bytes、118 非目录条目、20 spine 项，散列 `8f957fd0c7fabc290f8a423ea2f9a2d2215291514f5f9959d23cbb91f4bc0c7f`。样本/报告/JAR 仅留本机，产品代码不变。
+- **更正上一轮归因：** EPUBCheck 5.4.0 的导航 ARIA 报错与上游已确认 schema 回归 [#1726](https://github.com/w3c/epubcheck/issues/1726) 吻合，不能直接认定书籍缺陷。最新正式版仍 5.4.0，源码修复目标 5.4.1 不等于已发布。保留既有诊断/失败记录，不过滤错误、不自动修复书籍或切换默认工具。
+- 核对官方 SHA-256 后在临时目录并排解压 5.3.0，以 EPUBCHECK_JAR 明确指定。两份 package version 3.0 样本原/未改/编辑均通过 5.3.0（EPUB 3.3 规则），**零 fatal/error/warning**；最终两版 × 三引擎 **6 次外部验收通过**。未修改资源字节保真、局部源码替换和再导入均正确；Standard 目标章三张 PNG 实际加载成功，初始 img 为 0，不宣称封面/全部插图完整。
+- 5.4.0（EPUB 3.4 规则）对两个原书及各自三引擎六份导出仍保留相同导航诊断。Standard 文本报告两个错误位置，JSON 聚合为 1 条 ERROR / 2 locations；Gutenberg 是 1 条 / 1 location。新增三项诊断单测，保留全部位置、拒绝截断；外部报告改用 checkerPassed 而非不当的绝对 conformant 标签，并核对检查器版本一致。
+- 首次 Standard 下载得到提示 HTML，误按 EPUB 检查报两个 ZIP fatal；按网页 meta refresh 下载真实文件。首轮 Standard 外部三引擎因目录和文件按钮同 title 严格冲突失败，限定 `.file-item` 后通过。交叉脚本首次误判 JSON 错误计数应等于位置数，修正分组理解后所有十二份导出诊断核对通过，未放宽产品或位置检查。详见 [外部验收记录](EXTERNAL-EPUB-ACCEPTANCE.md)。
+- 常规验证 **26 个文件/291 项单元集成、189 项完整开发 Chromium、567 次完整生产包三引擎（189 × 3，37 个浏览器文件）及构建通过**。外部基于最终脚本的 5.3.0 两样本各 3 次通过；5.4.0 Gutenberg 基线模式另有三引擎通过，复跑/套件不累加。默认 5.4.0 的 EPUBCheck 集成实际执行，各大套件分开，无重试；dot reporter 不更新更早 540 次的 HTML 报告。
+- 本机未发现 Calibre/ebook-viewer/ebook-convert/Foliate/GNOME Books，不安装新阅读器、不宣称独立阅读器完成。SVG 预览、更多作品、真实中文输入法/Mac/大书/长期存储及历史未确认警告/位置异常仍保留。
+
+以下为 `2d5b705` 及更早阶段历史记录。上一轮 5.4.0 的输出事实保留，但“报错即书籍不合规”的推断以上述更正为准。
+
 ### 最新一轮（2026-10-03）：公开 EPUB 外部验收
 
 - 基于 `32e5c80`，新增可选 `npm run test:e2e:external`、独立配置/目录和一项配置单测；产品代码未改。测试只读取指定本机书籍，样本/导出/trace 不入仓库，不自动下载，不加入常规浏览器套件。

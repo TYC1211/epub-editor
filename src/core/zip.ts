@@ -5,6 +5,13 @@ export const ZIP_LIMITS = { archive: 64 * 1024 * 1024, entry: 24 * 1024 * 1024,
   total: 128 * 1024 * 1024, count: 3000 };
 
 interface ZipRecord { path: string; size: number; compressedSize: number; crc: number }
+export class ZipCompressionRatioError extends Error {
+  readonly paths: readonly string[];
+  constructor(paths: readonly string[]) {
+    super('EPUB 解压大小或压缩比例超过安全限制。'); this.name = 'ZipCompressionRatioError';
+    this.paths = Object.freeze([...paths]);
+  }
+}
 const crcTable = Uint32Array.from({ length: 256 }, (_, i) => {
   let value = i;
   for (let bit = 0; bit < 8; bit++) value = value & 1 ? 0xedb88320 ^ (value >>> 1) : value >>> 1;
@@ -30,6 +37,7 @@ export function inspectZip(bytes: Uint8Array): ZipRecord[] {
   if (count > ZIP_LIMITS.count || start + length !== end) throw new Error('ZIP 目录过大或结构异常。');
   const seen = new Set<string>();
   const records: ZipRecord[] = [];
+  const excessiveRatios: string[] = [];
   let offset = start;
   let total = 0;
   for (let i = 0; i < count; i++) {
@@ -56,9 +64,10 @@ export function inspectZip(bytes: Uint8Array): ZipRecord[] {
     const localPath = new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(local + 30, local + 30 + localNameLength));
     if (localPath !== path || dataStart + compressedSize > start) throw new Error('ZIP 本地文件头与目录不一致。');
     total += size;
-    if (size > ZIP_LIMITS.entry || total > ZIP_LIMITS.total || (size > 1024 * 1024 && size > Math.max(1, compressedSize) * 300)) {
+    if (size > ZIP_LIMITS.entry || total > ZIP_LIMITS.total) {
       throw new Error('EPUB 解压大小或压缩比例超过安全限制。');
     }
+    if (size > 1024 * 1024 && size > Math.max(1, compressedSize) * 300) excessiveRatios.push(path);
     if (((view.getUint32(offset + 38, true) >>> 16) & 0xf000) === 0xa000) throw new Error('不支持 ZIP 符号链接条目。');
     records.push({ path, size, compressedSize, crc });
     offset = next;
@@ -69,6 +78,8 @@ export function inspectZip(bytes: Uint8Array): ZipRecord[] {
     const segments = record.path.split('/');
     for (let i = 1; i < segments.length; i++) if (files.has(segments.slice(0, i).join('/'))) throw new Error('ZIP 文件与目录路径冲突。');
   }
+  // Never expose a partial directory as eligible for export's compression fallback.
+  if (excessiveRatios.length) throw new ZipCompressionRatioError(excessiveRatios);
   return records;
 }
 

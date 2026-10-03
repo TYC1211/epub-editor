@@ -1,5 +1,5 @@
 import JSZip from 'jszip';
-import { readZip } from './zip';
+import { inspectZip, readZip, ZipCompressionRatioError } from './zip';
 import { resolveBookReference } from './paths';
 import { descendants, parseXml, type XmlElement } from './xml';
 import { parseChapter } from './xhtml';
@@ -144,11 +144,23 @@ export async function exportEpub(book: BookProject): Promise<Uint8Array> {
   const errors = checkBook(book).filter(issue => issue.level === 'error');
   if (errors.length) throw new Error(`导出被阻止：${errors[0].path} — ${errors[0].message}`);
   const zip = new JSZip();
+  const entries = new Map<string, Uint8Array>();
   zip.file('mimetype', 'application/epub+zip', { compression: 'STORE', createFolders: false });
   for (const [path, original] of book.originalEntries) {
     if (path === 'mimetype') continue;
     const changed = book.changes.get(path);
-    zip.file(path, changed === undefined ? original : new TextEncoder().encode(changed), { createFolders: false });
+    const bytes = changed === undefined ? original : new TextEncoder().encode(changed);
+    entries.set(path, bytes); zip.file(path, bytes, { createFolders: false });
   }
-  return zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE', compressionOptions: { level: 6 } });
+  const generate = () => zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE', compressionOptions: { level: 6 } });
+  let output = await generate();
+  try { inspectZip(output); }
+  catch (failure) {
+    if (!(failure instanceof ZipCompressionRatioError)) throw failure;
+    // Recompression can make an accepted input exceed our own ratio limit. Keep
+    // its bytes, use STORE only for those entries, and regenerate at most once.
+    for (const path of failure.paths) zip.file(path, entries.get(path)!, { compression: 'STORE', createFolders: false });
+    output = await generate(); inspectZip(output);
+  }
+  return output;
 }

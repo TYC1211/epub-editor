@@ -22,6 +22,7 @@ npm run test:e2e:external
 - 原书与两份导出分别运行同一版本 EPUBCheck，比对错误/警告计数和完整诊断的 ID、严重性、消息、文件/行/列。JSON 可能将同一错误的多个位置合并为一条诊断，不能只比较 nError；测试保留全部位置，报告有 additionalLocations 截断时明确失败。原书有 fatal 一律失败；有 error 默认失败。
 - 原书被配置的检查器报告 error 时，只有明确设置 `EPUB_ACCEPTANCE_ALLOW_BASELINE_ERRORS=1` 才可做“原有诊断不变”验收。**这不代表已证明符合规范或已确定书籍缺陷**，需记录检查器版本、诊断和可能的工具回归，不自动修复原书。汇总现使用 `checkerPassed` 而非旧 `conformant` 字段，只表示所配置检查器是否没有 error；旧报告字段也不能视为完整规范证明。
 - 页面加载期间若出现外部 HTTP(S) 请求则失败。初始预览与目标章实际存在的 `img` 会检查加载，并核对目标章 img 数量与源码一致；没有渲染图片时记录 0，不能据此宣称所有图片已显示。
+- 初始 SVG 占位数量同时核对 iframe 外的限制说明：有占位时外层说明可见、数量/文字一致，无占位时不显示。它不受书内 CSS 影响，数量来自同一份派生预览，不是全章/全书 SVG 资源统计；图形仍不渲染。现有外部流程仍逐项检查样本内占位可见，专门 CSS 隐藏场景由常规浏览器回归验证。
 
 ### 可选搜索与草稿扩展流程
 
@@ -170,3 +171,20 @@ npm run test:e2e:external -- --output='/safe/local/path/war-and-peace-workflow'
 本机结果 `/tmp/opencode/epub-editor-tyc-temp/external-war-and-peace-workflow`。扩展功能另用 `public/demo.epub` / `原始文字`、默认严格 5.4.0 三引擎 **3 次通过**，输出 `external-workflow-fixture`；省略扩展标记的原流程 Chromium **1 次通过**，输出 `external-workflow-default`。两项夹具范围不算真实长篇样本，不累计为更多书籍。
 
 本轮首轮均通过，产品代码未改；新增的可选流程、阶段观测和再导入身份核对只作用于测试。War and Peace 没有重跑独立 EPUB.js 或完整桌面阅读器；真实配额耗尽、长期存储、中文输入法/Mac、极限规模/低配 PC 和全书显示验收仍未完成。
+
+## 2026-10-03 SVG 外层限制说明复验
+
+此前 iframe 内的 SVG 提示可被书内 CSS 隐藏。产品现在在阅读面板外另显示此份预览的占位数量/限制，不受书内 CSS 影响；未同步时明确数量属于旧有效预览，切章/项目替换/草稿恢复重新生成。**仍不渲染 SVG**，数量不等于全章/全书 SVG 资源数或 CSS 可见数。常规浏览器回归专门验证内层提示隐藏、外层说明可见，以及嵌套/命名空间/丢弃子树和过期任务边界；不改变书籍源码、资源或安全预算。
+
+本轮用上述既有散列原书（不重新下载）在显式 EPUBCheck 5.3.0 严格路径复验，外部脚本在 iframe 就绪后新增外层说明核对。有占位时说明可见且数字/文字准确，无占位时不显示，原先的内层可见性/字节/诊断断言保留：
+
+| 发行样本 | 初始占位/外层说明 | 初始/目标章加载 img | 扩展流程 | 三引擎结果 |
+| --- | --- | --- | --- | --- |
+| Gutenberg Alice | 1 / 可见、数量1 | 0 / 0 | 未启用 | 3 次通过 |
+| Standard Alice | 0 / 不显示 | 1 / 3 | 未启用 | 3 次通过 |
+| Gutenberg War and Peace | 1 / 可见、数量1 | 0 / 0 | 搜索及草稿刷新恢复 | 3 次通过 |
+
+- 三份发行样本涉及两部作品，共 **9 次本轮复验**，不是更多新书籍。原/未改/编辑均在5.3.0下零 fatal/error/warning；未改条目解压字节保真、只改目标一处，重新导入文件名/实际源码及空历史正确。War and Peace 仍显示200项受限结果、跨章上一/下一和真实 IndexedDB保存/刷新恢复通过。
+- 本机结果在 `/tmp/opencode/epub-editor-tyc-temp/` 下的 `external-svg-outer-gutenberg`、`external-svg-outer-standard`、`external-svg-outer-war-and-peace`。命令沿用前文，前两者不设置扩展标记，后者设置 `EPUB_ACCEPTANCE_WORKFLOW=1`；每次构建、各3 workers、无重试，与开发/完整生产大套件分开。
+- 本轮没有复跑 Frankenstein、5.4.0版本交叉或独立 EPUB.js；前轮5.4.0诊断结论仍是历史结果，不替新导出宣称已完成该版本检查。默认5.4.0和严格拒绝策略未改，没有过滤已知误报。
+- 普通图片封面/目标PNG与SVG限制说明的有限检查不等于全书显示或完整桌面阅读器验收；真实输入法/Mac、配额耗尽/长期存储和极限规模仍未完成。

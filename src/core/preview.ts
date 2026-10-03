@@ -9,9 +9,15 @@ const allowed = new Set(['html', 'body', 'article', 'section', 'nav', 'div', 'p'
   'table', 'thead', 'tbody', 'tr', 'td', 'th', 'caption', 'img', 'figure', 'figcaption']);
 
 export interface PreviewContext { book: BookProject; path: string; resources: BookResources }
+export interface PreviewReport { html: string; unsupportedSvgCount: number }
 
 /** Safe display document: only controlled book-local asset URLs, never book scripts. */
 export function buildPreview(chapter: Chapter, context?: PreviewContext): string {
+  return buildPreviewReport(chapter, context).html;
+}
+
+/** Metadata describes this derived document, not source totals or CSS visibility. */
+export function buildPreviewReport(chapter: Chapter, context?: PreviewContext): PreviewReport {
   const resources = context ? budgetPreviewResources(context.resources) : null;
   const xml = new DOMParser().parseFromString(chapter.source, 'application/xhtml+xml');
   if (xml.querySelector('parsererror')) throw new Error('浏览器无法解析当前 XHTML。');
@@ -29,11 +35,13 @@ export function buildPreview(chapter: Chapter, context?: PreviewContext): string
       (element.parentElement && svgContents.has(element.parentElement))) svgContents.add(element);
   }
   const doc = document.implementation.createHTMLDocument('阅读预览');
+  let unsupportedSvgCount = 0;
   function copy(node: Node): Node | null {
     if (node.nodeType === Node.TEXT_NODE) return doc.createTextNode(node.textContent ?? '');
     if (node.nodeType !== Node.ELEMENT_NODE) return null;
     const element = node as Element;
     if (element.namespaceURI === 'http://www.w3.org/2000/svg' && element.localName === 'svg') {
+      unsupportedSvgCount++;
       const notice = doc.createElement('span');
       notice.dataset.previewNotice = 'unsupported-svg';
       notice.className = 'preview-unsupported-svg'; notice.setAttribute('role', 'note');
@@ -120,5 +128,5 @@ export function buildPreview(chapter: Chapter, context?: PreviewContext): string
     css.textContent = bookStyles.join('\n');
     doc.head.append(css);
   }
-  return '<!doctype html>' + doc.documentElement.outerHTML;
+  return { html: '<!doctype html>' + doc.documentElement.outerHTML, unsupportedSvgCount };
 }

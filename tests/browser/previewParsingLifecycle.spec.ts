@@ -24,13 +24,15 @@ for (const outcome of ['success', 'failure'] as const) {
       };
     }, { outcome, nextPath: paths.two });
     await page.locator('.cm-content').focus(); await page.keyboard.press('ControlOrMeta+a');
-    await page.keyboard.insertText(chapterOne.replace('第一章的原始文字', '解析期间切章'));
+    await page.keyboard.insertText(chapterOne.replace('第一章的原始文字', '解析期间切章')
+      .replace('</body>', '<svg xmlns="http://www.w3.org/2000/svg"><svg/></svg></body>'));
     await page.clock.runFor(300);
     expect(await page.evaluate(() => (window as Window & { parseSwitched?: boolean }).parseSwitched)).toBe(true);
     await expect(page.locator('.cm-content')).toContainText('第二章的原始文字。');
     // The new chapter's own 250ms task has not run yet. A stale publication must
     // not be hidden by the next valid parse or by waiting only for eventual sync.
     await expect(page.locator('iframe[title="阅读预览"]')).toHaveCount(0);
+    await expect(page.getByRole('note', { name: '预览限制', exact: true })).toHaveCount(0);
     await expect(page.getByText('源码暂时无法解析', { exact: true })).toHaveCount(0);
     await expect(page.getByText('旧章节的测试解析错误', { exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: '定位解析错误', exact: true })).toHaveCount(0);
@@ -39,10 +41,13 @@ for (const outcome of ['success', 'failure'] as const) {
     await expect(reading.getByText('第二章的原始文字。', { exact: true })).toBeVisible();
     await expect(reading.locator('html')).toHaveAttribute('data-preview-ready', 'true');
     await expect(page.getByText('预览已同步', { exact: true })).toBeVisible();
+    await expect(page.getByRole('note', { name: '预览限制', exact: true })).toHaveCount(0);
     await page.locator(`.book-files button[title="${paths.one}"]`).click(); await page.clock.runFor(300);
     await expect(reading.getByText('解析期间切章。', { exact: true })).toBeVisible();
+    await expect(page.getByRole('note', { name: '预览限制', exact: true })).toContainText('此预览有 1 处内嵌 SVG 暂不显示');
     await expect(page.getByRole('button', { name: '撤销', exact: true }).locator('.history-count')).toHaveText('1');
     await page.getByRole('button', { name: '撤销', exact: true }).click(); await page.clock.runFor(300);
     await expect(reading.getByText('第一章的原始文字。', { exact: true })).toBeVisible();
+    await expect(page.getByRole('note', { name: '预览限制', exact: true })).toHaveCount(0);
   });
 }

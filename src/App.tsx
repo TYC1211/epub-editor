@@ -4,7 +4,7 @@ import { redo, redoDepth, undo, undoDepth } from '@codemirror/commands';
 import CodeEditor, { type EditorHandle } from './components/CodeEditor';
 import ReadingPreview from './components/ReadingPreview';
 import { applyTextEdit, readingTextProblem, canConvertBlock, convertBlock, inlineSelectionNode, wrapInlineText, removableInlineNode, unwrapInlineText, splittableParagraph, splitParagraph, mergeableParagraphs, mergeNextParagraph, movableParagraphs, moveParagraph, MAX_SOURCE_LENGTH, parseChapter, XhtmlSyntaxError, type Chapter, type ParagraphDirection } from './core/xhtml';
-import { buildPreview, type PreviewContext } from './core/preview';
+import { buildPreviewReport, type PreviewContext, type PreviewReport } from './core/preview';
 import { bookText, checkBook, exportEpub, importEpub, updateBookText, type BookIssue, type BookProject } from './core/epub';
 import { createBookResources, PreviewResourceError, sanitizeCss } from './core/resources';
 import { resolveBookReference } from './core/paths';
@@ -30,7 +30,7 @@ import SourceReplace from './components/SourceReplace';
 import { sourceLocation, sourceOffsetTarget, type SourceLocation } from './core/sourcePosition';
 import { MAX_SOURCE_QUERY_LENGTH, sourceReplacementMatches, sourceReplacementPatch, sourceReplacementScope, type SourceMatch, type SourceReplacement } from './core/sourceReplace';
 
-interface Snapshot { chapter: Chapter; html: string }
+interface Snapshot extends PreviewReport { chapter: Chapter }
 interface EditSession { id: string; chapter: Chapter; text: string }
 interface OriginCandidate { bytes: Uint8Array; kind: 'epub' | 'xhtml'; filename: string; title: string }
 interface SourceRestore { filename: string; editorKey: number; revision: number; current: string; original: string }
@@ -41,7 +41,7 @@ const newDraftSession = (origin: DraftOrigin): DraftSession => ({ id: newDraftId
 
 function snapshot(source: string, revision: number, context?: PreviewContext): Snapshot {
   const chapter = parseChapter(source, revision);
-  return { chapter, html: buildPreview(chapter, context) };
+  return { chapter, ...buildPreviewReport(chapter, context) };
 }
 
 function sourceBlockAtOffset(chapter: Chapter, offset: number) {
@@ -951,6 +951,10 @@ export default function App() {
               {syntaxDiagnostic && !isCss && <div className="source-error-location"><span>源码位置：第 {syntaxDiagnostic.line} 行 · 第 {syntaxDiagnostic.column} 列（UTF-16）</span>
                 <button disabled={!diagnosticCurrent || busy || composing || readingComposing || !!edit} onClick={locateSyntaxError}>定位解析错误</button>
                 <small>{diagnosticCurrent ? '这是解析器报告处，问题可能出现在此前；只定位，不自动修复。' : '诊断已过期，等待当前源码的最新诊断。'}</small></div>}
+            </div>}
+            {preview && preview.unsupportedSvgCount > 0 && <div className="preview-limitations" role="note" aria-label="预览限制">
+              <span>此预览有 {preview.unsupportedSvgCount} 处内嵌 SVG 暂不显示；原文件与导出内容仍保留。</span>
+              {!synced && <small>这是上一次有效预览的说明，当前源码尚未同步。</small>}
             </div>}
             {preview ? <ReadingPreview key={`${currentPreviewGeneration}:${isCss ? lastChapter : filename}`} html={preview.html} zoom={readingZoom} selected={selected} onSelect={id => selectNode(id)} onNavigate={navigateBook} fragment={fragment} navigationKey={navigationKey}
               initialScroll={readingScroll} locateRequest={readingLocationCurrent} onScroll={position => {

@@ -82,6 +82,11 @@ test('external EPUB production round trip preserves bytes and introduces no EPUB
     await expect(notices.nth(index)).toBeVisible();
     await expect(notices.nth(index)).toHaveText('SVG 内容暂不支持预览；原文件与导出内容仍保留。');
   }
+  const limitations = page.getByRole('note', { name: '预览限制', exact: true });
+  if (initialSvgNotices) {
+    await expect(limitations).toBeVisible();
+    await expect(limitations).toHaveText(`此预览有 ${initialSvgNotices} 处内嵌 SVG 暂不显示；原文件与导出内容仍保留。`);
+  } else await expect(limitations).toHaveCount(0);
   async function exported(name: string) {
     const event = page.waitForEvent('download');
     await page.getByRole('button', { name: '导出 EPUB', exact: true }).click();

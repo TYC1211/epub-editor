@@ -87,6 +87,8 @@ npm run test:e2e:external -- --output='/safe/local/path/standard-alice-5.3'
 
 ## 2026-10-03 第二部作品与导入等待复验
 
+后续进展：同散列原书与这些导出在独立 EPUB.js 0.3.93 渲染引擎完成 27 次三浏览器自动检查，含 SVG 包装封面/正文图片/编辑标记及章节导航；详见 [独立引擎验收](INDEPENDENT-READER-ACCEPTANCE.md)。不再把所有独立渲染验证都称为未完成，但完整桌面阅读器人工验收仍未完成。
+
 ### Frankenstein 样本
 
 - [来源页](https://www.gutenberg.org/ebooks/84)，[EPUB 3 下载](https://www.gutenberg.org/ebooks/84.epub3.images)，作者 Mary Wollstonecraft Shelley，来源标注 Public domain in the USA，其他地区仍需核对使用权。

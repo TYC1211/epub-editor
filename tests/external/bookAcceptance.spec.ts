@@ -10,12 +10,15 @@ import { bookText, importEpub } from '../../src/core/epub';
 import { parseChapter } from '../../src/core/xhtml';
 import { sourceReplacementMatches, sourceReplacementPatch } from '../../src/core/sourceReplace';
 import { diagnostics, type CheckReport } from './epubcheckReport';
+import { expectSourceBackup, verifyDraftWorkflow, verifySearchWorkflow } from './bookWorkflow';
 
 const input = process.env.EPUB_ACCEPTANCE_FILE;
 if (!input) throw new Error('请指定 EPUB_ACCEPTANCE_FILE 为有权使用的本机 EPUB 3；此命令不会下载书籍。');
 const file = resolve(input);
 const query = process.env.EPUB_ACCEPTANCE_QUERY;
 if (!query) throw new Error('请指定 EPUB_ACCEPTANCE_QUERY 为当前书籍中要验证的单行字面源码；只替换首次匹配的一处。');
+const workflow = process.env.EPUB_ACCEPTANCE_WORKFLOW === '1';
+if (process.env.EPUB_ACCEPTANCE_WORKFLOW !== undefined && !workflow) throw new Error('扩展验收只接受 EPUB_ACCEPTANCE_WORKFLOW=1；省略时不执行搜索/草稿流程。');
 const jar = process.env.EPUBCHECK_JAR ?? join(homedir(), '.local/opt/epubcheck-5.4.0/epubcheck.jar');
 if (!existsSync(jar)) throw new Error('外部书籍验收必须实际运行 EPUBCheck，请安装或指定 EPUBCHECK_JAR。');
 const java = process.env.JAVA_HOME ? join(process.env.JAVA_HOME, 'bin/java') : 'java';
@@ -32,6 +35,10 @@ async function check(path: string, reportPath: string) {
 
 test('external EPUB production round trip preserves bytes and introduces no EPUBCheck diagnostics', async ({ page }, info) => {
   test.setTimeout(180_000);
+  const timings: Record<string, number> = {};
+  async function timed<T>(name: string, action: () => Promise<T>): Promise<T> {
+    const start = performance.now(); const result = await action(); timings[name] = Math.round(performance.now() - start); return result;
+  }
   const bytes = await readFile(file), originalZip = await JSZip.loadAsync(bytes);
   const book = await importEpub(bytes, basename(file));
   const selected = book.spine.map(item => {
@@ -52,6 +59,7 @@ test('external EPUB production round trip preserves bytes and introduces no EPUB
   const origin = new URL(info.project.use.baseURL!).origin;
   page.on('request', request => { if (/^https?:/.test(request.url()) && new URL(request.url()).origin !== origin) externalRequests.push(request.url()); });
   await page.goto('/');
+  const importStarted = performance.now();
   await page.getByLabel('选择 EPUB 文件').setInputFiles(file);
   // setInputFiles only waits for the input event, not async import/activation.
   // Do not accept the still-ready demo preview as the imported cover.
@@ -68,6 +76,7 @@ test('external EPUB production round trip preserves bytes and introduces no EPUB
     return images;
   }
   const coverImages = await previewImages();
+  timings.importAndPreviewMs = Math.round(performance.now() - importStarted);
   const notices = frame.locator('[data-preview-notice="unsupported-svg"]'), initialSvgNotices = await notices.count();
   for (let index = 0; index < initialSvgNotices; index++) {
     await expect(notices.nth(index)).toBeVisible();
@@ -94,7 +103,8 @@ test('external EPUB production round trip preserves bytes and introduces no EPUB
     expect(report.checker.nWarning).toBe(baseline.checker.nWarning);
     return { sha256: hash(output), diagnosticsUnchanged: true };
   }
-  const unchanged = await exported('unchanged');
+  const searchWorkflow = workflow ? await timed('searchAndNavigationMs', () => verifySearchWorkflow(page, book, process.env.EPUB_ACCEPTANCE_SEARCH_QUERY ?? query)) : undefined;
+  const unchanged = await timed('unchangedExportAndValidationMs', () => exported('unchanged'));
   await page.locator(`.book-files button.file-item[title=${JSON.stringify(target.path)}]`).click();
   await expect(page.getByText('预览已同步', { exact: true })).toBeVisible();
   const chapterImages = await previewImages();
@@ -107,19 +117,27 @@ test('external EPUB production round trip preserves bytes and introduces no EPUB
   await page.getByRole('button', { name: '确认替换此处', exact: true }).click();
   await expect(page.getByText('预览已同步', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '撤销', exact: true }).locator('.history-count')).toHaveText('1');
-  const edited = await exported('edited');
+  const draftWorkflow = workflow ? await timed('saveReloadRestoreMs', () => verifyDraftWorkflow(page, hash(bytes), bytes.length, target.path, expectedSource)) : undefined;
+  const edited = await timed('editedExportAndValidationMs', () => exported('edited'));
   page.on('dialog', async dialog => { expect(dialog.type()).toBe('confirm'); await dialog.accept(); });
+  const reimportStarted = performance.now();
   await page.getByLabel('选择 EPUB 文件').setInputFiles(info.outputPath('edited.epub'));
+  // The old project can already have the same edited text (and empty history
+  // after draft restoration). Check the imported filename, not just its source.
+  await page.getByRole('button', { name: '书籍信息', exact: true }).click();
+  const information = page.getByRole('dialog', { name: '书籍信息', exact: true });
+  await expect(information.locator('.book-info-list > div').first().locator('dd')).toHaveText('edited.epub');
+  await information.getByRole('button', { name: '关闭信息', exact: true }).click();
   await expect(page.getByText('预览已同步', { exact: true })).toBeVisible();
   await page.locator(`.book-files button.file-item[title=${JSON.stringify(target.path)}]`).click();
   await expect(page.getByText('预览已同步', { exact: true })).toBeVisible();
-  const sourceDownload = page.waitForEvent('download');
-  await page.getByRole('button', { name: '源码备份', exact: true }).click();
-  expect(await readFile((await (await sourceDownload).path())!, 'utf8')).toBe(expectedSource);
+  await expectSourceBackup(page, expectedSource);
   await expect(page.getByRole('button', { name: '撤销', exact: true })).toBeDisabled();
+  timings.reimportAndSourceVerificationMs = Math.round(performance.now() - reimportStarted);
   expect(externalRequests).toEqual([]);
   await writeFile(info.outputPath('acceptance-summary.json'), JSON.stringify({ inputSha256: hash(bytes), inputBytes: bytes.length,
     spineItems: book.spine.length, entries: Object.values(originalZip.files).filter(item => !item.dir).length,
     initialPreviewImagesLoaded: coverImages, initialSvgNotices, editedChapterPreviewImagesLoaded: chapterImages, editedReimportVerified: true, editedPath: target.path, editedRange: target.match,
-    checker: baseline.checker, baselineDiagnostics: diagnostics(baseline), checkerPassed: baseline.checker.nError === 0, unchanged, edited }, null, 2));
+    checker: baseline.checker, baselineDiagnostics: diagnostics(baseline), checkerPassed: baseline.checker.nError === 0, unchanged, edited,
+    workflowRequested: workflow, searchWorkflow, draftWorkflow, timingsMs: timings }, null, 2));
 });

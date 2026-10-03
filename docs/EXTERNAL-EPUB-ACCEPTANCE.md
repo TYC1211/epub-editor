@@ -1,10 +1,10 @@
 # 本机外部 EPUB 验收
 
-此命令为可选验收，不自动下载书籍，不加入常规浏览器套件。仅使用有权使用的无 DRM、可重排 EPUB 3，原文件不会被修改。它验证编辑器的生产包，不代替独立阅读器、真机输入法或大书验收。
+此命令为可选验收，不自动下载书籍，不加入常规浏览器套件。仅使用有权使用的无 DRM、可重排 EPUB 3，原文件不会被修改。它验证编辑器的生产包，不代替完整桌面阅读器、真机输入法、极限规模或长期存储验收。
 
 **2026-10-03 更正：** 下述历史 Gutenberg 样本的导航 ARIA 报错与 EPUBCheck 5.4.0 已确认回归 [#1726](https://github.com/w3c/epubcheck/issues/1726) 吻合，不能由此直接判定书籍缺陷。两个发行版本在 5.3.0 下原/未改/编辑均零错误、零警告；详见末节。默认检查器和严格拒绝策略未改变，不自动过滤诊断。
 
-**后续初始预览更正：** 旧脚本未确认异步导入已激活，可能读取仍就绪的示例预览；此前 Standard 初始 img=0 不再作为有效结论。最终脚本等待新书首章 active 后，三引擎均为初始 img=1、目标章 img=3。最新三份发行样本与等待修正详见末节，历史输出保留。
+**后续初始预览更正：** 旧脚本未确认异步导入已激活，可能读取仍就绪的示例预览；此前 Standard 初始 img=0 不再作为有效结论。最终脚本等待新书首章 active 后，三引擎均为初始 img=1、目标章 img=3。三份既有样本的等待修正见后文，后续长篇样本扩展验收见末节；历史输出保留。
 
 ## 运行
 
@@ -22,6 +22,22 @@ npm run test:e2e:external
 - 原书与两份导出分别运行同一版本 EPUBCheck，比对错误/警告计数和完整诊断的 ID、严重性、消息、文件/行/列。JSON 可能将同一错误的多个位置合并为一条诊断，不能只比较 nError；测试保留全部位置，报告有 additionalLocations 截断时明确失败。原书有 fatal 一律失败；有 error 默认失败。
 - 原书被配置的检查器报告 error 时，只有明确设置 `EPUB_ACCEPTANCE_ALLOW_BASELINE_ERRORS=1` 才可做“原有诊断不变”验收。**这不代表已证明符合规范或已确定书籍缺陷**，需记录检查器版本、诊断和可能的工具回归，不自动修复原书。汇总现使用 `checkerPassed` 而非旧 `conformant` 字段，只表示所配置检查器是否没有 error；旧报告字段也不能视为完整规范证明。
 - 页面加载期间若出现外部 HTTP(S) 请求则失败。初始预览与目标章实际存在的 `img` 会检查加载，并核对目标章 img 数量与源码一致；没有渲染图片时记录 0，不能据此宣称所有图片已显示。
+
+### 可选搜索与草稿扩展流程
+
+```bash
+EPUB_ACCEPTANCE_FILE='/absolute/path/to/book.epub' \
+EPUB_ACCEPTANCE_QUERY='要替换的一处源码' \
+EPUB_ACCEPTANCE_WORKFLOW=1 \
+EPUB_ACCEPTANCE_SEARCH_QUERY='至少匹配两个文件的源码' \
+npm run test:e2e:external -- --output='/safe/local/path/book-workflow'
+```
+
+- `EPUB_ACCEPTANCE_WORKFLOW` 只接受显式 `1`，省略时保持原导出流程，不执行搜索/草稿验证、不增加跳过用例。搜索查询默认沿用替换查询，也可单独指定；须在受限报告前 200 项中命中至少两个不同文件，否则扩展流程明确失败。
+- 全部 XHTML 范围、区分大小写、源码模式；UI 报告与现有搜索核心的预期报告核对，不是另一套独立搜索算法。保留 200 结果/1600 万字符预算与限制说明，跨文件上一/下一核对活动序号、完整源码下载及空历史，不把显示的结果数当成全书总匹配数。
+- 单处替换后明确保存草稿，真实 IndexedDB 同一只读事务读取 origins/drafts/heads，核对原书字节散列、单一修改、当前路径/源码、无 pending 及摘要版本一致。刷新后激活前再次核对数据，再通过 UI 恢复，实际源码下载须完全相同，撤销/重做均空；最后导出验证的是恢复后的书籍。
+- 再导入时额外打开书籍信息核对文件名为 `edited.epub`，避免旧项目已含同样文字/空历史导致假通过；默认流程也执行此身份核对。
+- 汇总新增 `workflowRequested`、可选 `searchWorkflow` / `draftWorkflow` 及 `timingsMs`。阶段耗时含 Playwright 往返、断言、等待、下载、数据核对；导出阶段还含 ZIP/SHA-256/EPUBCheck，不是纯 UI 延迟或稳定性能基准。未启用扩展时不报告其通过。
 
 ## 输出和隐私
 
@@ -119,3 +135,38 @@ npm run test:e2e:external -- --output='/safe/local/path/frankenstein-5.3'
 ```
 
 本机首轮结果目录 `external-frankenstein-5.3`，最终 `external-frankenstein-5.3-final`；旧样本复验 `external-import-wait-gutenberg`、`external-import-wait-standard`，均在 `/tmp/opencode/epub-editor-tyc-temp/` 下，不上传书籍或完整报告。独立阅读器、真实输入法/Mac、大书和长期存储仍未完成；本轮不安装额外阅读器、不切换默认检查器。
+
+## 2026-10-03 长篇、多章节 War and Peace 扩展验收
+
+- [来源页](https://www.gutenberg.org/ebooks/2600)，[EPUB 3 下载](https://www.gutenberg.org/ebooks/2600.epub3.images)，Leo Tolstoy，Aylmer/Louise Maude 英译，来源标注 Public domain in the USA，其他地区仍须核对使用权。本机原书 `/tmp/opencode/epub-editor-tyc-temp/pg2600.epub`，不提交文件。
+- 原书 1,832,521 bytes、377 非目录条目，解压总量 4,353,104 bytes；SHA-256 `0353122c5a554193a8a777d8156e7a02d9c2014cce90b26891e2057edd30556c`，package version 3.0。**368 个 spine 条目、369 个 XHTML，共 4,022,955 UTF-16 字符**；最大单文件 50,534 字符，是 toc.xhtml，不是接近 100 万字符边界的大单章。spine 项数不等同于作品的人类章节数。
+- 查询/搜索均 `Prince Andrew`，首处编辑目标 `OEBPS/4223234749932403930_2600-h-4.htm.xhtml`，UTF-16 [758,771)，仍只附加验收标记。搜索显示 200 个源码行且明确截断；第 7 项在另一文件，上一回第 6 项/下一返回第 7 项的序号、路径及下载源码均正确。只验证受限报告和上述往返，不宣称扫描/展示了全书所有匹配。
+- 最终三引擎 **3 次扩展验收通过**：原/未改/编辑在显式 EPUBCheck 5.3.0 下均零 fatal/error/warning；真实草稿原字节指纹正确、单处修改和摘要一致，刷新恢复源码完全相同、空撤销/重做历史；恢复后导出的未改条目字节保真，编辑仅目标补丁，再导入文件名/源码核对正确。初始 1 个 SVG 提示，封面仍不渲染，不宣称全书显示完整。
+- 默认 5.4.0 交叉核对原书和六份导出：均 0 fatal / 1 ERROR / 0 warning，完整 RSC-005 消息/位置相同，`OEBPS/toc.xhtml` 第13行第72列 aria-label，与已知上游回归吻合。未修改检查器默认、过滤诊断或扩大安全上限。
+
+```bash
+EPUBCHECK_JAR='/absolute/path/to/epubcheck-5.3.0/epubcheck.jar' \
+EPUB_ACCEPTANCE_FILE='/absolute/path/to/pg2600.epub' \
+EPUB_ACCEPTANCE_QUERY='Prince Andrew' \
+EPUB_ACCEPTANCE_WORKFLOW=1 \
+npm run test:e2e:external -- --output='/safe/local/path/war-and-peace-workflow'
+```
+
+### 单次阶段耗时（毫秒，不是性能门槛）
+
+同一台本机、3 workers 并行的单次观测，不计算平均/分位数，不测峰值内存，不把差异归因于浏览器性能：
+
+| 阶段 | Chromium | Firefox | WebKit |
+| --- | ---: | ---: | ---: |
+| 导入及首章预览就绪 | 993 | 1541 | 1215 |
+| 搜索及跨文件往返（含三次源码下载核对） | 3558 | 8761 | 5005 |
+| 未改导出及字节/EPUBCheck 核对 | 9454 | 10526 | 10047 |
+| 保存、刷新、读库、恢复及源码核对 | 1725 | 3823 | 2667 |
+| 恢复后编辑导出及字节/EPUBCheck 核对 | 10674 | 7158 | 8944 |
+| 再导入、文件名及源码核对 | 1619 | 2188 | 1800 |
+
+工具/书籍资源/进程并行调度和测试断言都影响耗时；没有对整本长期翻阅、接近 ZIP/单章/扫描预算的文件或更弱 PC 作外推。
+
+本机结果 `/tmp/opencode/epub-editor-tyc-temp/external-war-and-peace-workflow`。扩展功能另用 `public/demo.epub` / `原始文字`、默认严格 5.4.0 三引擎 **3 次通过**，输出 `external-workflow-fixture`；省略扩展标记的原流程 Chromium **1 次通过**，输出 `external-workflow-default`。两项夹具范围不算真实长篇样本，不累计为更多书籍。
+
+本轮首轮均通过，产品代码未改；新增的可选流程、阶段观测和再导入身份核对只作用于测试。War and Peace 没有重跑独立 EPUB.js 或完整桌面阅读器；真实配额耗尽、长期存储、中文输入法/Mac、极限规模/低配 PC 和全书显示验收仍未完成。

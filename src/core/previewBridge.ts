@@ -128,6 +128,7 @@ function runPreviewBridge(resolveAnchor: typeof resolveReadingAnchor, channel: s
   document.addEventListener('click', event => {
     event.preventDefault();
     const target = event.target instanceof Element ? event.target : null;
+    if (target?.closest('[data-preview-notice]')) return;
     const link = target?.closest<HTMLElement>('a[data-book-href]');
     if (link?.dataset.bookHref) { send({ type: 'navigate', href: link.dataset.bookHref }); return; }
     const block = target?.closest<HTMLElement>('[data-locatable]');

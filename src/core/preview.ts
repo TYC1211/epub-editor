@@ -21,11 +21,25 @@ export function buildPreview(chapter: Chapter, context?: PreviewContext): string
   }
   if (sourceElements.length !== chapter.nodes.length) throw new Error('预览节点与源码映射不一致。');
   const mapping = new Map(sourceElements.map((element, index) => [element, chapter.nodes[index]]));
+  const svgContents = new Set<Element>();
+  // querySelectorAll is in document order: mark the whole blocked subtree,
+  // including XHTML styles/links inside foreignObject, without copying any of it.
+  for (const element of sourceElements) {
+    if ((element.namespaceURI === 'http://www.w3.org/2000/svg' && element.localName === 'svg') ||
+      (element.parentElement && svgContents.has(element.parentElement))) svgContents.add(element);
+  }
   const doc = document.implementation.createHTMLDocument('阅读预览');
   function copy(node: Node): Node | null {
     if (node.nodeType === Node.TEXT_NODE) return doc.createTextNode(node.textContent ?? '');
     if (node.nodeType !== Node.ELEMENT_NODE) return null;
     const element = node as Element;
+    if (element.namespaceURI === 'http://www.w3.org/2000/svg' && element.localName === 'svg') {
+      const notice = doc.createElement('span');
+      notice.dataset.previewNotice = 'unsupported-svg';
+      notice.className = 'preview-unsupported-svg'; notice.setAttribute('role', 'note');
+      notice.textContent = 'SVG 内容暂不支持预览；原文件与导出内容仍保留。';
+      return notice;
+    }
     if (element.namespaceURI !== 'http://www.w3.org/1999/xhtml' || !allowed.has(element.localName)) return null;
     if (element.localName === 'img' && !context) return null;
     const target = doc.createElement(element.localName);
@@ -77,6 +91,7 @@ export function buildPreview(chapter: Chapter, context?: PreviewContext): string
     body { margin: 0; color: #353c34; background: #fcfbf7; }
     body { max-width: 650px; margin: auto; padding: 44px 48px 80px; font: 17px/2.05 Georgia, "Noto Serif CJK SC", "Songti SC", serif; overflow-wrap: anywhere; }
     img { max-width: 100%; height: auto; }
+    [data-preview-notice="unsupported-svg"] { display: inline-block; max-width: 100%; margin: 12px 0; padding: 10px 14px; border: 1px dashed #a9b49e; border-radius: 6px; color: #617054; background: #f3f5ed; font: 14px/1.6 sans-serif; white-space: normal; }
     h1 { margin: 0 0 28px; font-size: 32px; font-weight: 500; letter-spacing: .06em; line-height: 1.5; }
     h2 { font-size: 21px; font-weight: 500; margin-top: 36px; }
     p { margin: 16px 0; }
@@ -91,6 +106,7 @@ export function buildPreview(chapter: Chapter, context?: PreviewContext): string
     const bookStyles: string[] = [];
     const budget = createCssBudget();
     for (const element of sourceElements) {
+      if (svgContents.has(element)) continue;
       if (element.namespaceURI !== 'http://www.w3.org/1999/xhtml') continue;
       if (element.localName === 'style') bookStyles.push(sanitizeCss(element.textContent ?? '', context.book, context.path, resources!, new Set(), budget));
       if (element.localName === 'link' && (element.getAttribute('rel') ?? '').split(/\s+/).includes('stylesheet')) {

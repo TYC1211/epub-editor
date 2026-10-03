@@ -65,6 +65,11 @@ test('external EPUB production round trip preserves bytes and introduces no EPUB
     return images;
   }
   const coverImages = await previewImages();
+  const notices = frame.locator('[data-preview-notice="unsupported-svg"]'), initialSvgNotices = await notices.count();
+  for (let index = 0; index < initialSvgNotices; index++) {
+    await expect(notices.nth(index)).toBeVisible();
+    await expect(notices.nth(index)).toHaveText('SVG 内容暂不支持预览；原文件与导出内容仍保留。');
+  }
   async function exported(name: string) {
     const event = page.waitForEvent('download');
     await page.getByRole('button', { name: '导出 EPUB', exact: true }).click();
@@ -112,6 +117,6 @@ test('external EPUB production round trip preserves bytes and introduces no EPUB
   expect(externalRequests).toEqual([]);
   await writeFile(info.outputPath('acceptance-summary.json'), JSON.stringify({ inputSha256: hash(bytes), inputBytes: bytes.length,
     spineItems: book.spine.length, entries: Object.values(originalZip.files).filter(item => !item.dir).length,
-    initialPreviewImagesLoaded: coverImages, editedChapterPreviewImagesLoaded: chapterImages, editedReimportVerified: true, editedPath: target.path, editedRange: target.match,
+    initialPreviewImagesLoaded: coverImages, initialSvgNotices, editedChapterPreviewImagesLoaded: chapterImages, editedReimportVerified: true, editedPath: target.path, editedRange: target.match,
     checker: baseline.checker, baselineDiagnostics: diagnostics(baseline), checkerPassed: baseline.checker.nError === 0, unchanged, edited }, null, 2));
 });

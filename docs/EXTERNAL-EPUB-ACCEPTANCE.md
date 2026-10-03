@@ -73,3 +73,12 @@ npm run test:e2e:external -- --output='/safe/local/path/standard-alice-5.3'
 失败保留：首次 Standard 下载链接返回捐赠提示 HTML，误以 EPUB 检查得两个 ZIP fatal；按网页明确的 meta refresh 下载后得到真实 EPUB。Standard 首轮外部三引擎因目录项和文件项同 title，测试选择器严格冲突失败；改为 `.file-item` 后通过，没有选取任意首项或更改产品。一次交叉脚本误以为 JSON 应与文本输出一样计两个错误，实际是一个消息含两个位置；已更正并补三项诊断分组/截断单测，未减少核对位置。
 
 独立阅读器仍未完成：本机未发现 Calibre / ebook-viewer / Foliate / GNOME Books；没有安装新阅读器，也未把编辑器再导入当作独立阅读器。真实中文输入法/Mac、多部作品、大书/长时间阅读和长期存储验收仍保留。
+
+## 2026-10-03 内嵌 SVG 提示复验
+
+本轮产品把被过滤的内嵌 SVG 替换为明确的不可编辑提示，并排除子树中的 XHTML 样式/样式链接。**SVG 本身仍不显示**，不是封面渲染支持。外部脚本新增 `initialSvgNotices` 汇总，并逐项检查初始提示可见且文字准确。
+
+- 同散列 Gutenberg 样本三引擎初始各有 **1 个可见提示**，img 仍为 0；封面不再无说明地空白。
+- 同散列 Standard 样本三引擎初始 **0 个提示**，目标章 3 张 PNG 实际加载成功，不把没有提示当作全部资源显示完整。
+- 两份样本各三引擎通过，共 6 次；使用显式 5.3.0 严格路径，原/未改/编辑均零 fatal/error/warning，未修改条目字节保真、目标局部修改和再导入一致。默认 5.4.0 不变；本轮没有重新进行 5.4.0 版本交叉，前节结果为上一轮记录。
+- 本机隔离结果目录为 `/tmp/opencode/epub-editor-tyc-temp/external-svg-notice-gutenberg` 和 `external-svg-notice-standard`，不提交书籍或完整报告。独立阅读器及其他人工验收仍未完成。

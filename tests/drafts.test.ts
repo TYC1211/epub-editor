@@ -6,6 +6,7 @@ import { applyTextEdit, parseChapter } from '../src/core/xhtml';
 import { bookText } from '../src/core/project';
 import { sample } from '../src/sample';
 import { chapterOne, chapterTwo, createFixture, paths } from './fixtures/book';
+import { characterLimit, largeChapter } from './fixtures/chapterLimits';
 
 const databases: DraftDatabase[] = [];
 function repository(name = `draft-test-${crypto.randomUUID()}`) {
@@ -23,6 +24,24 @@ afterEach(async () => {
 });
 
 describe('Local draft persistence', () => {
+  it('rejects a first over-limit source before creating any original, draft or summary', async () => {
+    const repo = repository(), source = largeChapter();
+    const origin = await createOrigin(new TextEncoder().encode(source), 'xhtml', 'sample.xhtml');
+    await expect(repo.save('over-limit-first', origin, standalone({ source: source + ' ' }), 0)).rejects.toThrow('草稿文本类型或大小');
+    expect(await repo.db.origins.count()).toBe(0); expect(await repo.db.drafts.count()).toBe(0); expect(await repo.list()).toEqual([]);
+  });
+
+  it('keeps an exactly-at-limit saved draft/version when oversized source fails and retries from the same version', async () => {
+    const repo = repository(), source = largeChapter(); expect(source.length).toBe(characterLimit);
+    const origin = await createOrigin(new TextEncoder().encode(source), 'xhtml', 'sample.xhtml');
+    const first = await repo.save('limit-update', origin, standalone({ source }), 0), summary = await repo.list();
+    await expect(repo.save(first.id, origin, standalone({ source: source + ' ', revision: 1 }), 1)).rejects.toThrow('草稿文本类型或大小');
+    expect(await repo.db.drafts.toArray()).toEqual([first]); expect(await repo.list()).toEqual(summary); expect(await repo.db.origins.count()).toBe(1);
+    expect((await repo.restore(first.id)).record).toEqual(first);
+    const retry = await repo.save(first.id, origin, standalone({ source, revision: 2 }), 1);
+    expect(retry.version).toBe(2); expect(retry.snapshot.source).toBe(source);
+    expect((await repo.list())[0].version).toBe(2);
+  });
   it('stores pending baseline metadata atomically without treating identical source at a newer revision as current', async () => {
     const repo = repository(), origin = await createOrigin(new TextEncoder().encode(sample), 'xhtml', 'sample.xhtml');
     const node = parseChapter(sample, 0).nodes.find(node => node.text === '一本书的修改，可以从一个词开始。')!;

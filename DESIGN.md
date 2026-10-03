@@ -4,6 +4,8 @@
 
 ## 1. 产品目标
 
+搜索结果可视性：结果列表以 140px 最大高度独立滚动，外层面板上限 320px。接受显式定位后，layout effect 核对 active.report 与当前报告，读取受控列表的当前条目范围，只调整列表 scrollTop 使其可见；超高条目对齐顶部。不使用会联动父页面的 scrollIntoView，不转移焦点，不触发源码或预览滚动补偿。effect 只绑定活动请求和报告对象，无关显示设置或普通 render 不重新跟随，不改变预算、草稿或替换规则。
+
 草稿列表基准摘要：heads 增加可选 pendingStale boolean，仅在有 pending 时写入，与 origins/drafts/heads 在既有事务中一起保存。值来自 saved.pending baseRevision/baseSource 与 saved revision/source 比较，源码相同但版本不同仍为 true；无 pending 时不写字段。数据库版本和 DraftSnapshot/DraftRecord 正文结构不变，不迁移旧数据、不为列表读取大正文或运行 XML 解析。缺少字段视为未知，不补猜 false；非 boolean 可选值使 list 明确报错但不删除数据。列表只陈述上次保存的基准状态，不承诺可提交，恢复仍从真实 snapshot 重建旧基准并由提交校验核对。
 
 过期 pending 草稿恢复契约回归：snapshot 保存当前 source/revision 和 pending baseSource/baseRevision/text，各自保持原义，恢复按旧基准解析 pendingChapter，不重绑定到当前 revision。源码不同和 undo 后源码相同但版本不同两种状态都保留过期提示/提交拒绝；备份旧文字和当前源码不改内容，刷新恢复的源码历史为空。此轮只验证既有实现，不新增迁移或草稿字段。

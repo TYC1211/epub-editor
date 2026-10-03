@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { sameSearchFiles, searchText, type SearchFile, type SearchHit, type SearchReport } from '../core/search';
 
 interface Props { files: SearchFile[]; focusKey: number; disabled: boolean; onLocate: (hit: SearchHit) => boolean; onClose: () => void }
@@ -6,6 +6,7 @@ interface Results { files: SearchFile[]; query: string; scope: string; caseSensi
 const emptyReport: SearchReport = { hits: [], skipped: [], truncated: false };
 export default function SearchPanel({ files, focusKey, disabled, onLocate, onClose }: Props) {
   const input = useRef<HTMLInputElement>(null);
+  const resultList = useRef<HTMLDivElement>(null);
   useEffect(() => { input.current?.focus(); }, [focusKey]);
   const [query, setQuery] = useState('');
   const [caseSensitive, setCaseSensitive] = useState(false);
@@ -22,6 +23,17 @@ export default function SearchPanel({ files, focusKey, disabled, onLocate, onClo
   const [active, setActive] = useState<{ report: SearchReport; index: number } | null>(null);
   const activeIndex = active?.report === report ? active.index : -1;
   const blocked = disabled || composing || pending || !report.hits.length;
+  useLayoutEffect(() => {
+    const list = resultList.current;
+    if (!list || !active || active.report !== report) return;
+    const item = list.querySelector<HTMLButtonElement>('button[aria-current="true"]');
+    if (!item) return;
+    const viewportTop = list.getBoundingClientRect().top + list.clientTop;
+    const bounds = item.getBoundingClientRect(), viewportBottom = viewportTop + list.clientHeight;
+    // Scroll only this list: scrollIntoView can also move the parent page or input.
+    if (bounds.top < viewportTop || bounds.height > list.clientHeight) list.scrollTop += bounds.top - viewportTop;
+    else if (bounds.bottom > viewportBottom) list.scrollTop += bounds.bottom - viewportBottom;
+  }, [active, report]);
   useEffect(() => {
     if (current || composing) return;
     let cancelled = false;
@@ -61,7 +73,7 @@ export default function SearchPanel({ files, focusKey, disabled, onLocate, onClo
       <span aria-live="polite">{activeIndex < 0 ? 0 : activeIndex + 1} / {report.hits.length}</span>
       <button disabled={blocked} onClick={() => step(1)} title="搜索框内 Enter">下一结果</button><small>搜索框内 Enter 下一处 · Shift+Enter 上一处</small></div>
     {!!report.skipped.length && <p className="search-warning">跳过 {report.skipped.length} 个无法解析的文件，可切换源码模式：{report.skipped.join('、')}</p>}
-    <div className="search-results">{!pending && report.hits.map((hit, index) => <button key={`${hit.path}:${hit.from}:${index}`} disabled={disabled || composing} aria-current={activeIndex === index ? 'true' : undefined} onClick={() => locate(index)}>
+    <div ref={resultList} className="search-results">{!pending && report.hits.map((hit, index) => <button key={`${hit.path}:${hit.from}:${index}`} disabled={disabled || composing} aria-current={activeIndex === index ? 'true' : undefined} onClick={() => locate(index)}>
       <strong>{hit.path}</strong><span>{hit.text.length > 180 ? hit.text.slice(0, 180) + '…' : hit.text}</span></button>)}</div>
   </section>;
 }

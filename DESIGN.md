@@ -1,8 +1,10 @@
 # EPUB 双视图编辑器设计文档（MVP）
 
-状态（2026-10-02）：MVP 核心编辑闭环已实现，阶段 A/B 及阶段 C 的本地草稿与失败提示已落地，并完成多批 PC 效率与安全操作增强；本轮修复重复选中消息覆盖阅读恢复位置的问题。此前 React 警告及其他 Firefox 恢复波动仍未确认根因；真实书籍、独立阅读器和真实中文输入法仍待验收。启动方法与当前限制见 [README.md](./README.md)，阶段进展、验证记录与后续计划见 [PROJECT-STATUS.md](./docs/PROJECT-STATUS.md)。
+状态（2026-10-03）：MVP 核心编辑闭环已实现，阶段 A/B 及阶段 C 的本地草稿与失败提示已落地，并完成多批 PC 效率与安全操作增强；本轮修复草稿面板容量/许可异步结果的状态竞态。有限真实样本及独立渲染引擎自动验收已记录，完整桌面阅读器、真实中文输入法/Mac、长期存储仍待人工验收；历史 React 警告及其他 Firefox 恢复波动不宣称全部确认根因。启动方法与当前限制见 [README.md](./README.md)，阶段进展、验证记录与后续计划见 [PROJECT-STATUS.md](./docs/PROJECT-STATUS.md)。
 
 ## 1. 产品目标
+
+草稿存储状态生命周期：每次面板 open 在 layout effect 建立独立 StorageSession，关闭/重开/卸载时同步失效并清除旧容量/许可/消息，不在 render 中更新状态。estimate 与 persisted 独立异步读取，各自校验当前会话与 effect 取消标志；容量只接受有限非负 usage/quota，失败时不沿用旧警告。用户 persist 申请同步标记请求中并递增 permissionVersion，旧 persisted 结果不能覆盖新申请；请求期间不启动额外许可读取，不阻止面板关闭。旧申请的成功/失败/finally 均不能写入重开的会话；关闭不取消浏览器底层请求。许可状态与容量分开保存，容量不可用时仍可报告实际许可，失败不伪装拒绝。只影响 UI，IndexedDB 数据格式/事务、源码、历史和备份规则均不变，许可不等于保存成功或独立备份。
 
 外部导入等待：setInputFiles 只保证输入事件已触发，不保证异步 EPUB 导入/激活完成。验收先等待新书 spine[0] 对应 `.book-files .file-item.active` 可见，再接受“预览已同步”和 iframe 就绪，避免读取仍就绪的旧示例封面；不采用固定 sleep，也不改变产品时序。
 

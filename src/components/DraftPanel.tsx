@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { DraftSummary } from '../core/drafts';
 
 interface Props {
@@ -14,37 +14,78 @@ interface Props {
 }
 
 const formatBytes = (value: number) => `${(value / 1024 / 1024).toFixed(1)} MiB`;
+interface StorageSession { permissionVersion: number; requesting: boolean }
 
 export default function DraftPanel({ open, drafts, currentId, busy, error, onClose, onRestore, onDelete, onRetry }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [storage, setStorage] = useState<{ usage: number; quota: number; persistent: boolean } | null>(null);
-  const [storageMessage, setStorageMessage] = useState('');
+  const storageSession = useRef<StorageSession | null>(null);
+  const [storage, setStorage] = useState<{ usage: number; quota: number } | null>(null);
+  const [storageLoading, setStorageLoading] = useState(false);
+  const [persistent, setPersistent] = useState<boolean | null>(null);
+  const [capacityMessage, setCapacityMessage] = useState('');
+  const [persistenceMessage, setPersistenceMessage] = useState('');
+  const [requesting, setRequesting] = useState(false);
+  useLayoutEffect(() => {
+    const session = open ? { permissionVersion: 0, requesting: false } : null;
+    storageSession.current = session;
+    setStorage(null); setStorageLoading(open); setPersistent(null);
+    setCapacityMessage(''); setPersistenceMessage(''); setRequesting(false);
+    // Invalidate promises at the commit boundary, before the next opening's reads.
+    return () => { storageSession.current = null; };
+  }, [open]);
   useEffect(() => {
     if (open && !dialog.current?.open) dialog.current?.showModal();
     if (!open && dialog.current?.open) dialog.current?.close();
   }, [open]);
   useEffect(() => {
-    if (!open) return;
+    const session = storageSession.current;
+    if (!open || !session) return;
     let cancelled = false;
+    const current = () => !cancelled && storageSession.current === session;
+    const manager = navigator.storage;
+    const permissionVersion = session.permissionVersion;
+    setStorage(null); setCapacityMessage('');
+    setStorageLoading(typeof manager?.estimate === 'function');
     (async () => {
       try {
-        if (!navigator.storage?.estimate) return;
-        const estimate = await navigator.storage.estimate();
-        const persistent = await navigator.storage.persisted?.() ?? false;
-        if (!cancelled && Number.isFinite(estimate.usage) && Number.isFinite(estimate.quota)) {
-          setStorage({ usage: estimate.usage!, quota: estimate.quota!, persistent });
+        if (typeof manager?.estimate !== 'function') return;
+        const { usage, quota } = await manager.estimate();
+        if (typeof usage !== 'number' || typeof quota !== 'number' || !Number.isFinite(usage) || !Number.isFinite(quota) || usage < 0 || quota < 0) {
+          throw new Error('Invalid storage estimate');
         }
-      } catch { if (!cancelled) setStorageMessage('无法估算容量；草稿保存仍以实际数据库写入结果为准。'); }
+        if (current()) setStorage({ usage, quota });
+      } catch { if (current()) setCapacityMessage('无法估算容量；草稿保存仍以实际数据库写入结果为准。'); }
+      finally { if (current()) setStorageLoading(false); }
+    })();
+    // Capacity and permission reads are independent; failure of either must not
+    // discard the other. A user request supersedes older persisted() snapshots.
+    if (!session.requesting && typeof manager?.persisted === 'function') void (async () => {
+      const permissionCurrent = () => current() && session.permissionVersion === permissionVersion;
+      try {
+        const allowed = await manager.persisted();
+        if (typeof allowed !== 'boolean') throw new Error('Invalid persistence status');
+        if (permissionCurrent()) { setPersistent(allowed); setPersistenceMessage(''); }
+      } catch {
+        if (permissionCurrent()) { setPersistent(null); setPersistenceMessage('无法读取持久存储状态；仍建议导出独立备份。'); }
+      }
     })();
     return () => { cancelled = true; };
   }, [open, drafts]);
 
   async function requestPersistence() {
+    const session = storageSession.current;
+    const manager = navigator.storage;
+    if (!open || !session || session.requesting || busy || typeof manager?.persist !== 'function') return;
+    session.requesting = true; session.permissionVersion++;
+    setRequesting(true); setPersistenceMessage('正在申请持久存储…');
     try {
-      const allowed = await navigator.storage?.persist?.() ?? false;
-      setStorage(previous => previous ? { ...previous, persistent: allowed } : previous);
-      setStorageMessage(allowed ? '浏览器已允许持久存储；仍建议导出独立备份。' : '浏览器未允许持久存储，草稿仍可保存，请定期导出备份。');
-    } catch { setStorageMessage('申请持久存储失败；请定期导出文件。'); }
+      const allowed = await manager.persist();
+      if (typeof allowed !== 'boolean') throw new Error('Invalid persistence result');
+      if (storageSession.current !== session) return;
+      setPersistent(allowed);
+      setPersistenceMessage(allowed ? '浏览器已允许持久存储；仍建议导出独立备份。' : '浏览器未允许持久存储，草稿仍可保存，请定期导出备份。');
+    } catch { if (storageSession.current === session) setPersistenceMessage('申请持久存储失败；请定期导出文件。'); }
+    finally { if (storageSession.current === session) { session.requesting = false; setRequesting(false); } }
   }
 
   return <dialog ref={dialog} className="draft-dialog" aria-labelledby="draft-title"
@@ -72,10 +113,10 @@ export default function DraftPanel({ open, drafts, currentId, busy, error, onClo
       </article>)}
     </div>
     <div className="storage-info">
-      <p>{storage ? `本源站点已使用 ${formatBytes(storage.usage)} / 估算配额 ${formatBytes(storage.quota)}${storage.persistent ? ' · 已允许持久存储' : ''}` : '浏览器未提供容量估算。'}</p>
+      <p>{storage ? `本源站点已使用 ${formatBytes(storage.usage)} / 估算配额 ${formatBytes(storage.quota)}` : storageLoading ? '正在读取容量估算…' : '浏览器未提供有效容量估算。'}{persistent === true && ' · 已允许持久存储'}</p>
       {storage && storage.quota > 0 && storage.usage / storage.quota >= .8 && <p className="storage-warning" role="alert">本地存储接近配额上限，请导出并清理不需要的草稿。</p>}
-      <div><small>{storageMessage || '清理网站数据、隐私模式或浏览器回收存储可能删除草稿，导出文件才是独立备份。'}</small>
-        <button disabled={!navigator.storage?.persist || busy} onClick={() => void requestPersistence()}>申请持久存储</button></div>
+      <div><small aria-live="polite">{[capacityMessage, persistenceMessage].filter(Boolean).join(' ') || '清理网站数据、隐私模式或浏览器回收存储可能删除草稿，导出文件才是独立备份。'}</small>
+        <button disabled={typeof navigator.storage?.persist !== 'function' || busy || requesting} aria-busy={requesting} onClick={() => void requestPersistence()}>申请持久存储</button></div>
     </div>
   </dialog>;
 }

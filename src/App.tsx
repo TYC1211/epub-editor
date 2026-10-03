@@ -15,6 +15,7 @@ import { useDraftList, useDraftPersistence, type DraftSession } from './hooks/us
 import SearchPanel from './components/SearchPanel';
 import { searchFiles, type SearchHit } from './core/search';
 import BookContents, { ContentsDialog } from './components/BookContents';
+import BookFileList from './components/BookFileList';
 import { readNavigation } from './core/navigation';
 import type { BookReference } from './core/paths';
 import ChapterOutline from './components/ChapterOutline';
@@ -66,6 +67,7 @@ export default function App() {
   const [mobileView, setMobileView] = useState<'code' | 'reading'>('reading');
   const [baseline, setBaseline] = useState(sample);
   const [book, setBook] = useState<BookProject | null>(null);
+  const [bookFileListKey, setBookFileListKey] = useState(0);
   const [lastChapter, setLastChapter] = useState('');
   const [fragment, setFragment] = useState('');
   const [navigationKey, setNavigationKey] = useState(0);
@@ -539,7 +541,7 @@ export default function App() {
     setSource(value); setBaseline(value); setRevision(0); setPreview(null);
     setFilename(name); setSelected(null); setEdit(null); setError(''); setSyntaxDiagnostic(null);
     setNotice(''); setEditorKey(key => key + 1); setComposing(false);
-    setBook(null); sessions.current.clear(); setIssues(null); setFragment('');
+    setBook(null); setBookFileListKey(key => key + 1); sessions.current.clear(); setIssues(null); setFragment('');
     setDraftSession(nextSession); setOriginCandidate(candidate); setIdentityError('');
     setManualSaveRequested(false); setCodeSelection({ anchor: 0, head: 0 }); setReadingScroll(0); readingPositions.current.clear();
     setReadingComposing(false);
@@ -574,7 +576,7 @@ export default function App() {
     setSearchTarget(null); setSearchOpen(false);
     sessions.current.clear(); readingPositions.current.clear();
     setSource(saved.source); setBaseline(original); setFilename(saved.activePath); setRevision(saved.revision);
-    setBook(project); setLastChapter(saved.lastChapter); setPreview(null); setError(''); setSyntaxDiagnostic(null); setFragment('');
+    setBook(project); setBookFileListKey(key => key + 1); setLastChapter(saved.lastChapter); setPreview(null); setError(''); setSyntaxDiagnostic(null); setFragment('');
     setSelected(saved.pending?.id ?? null); setCodeSelection(saved.codeSelection); setReadingScroll(saved.readingScroll);
     readingPositions.current.set(project ? saved.lastChapter : saved.activePath, saved.readingScroll);
     setMobileView(saved.pending ? 'reading' : saved.mobileView);
@@ -820,18 +822,8 @@ export default function App() {
         {book ? <div className="book-files"><h2 className="book-title">{book.title}</h2>
           {contents && <details className="sidebar-contents" open><summary>书籍目录</summary><BookContents report={contents} activePath={filename}
             disabled={busy || composing || readingComposing || !!edit} onNavigate={navigateContents} /></details>}
-          <p className="resource-heading">阅读顺序</p>
-          {book.spine.map((item, index) => <button key={`${item.id}-${index}`} className={`file-item ${filename === item.path ? 'active' : ''}`} title={item.path}
-            disabled={busy} onClick={() => switchFile(item.path)}>
-            <span className="file-icon">{String(index + 1).padStart(2, '0')}</span><span>{item.path.split('/').at(-1)}{!item.linear && ' · 非主线'}</span>
-            {book.changes.has(item.path) && <i title="内容已修改" />}</button>)}
-          <p className="resource-heading">样式与导航</p>
-          {book.manifest.filter(item => item.mediaType === 'text/css' || item.path === book.navigationPath).map(item =>
-            <button key={item.id} className={`file-item ${filename === item.path ? 'active' : ''}`} title={item.path} disabled={busy} onClick={() => switchFile(item.path)}>
-              <span className="file-icon">{item.mediaType === 'text/css' ? '#' : '≡'}</span><span>{item.path.split('/').at(-1)}</span>{book.changes.has(item.path) && <i title="内容已修改" />}
-            </button>)}
-          <p className="resource-heading">资源 · {book.manifest.filter(item => !['application/xhtml+xml', 'text/css'].includes(item.mediaType)).length}</p>
-          {book.manifest.filter(item => !['application/xhtml+xml', 'text/css'].includes(item.mediaType)).map(item => <p className="asset-item" key={item.id} title={item.path}>{item.path.split('/').at(-1)}</p>)}
+          <BookFileList key={bookFileListKey} book={book} activePath={filename} disabled={busy || composing || readingComposing || !!edit || modalOpen}
+            onOpenFile={path => { if (!busy && !composing && !readingComposing && !edit && !modalOpen) switchFile(path); }} />
         </div> : <button className="file-item" title={filename} onClick={() => setMobileView('code')}>
           <span className="file-icon" aria-hidden="true">〈/〉</span><span>{filename}</span>{dirty && <i title="内容已修改" />}
         </button>}

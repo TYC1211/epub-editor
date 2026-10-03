@@ -180,8 +180,18 @@ test('changing files or replacing the editor instance cannot apply an old replac
   await expect(page.frameLocator('iframe').getByText('第一章的原始文字。', { exact: true })).toBeVisible();
   await page.locator('.cm-content').focus(); await page.keyboard.press('ControlOrMeta+a');
   await open(page).click(); await scope(page).check(); await query(page).fill('原始文字'); await value(page).fill('不应写入'); await preview(page).click();
-  await page.locator(`.book-files button[title="${paths.two}"]`).dispatchEvent('click'); await expect(confirm(page)).toBeDisabled();
-  await confirm(page).dispatchEvent('click'); await page.locator(`.book-files button[title="${paths.one}"]`).dispatchEvent('click');
+  // Sidebar filtering now explicitly pauses file buttons behind a modal. Still exercise
+  // the independent stale-session check by forcing the existing hidden select's change event.
+  const nextFile = page.locator(`.book-files button[title="${paths.two}"]`);
+  await expect(nextFile).toBeDisabled(); await nextFile.dispatchEvent('click'); await expect(confirm(page)).toBeEnabled();
+  await page.getByLabel('选择书内文件').evaluate((element: HTMLSelectElement, path) => {
+    element.value = path; element.dispatchEvent(new Event('change', { bubbles: true }));
+  }, paths.two);
+  await expect(confirm(page)).toBeDisabled();
+  await confirm(page).dispatchEvent('click');
+  await page.getByLabel('选择书内文件').evaluate((element: HTMLSelectElement, path) => {
+    element.value = path; element.dispatchEvent(new Event('change', { bubbles: true }));
+  }, paths.one);
   await expect(confirm(page)).toBeDisabled(); await dialog(page).getByRole('button', { name: '取消替换', exact: true }).click();
   expect(await backup(page)).toBe(chapterOne); await expect(page.locator('.modified')).toHaveCount(0);
 });

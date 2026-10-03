@@ -29,6 +29,7 @@ button:disabled { cursor: not-allowed; opacity: .42; }
 .sidebar-section { padding: 28px 12px; }
 .book-files { min-height: 0; flex: 1; overflow: auto; padding-bottom: 15px; }
 .book-title { font-size: 13px; font-weight: 500; padding: 0 10px; margin: 0 0 16px; line-height: 1.8; }
+.book-file-filter { padding: 14px 8px 0; }.book-file-filter label { display: block; margin-bottom: 6px; font-size: 11px; color: #617054; }.book-file-filter-controls { display: flex; gap: 4px; }.book-file-filter input { width: 100%; min-width: 0; padding: 7px; font: inherit; font-size: 11px; border: 1px solid #d5dfcd; border-radius: 5px; color: #53654c; background: #fff; }.book-file-filter input:focus-visible { outline: 2px solid #72976b; outline-offset: 2px; }.book-file-filter input[aria-invalid="true"] { border-color: #a17442; }.book-file-filter input:disabled { opacity: .5; }.book-file-filter button { font-size: 10px; padding: 5px 7px; }.book-file-filter p { margin: 7px 0; color: #87947b; font-size: 10px; line-height: 1.7; overflow-wrap: anywhere; }.book-file-filter .file-filter-note { color: #a17442; }
 .book-files .file-item { width: 100%; margin-bottom: 5px; background: transparent; border-color: transparent; }
 .book-files .file-item.active { background: #e8eedf; border-color: #dbe5ce; }
 .resource-heading { margin: 20px 10px 10px; font-size: 10px; color: #89967e; }

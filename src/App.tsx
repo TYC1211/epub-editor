@@ -29,6 +29,7 @@ import ResizableSplit from './components/ResizableSplit';
 import RestoreSource from './components/RestoreSource';
 import SourceReplace from './components/SourceReplace';
 import { sourceLocation, sourceOffsetTarget, type SourceLocation } from './core/sourcePosition';
+import { sourceFoldCount } from './core/sourceFolds';
 import { MAX_SOURCE_QUERY_LENGTH, sourceReplacementMatches, sourceReplacementPatch, sourceReplacementScope, type SourceMatch, type SourceReplacement } from './core/sourceReplace';
 
 interface Snapshot extends PreviewReport { chapter: Chapter }
@@ -103,6 +104,8 @@ export default function App() {
   const [codeRangeCount, setCodeRangeCount] = useState(1);
   const [historyDepths, setHistoryDepths] = useState({ editorKey: 0, undo: 0, redo: 0 });
   const history = historyDepths.editorKey === editorKey ? historyDepths : { undo: 0, redo: 0 };
+  const [foldStatus, setFoldStatus] = useState({ editorKey: 0, count: 0 });
+  const sourceFolds = foldStatus.editorKey === editorKey ? foldStatus.count : 0;
   const [readingScroll, setReadingScroll] = useState(0);
   const readingPositions = useRef(new Map<string, number>());
   const previewGeneration = useRef(0);
@@ -328,6 +331,12 @@ export default function App() {
     if (!depth) return;
     const changed = direction === 'undo' ? undo(view) : redo(view);
     if (changed && !edit) view.focus();
+  }
+
+  function unfoldCurrentSource() {
+    const handle = editor.current;
+    if (!handle || busy || composing || readingComposing || edit || modalOpen || handle.view.compositionStarted || handle.view.state.readOnly) return;
+    if (handle.unfoldSource()) setNotice('已展开当前文件的源码折叠；源码、选区和修改历史未改变。');
   }
 
   function selectNode(id: string, locateCode = true) {
@@ -886,6 +895,8 @@ export default function App() {
                 <button disabled={!sourceReadingNode || busy || !!edit || composing || readingComposing} onClick={locateReadingFromSource} aria-keyshortcuts="Control+Alt+L Meta+Alt+L" title="定位源码光标所在段落或标题（Ctrl/⌘ + Alt + L）；即使已选中也可再次定位，不改源码">定位阅读</button>
                 <button disabled={busy || composing || readingComposing || !!edit} onClick={openSourceReplace} title="仅当前文件的单行字面替换，先预览再确认（Ctrl / ⌘ + Alt + H），不提供替换全部" aria-keyshortcuts="Control+Alt+H Meta+Alt+H">源码替换</button>
                 <button disabled={busy || composing || readingComposing || !!edit} onClick={openSourceJump} title="跳转到源码行（Ctrl / ⌘ + Alt + G）" aria-keyshortcuts="Control+Alt+G Meta+Alt+G">跳转行</button>
+                <button disabled={busy || composing || readingComposing || !!edit || modalOpen || !sourceFolds} onClick={unfoldCurrentSource}
+                  title="仅展开当前文件已有的源码折叠，不改源码、选区或修改历史">展开源码折叠<span className="history-count" aria-hidden="true">{sourceFolds}</span></button>
                 <button disabled={busy || composing || readingComposing} onClick={() => setComparisonOpen(true)}>原文对照</button>
                 <button disabled={busy || composing || readingComposing || !!edit || !currentFileDirty} onClick={openSourceRestore} title="确认后只恢复当前文件的导入原文，可一次撤销">恢复原文</button>
                 <button disabled={busy || composing} onClick={() => downloadTextBackup(source, filename.split('/').at(-1)!)} title="下载当前文件源码（允许语法错误）">源码备份</button>
@@ -910,6 +921,8 @@ export default function App() {
               initialSelection={codeSelection} language={isCss ? 'css' : 'xml'} lineWrapping={sourceWrapping} showWhitespace={sourceWhitespace} fontZoom={sourceZoom} disabled={busy} onState={state => {
                 sessions.current.set(filename, state);
                 const undoSteps = undoDepth(state), redoSteps = redoDepth(state);
+                const folded = sourceFoldCount(state);
+                setFoldStatus(current => current.editorKey === editorKey && current.count === folded ? current : { editorKey, count: folded });
                 setHistoryDepths(current => current.editorKey === editorKey && current.undo === undoSteps && current.redo === redoSteps ? current :
                   { editorKey, undo: undoSteps, redo: redoSteps });
                 setCodeRangeCount(state.selection.ranges.length);

@@ -1,14 +1,14 @@
-# PC 只读源码选区统计（独立分支续接）
+# PC 只读源码选区统计验收
 
-日期：2026-10-04，独立`work/source-selection-summary`起于`bf1d2ee`、已快进至已交付`3868a5b`。只在源码底栏新增只读统计，**不改源码、选区、历史、解析/编辑权限、草稿格式/数据库、依赖或安全限额**。8项核心和构建复验通过，浏览器首轮15过/3败仅修模拟多行composition夹具，第二阶段三引擎18次通过；独立字节通过/实际Java未跑，准备安全集成与完整回归，不称已交付。
+日期：2026-10-04，独立`work/source-selection-summary`起于`bf1d2ee`、基于`3868a5b`，`e594d3c`安全快进main，真实历史映射异常由`d8aa6f3`修复，完整验收/文档随本批main提交。只读统计**不改源码、选区、历史、编辑许可、草稿/数据库、依赖或安全限额**。修复前完整开发244过/1败保留；最终39文件/377完整单元、245完整开发、735次完整生产三引擎及构建通过；选区/折叠/累计42完整文件独立字节及实际5.4.0检查通过，不用旧输出替代。
 
 ## 统计契约
 
 - 这是**原始源码的选区**，不是阅读文字字数/词数、Unicode码点/字形数或XML有效性的证明。单位明确标为UTF-16，包含标签、属性、实体原拼写、空白；常见emoji占2，CRLF占2，Tab占1，不解码、裁剪或规范化。
-- 从当前`EditorState.selection.ranges`只读计算：非空范围按`to-from`累计，空光标不计单位/行。反向选区与正向相同；多个范围按已排序、互不重叠的CodeMirror选区统计，而不是从浏览器DOM selection或阅读iframe猜范围。
+- 从当前`EditorState.selection.ranges`只读计算：以实际anchor/head的min/max确定半开范围、累加绝对差，空光标不计单位/行；不依赖内部from/to总是有序（实际历史映射可能逆序）。正/反向相同，行区间单独排序后合并去重，不改变任何实际选区，不从DOM selection/阅读iframe猜范围。
 - 行数为选区实际覆盖的**不同源码行**（行号以编辑器LF文档为准），不按软换行的视觉行。范围结束位置是exclusive，终点刚到下一行行首不计新行，选择文末换行不凭空计最后空行；同一行的多个不相交选区只计一次。光标所在行但未选择任何字符不计为选中行。
 - 没有非空选区显示“未选择源码”；多个范围额外显示`已选范围数 / 总范围数`，总范围可包含空光标，不将光标误称已选文字。
-- 计算只使用范围偏移与`doc.lineAt`索引；不调用全文`toString`/`sliceString`、不扫描/解码正文、不读取ZIP资源，不发出任何事务或触发新解析/预览/保存。按范围数更新，不承诺极限多选区/低配PC或峰值内存性能。
+- 计算只使用范围偏移与`doc.lineAt`索引/范围级行区间排序；不调用全文`toString`/`sliceString`、不扫描/解码正文、不读取ZIP资源，不发出任何事务或触发新解析/预览/保存。仅随范围数处理，不承诺极限多选区/低配PC或峰值内存性能。
 - 绑定editorKey，经已有onState监听更新；当前文件/恢复后的状态重新计算，激活期间不用旧文件数值，字段相同的无文档事务不新增显示状态对象。不在React render调用父回调。
 - XHTML/CSS/无效源码、折叠或不折叠、正向/反向、多范围均只读显示。折叠/字号/换行/空白设置不改变实际选区，所以不应改变统计；显示统计不聚焦任何编辑器、不增加撤销步骤。
 - 输入法期间不改选区/夺焦点，只反映编辑器实际状态，不试图推测尚未进入EditorState的候选文字。多选区和无效XML的原安全编辑限制仍在，有统计不代表可使用阅读补丁或单选区格式操作。
@@ -27,6 +27,8 @@
 7. 1000个同一行不相交选区，禁止全文/切片调用的spy未触发，不称极限性能验收。
 8. 无效XML、CSS、只读及代理对内部的人为边界只计偏移，不修改字符或赋予编辑权限。
 
+完整开发发现后新增第9项：真实history/isolateHistory整文件替换→undo→纯选区→redo，实际得到内部from大于to的选区，计数按anchor/head为完整原UTF-16/实际2行，尾部空行不计。只读统计前后doc/selection对象及undo/redo数量不变、再undo恢复完整原bytes；**9核心专项通过**，不是造假的选区对象或关闭异常处理。
+
 ## 浏览器证据（验收中）
 
 新增6项，各三引擎，用真实界面/键盘/下载，不直接改CodeMirror私有状态：
@@ -44,10 +46,22 @@
 
 第二阶段**三引擎18次通过**（23.5秒），没有pageerror/React render-phase诊断；正/反向行首半开终点、2单位emoji、真实redo跨显示/折叠、缓存激活/新项目、真实Mod+D多选区、原ZIP三表与草稿恢复字段、完整导出都实际执行，不归因历史自然异常。输出另留本机磁盘`source-selection-second`。6份新导出及各自6份原输入，经标准库`verify-source-display.py --scenario=selection`独立重建全9文件/PNG/CRC/DEFLATE EOF/manifest6/spine2/4处CRLF/唯一文字补丁通过；**此轮未执行EPUBCheck**，不称规范工具通过或12导出/真实书籍。首章原/编辑/CSS散列为`faccfd5b012748eb01b3597c4ccb17a6598b55ab228334ff6c1ab117e4635b5a`/`03cd9bf9a8c117586e448eae1e6893a75047f203597c3c29d170f2800ed9ea79`/`50f0a4915a26ff1f2042f91138a91f0118662a27372a82d594052920ab2156e3`。
 
+## 完整开发发现的真实缺陷与修复
+
+集成`e594d3c`后39文件/376完整单元通过（55.89秒），第一次完整开发**244过/1败**（3.4分钟，原6 workers、原断言/时限），失败在既有`sourceHistory.spec.ts`的第3次重做恢复原文后：history3/0和CodeMirror正文已是原文，但源码备份仍为旧h2。trace有`update listener: RangeError: Invalid position -1 in document of length 136`，调用栈直达新sourceSelectionSummary的lineAt(to-1)。历史整文件替换的redo将范围映射为from136/to0、anchor136/head0，原实现不该假定内部有序；统计异常打断CodeEditor同一监听器后续onChange，父source仍142单位h2、v8，预览/备份也旧。不是下载偶发、宿主ENOSPC或测试夹具，不用等待预览/重试备份掩盖。
+
+修复`d8aa6f3`仅按实际anchor/head取min/max，范围级行区间排序后合并，不修写CodeMirror选区/历史、不规范化源码或升级依赖；真实history核心回归已通过。既有浏览器完整保留每次backup原bytes与history断言，另要求最终v9/实际全选136单位7行/无修改标记/原预览同步；sourceHistory/selection都捕获CodeMirror会吞为console的update-listener异常，不只pageerror。失败完整输出82文件/631,670,897bytes逐文件SHA-256/bytes复制核对到本机`source-selection-main-dev-first`、不覆盖/上传。修复后两个文件**42次三引擎专项通过**（1.2分钟、3 workers/零重试/原时限），没有pageerror/update-listener/React-render-phase异常；新增v9/原文/预览和统计断言均执行，修复后构建另通过。42包含18选区专项，不累计成60次或代替完整回归。
+
+修复后**39文件/377项完整单元集成、245项完整开发Chromium、735次完整生产三引擎及构建通过**（53.97秒/3.4分钟/10.2分钟），没有skipped/失败，原fullyParallel/6 workers/零重试/时限/断言；生产每次构建、独立4173不复用。开发一条CodeMirror测量循环告警无失败/栈，最终生产无该日志，不与已证实的update-listener异常/React警告混同或泛称告警已修。每次backup与最终v9/选区/原预览保护在三引擎全套执行，修复前376/244过1败不改写为成功。
+
+最终选区**6份新导出+6份完整原输入**、折叠**6+6**、累计**9+9**分别独立全字节/PNG与ZIP CRC/完整DEFLATE EOF/OPF/唯一补丁/CRLF核对通过（选区4处CRLF、9文件/6manifest/2spine）。**42完整文件实际默认5.4.0零fatal/error/warning/usage**，本次新报告/当前绝对路径/filename/版本一致；累计3个下报副本仅负向，排除规范计数。不是42导出/真实书籍或更多样本，其他ZIP新输出只有浏览器内完整字节核对，未另重跑独立/Java、不挪用历史结果。20项Python自测另复验通过，mock不是实际Java。
+
+280个本次完整生产输出/报告，1,877,385,563bytes，已逐文件迁前/后SHA-256及bytes核对复制到本机磁盘`source-selection-main-final`；首轮开发失败另存，不覆盖/上传书籍/导出/trace/会话。5173开发全套结束后拒绝连接，独立持续服务重启并HTTP200核对，不把测试拥有的临时服务当长期可用性验收。
+
 ```bash
 npm test -- tests/sourceSelection.test.ts
 npm run build
 npm run test:e2e:all -- tests/browser/sourceSelection.spec.ts --workers=3 --reporter=dot
 ```
 
-完整主线回归和最终生产输出的独立字节/默认5.4.0检查待实际执行，不能拿旧364/239/717或计划的测试数当通过。真实IME/Mac、极限多选区、低配PC/峰值内存/长期使用、存储回收和自然异常仍保留。
+真实IME/Mac、极限多选区、低配PC/峰值内存/长期使用、存储回收和其他自然异常仍保留。下一批“选中当前源码行”仍在隔离分支，9核心/构建/9显示验证器自测通过、6浏览器尚未执行；未集成、不计入377/245/735。

@@ -1,8 +1,10 @@
 # EPUB 双视图编辑器设计文档（MVP）
 
-状态（2026-10-04）：MVP 核心编辑闭环已实现，阶段 A/B 及阶段 C 的本地草稿与失败提示已落地，并完成多批 PC 效率与安全操作增强；本轮新增侧栏文件路径筛选，不改源码保存、依赖、数据库或安全上限。有限真实样本、多章节搜索/草稿恢复与独立渲染引擎自动验收已记录，完整桌面阅读器、真实中文输入法/Mac、真实配额、更大资源预算/像素/内存及长期存储仍待人工验收；历史 React 警告及其他 Firefox 恢复波动不宣称全部确认根因。启动方法与当前限制见 [README.md](./README.md)，阶段进展、验证记录与后续计划见 [PROJECT-STATUS.md](./docs/PROJECT-STATUS.md)。
+状态（2026-10-04）：MVP 编辑闭环及阶段A/B/C本地草稿/失败提示已落地，继续PC效率与安全增强。本轮只读源码选区统计及真实历史映射统计缺陷修复完成完整验收，不改保存格式/依赖/数据库/安全上限。有限真实样本、多章搜索/草稿/独立引擎已有记录，完整阅读器、真实输入法/Mac、配额/长期存储、低配/峰值内存仍待人工验收；不把本轮明确统计栈归因为所有历史React/Firefox/测量循环自然异常已解释。启动及限制见 [README.md](./README.md)，完整进展/验证见 [PROJECT-STATUS.md](./docs/PROJECT-STATUS.md)。
 
 ## 1. 产品目标
+
+PC只读源码选区统计：当前EditorState的ranges以实际anchor/head取min/max后对非空范围累计UTF-16绝对差，用doc.lineAt(from)/lineAt(to-1)取得行区间、范围级排序/合并去重，不复制/扫描全文/解码实体或XML。真实redo整文件替换可能映射出逆序内部from/to，不能假定内部有序而抛错打断源码onChange；统计不修写实际选区/历史。空光标不计行，半开终点到下一行行首不计新行；多范围显示selectedRanges/ranges而不是都叫已选文字。App既有onState更新绑定editorKey的摘要、同值不换对象、不在render发父回调/事务/新解析/保存。草稿仍只有已有主选区位置，不扩展统计/多范围持久化；IME未进入EditorState的候选不猜。不是编辑许可/阅读字数/视觉行或字形；版本补丁/旧预览拒绝与undo-redo不改，见 [统计契约](docs/SOURCE-SELECTION-ACCEPTANCE.md)。
 
 PC文件路径筛选：`filterBookFiles`只读取spine/manifest的路径与类型，128个UTF-16单位内按trim/toLowerCase/includes匹配，不读二进制/正文，不作排序、正则/模糊/URI查询解码。保留spine原索引/重复项/非主线标记，其他XHTML/CSS/导航与资源按manifest顺序；非spine XHTML增加普通打开入口，spine导航不重复列出。可见数是列表行数，不是ZIP记录/去重资源。当前文件隐藏仍保持源码/预览/编辑器/历史，显式文件打开沿用switchFile；顶部选择器、目录/前后章/正文搜索不受筛选限制。BookFileList只在自身状态中维护输入/已提交查询，组合输入期间延迟筛选并拒绝清空/打开，blocked状态下结束的组合待重新启用后发布；App仅在真正替换项目/恢复时改变key，文件/源码修改不重置，失败导入不激活。没有渲染阶段父回调、查询持久化、批量/结构修改或新全局快捷键；完整契约见 [文件筛选验收](docs/FILE-FILTER-ACCEPTANCE.md)。
 

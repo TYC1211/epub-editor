@@ -30,6 +30,7 @@ import RestoreSource from './components/RestoreSource';
 import SourceReplace from './components/SourceReplace';
 import { sourceLocation, sourceOffsetTarget, type SourceLocation } from './core/sourcePosition';
 import { sourceFoldCount } from './core/sourceFolds';
+import { emptySourceSelection, sourceSelectionSummary } from './core/sourceSelection';
 import { MAX_SOURCE_QUERY_LENGTH, sourceReplacementMatches, sourceReplacementPatch, sourceReplacementScope, type SourceMatch, type SourceReplacement } from './core/sourceReplace';
 
 interface Snapshot extends PreviewReport { chapter: Chapter }
@@ -106,6 +107,8 @@ export default function App() {
   const history = historyDepths.editorKey === editorKey ? historyDepths : { undo: 0, redo: 0 };
   const [foldStatus, setFoldStatus] = useState({ editorKey: 0, count: 0 });
   const sourceFolds = foldStatus.editorKey === editorKey ? foldStatus.count : 0;
+  const [sourceSelection, setSourceSelection] = useState({ editorKey: 0, summary: emptySourceSelection });
+  const selectionSummary = sourceSelection.editorKey === editorKey ? sourceSelection.summary : emptySourceSelection;
   const [readingScroll, setReadingScroll] = useState(0);
   const readingPositions = useRef(new Map<string, number>());
   const previewGeneration = useRef(0);
@@ -926,6 +929,9 @@ export default function App() {
                 setHistoryDepths(current => current.editorKey === editorKey && current.undo === undoSteps && current.redo === redoSteps ? current :
                   { editorKey, undo: undoSteps, redo: redoSteps });
                 setCodeRangeCount(state.selection.ranges.length);
+                const summary = sourceSelectionSummary(state);
+                setSourceSelection(current => current.editorKey === editorKey && current.summary.ranges === summary.ranges &&
+                  current.summary.selectedRanges === summary.selectedRanges && current.summary.units === summary.units && current.summary.lines === summary.lines ? current : { editorKey, summary });
                 const { anchor, head } = state.selection.main;
                 setCodeSelection(current => current.anchor === anchor && current.head === head ? current : { anchor, head });
                 const location = sourceLocation(state.doc, head);
@@ -940,7 +946,11 @@ export default function App() {
                 setSelected(sourceBlockAtOffset(preview.chapter, offset)?.id ?? null);
               }} />
             <div className="pane-footer"><span>UTF-8</span><label className="source-zoom">字号 <select aria-label="源码字号" value={sourceZoom} disabled={busy || composing || readingComposing} onChange={event => setSourceZoom(Number(event.target.value))}>
-              {[100, 115, 130, 150].map(value => <option key={value} value={value}>{value}%</option>)}</select></label><button className="cursor-position" aria-pressed={sourceWrapping} disabled={busy || composing || readingComposing} title="仅改变源码显示；关闭后可横向滚动，不插入换行" onClick={() => setSourceWrapping(wrapping => !wrapping)}>自动换行</button><button className="cursor-position" aria-pressed={sourceWhitespace} disabled={busy || composing || readingComposing} title="普通空格显示为点，Tab 显示为箭头；不修改字符，不标记换行或其他空白" onClick={() => setSourceWhitespace(visible => !visible)}>显示空白</button><button className="cursor-position" aria-label="源码光标位置" title="点击跳转到行和列" disabled={busy || composing || readingComposing || !!edit} onClick={openSourceJump}>第 {cursorLocation.line} 行 · 第 {cursorLocation.column} 列</button><span>{source.length.toLocaleString()} 字符 · v{revision}</span></div>
+              {[100, 115, 130, 150].map(value => <option key={value} value={value}>{value}%</option>)}</select></label><button className="cursor-position" aria-pressed={sourceWrapping} disabled={busy || composing || readingComposing} title="仅改变源码显示；关闭后可横向滚动，不插入换行" onClick={() => setSourceWrapping(wrapping => !wrapping)}>自动换行</button><button className="cursor-position" aria-pressed={sourceWhitespace} disabled={busy || composing || readingComposing} title="普通空格显示为点，Tab 显示为箭头；不修改字符，不标记换行或其他空白" onClick={() => setSourceWhitespace(visible => !visible)}>显示空白</button><button className="cursor-position" aria-label="源码光标位置" title="点击跳转到行和列" disabled={busy || composing || readingComposing || !!edit} onClick={openSourceJump}>第 {cursorLocation.line} 行 · 第 {cursorLocation.column} 列</button>
+              <span className="source-selection-summary" aria-label="源码选区统计" title="原始源码UTF-16单位，包含标签/空白；emoji通常占2，CRLF占2。行数按非空选区实际覆盖的源码行去重，末端刚到下一行行首不计该行；不按视觉换行或阅读文字计数。">
+                {selectionSummary.units ? `选区 ${selectionSummary.units.toLocaleString()} UTF-16 · ${selectionSummary.lines.toLocaleString()} 行` : '未选择源码'}
+                {selectionSummary.ranges > 1 && ` · ${selectionSummary.selectedRanges}/${selectionSummary.ranges} 范围选中`}
+              </span><span>{source.length.toLocaleString()} 字符 · v{revision}</span></div>
           </section>
 
           <section className="reading-pane" aria-label="阅读视图">

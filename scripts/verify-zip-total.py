@@ -9,6 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from hashlib import sha256
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 import base64
 import json
@@ -162,12 +163,22 @@ def verify_understated(original, damaged):
 
 
 def check_epub(path, jar):
+    path = path.resolve(strict=True)
     output = path.with_name(path.stem + '-epubcheck.json')
-    result = subprocess.run(['java', '-jar', str(jar), str(path), '--json', str(output)], capture_output=True, text=True, timeout=120)
-    report = json.loads(output.read_text())
+    # Never let a previous successful JSON report stand in for this execution.
+    # The temporary directory is ours, beside the local fixture; no old reports are deleted.
+    with TemporaryDirectory(prefix='.epubcheck-', dir=path.parent) as directory:
+        fresh = Path(directory) / 'report.json'
+        result = subprocess.run(['java', '-jar', str(jar), str(path), '--json', str(fresh)], capture_output=True, text=True, timeout=120)
+        assert fresh.is_file(), (path, 'EPUBCheck did not produce a new report', result.returncode, result.stdout, result.stderr)
+        text = fresh.read_text(encoding='utf-8')
+        output.write_text(text, encoding='utf-8')
+        report = json.loads(text)
     checker = report['checker']
     assert result.returncode == 0 and checker['checkerVersion'] == '5.4.0' and (
-        checker['nFatal'], checker['nError'], checker['nWarning']) == (0, 0, 0), (path, checker, report.get('messages'), result.stdout, result.stderr)
+        checker['nFatal'], checker['nError'], checker['nWarning'], checker['nUsage']) == (0, 0, 0, 0), (path, checker, report.get('messages'), result.stdout, result.stderr)
+    assert Path(checker['path']).resolve(strict=True) == path and checker['filename'] == path.name, (path, checker)
+    assert all(message['severity'].upper() not in {'FATAL', 'ERROR', 'WARNING', 'USAGE'} for message in report['messages']), (path, report['messages'])
     print(path.parent.name.rsplit('-', 1)[-1], path.name, 'EPUBCheck 5.4.0: zero fatal/error/warning')
 
 

@@ -1,0 +1,114 @@
+"""Verify only the fixed synthetic source-display browser outputs, stdlib only.
+
+This is not a general EPUB validator. It reconstructs expected bytes without
+reading product modules or Node fixtures. Specify a JAR for actual EPUBCheck;
+byte checks alone never claim a checker pass. Books/output are not uploaded.
+"""
+
+from argparse import ArgumentParser
+from concurrent.futures import ThreadPoolExecutor
+from hashlib import sha256
+from pathlib import Path
+from zipfile import ZipFile
+import runpy
+import struct
+import xml.etree.ElementTree as ET
+import zlib
+
+if not __debug__:
+    raise RuntimeError('Run without -O/PYTHONOPTIMIZE; validation checks must not be disabled.')
+
+shared = runpy.run_path(str(Path(__file__).with_name('verify-zip-total.py')))
+FOLDS = '\r\n'.join(['<?xml version="1.0" encoding="UTF-8"?>', '<!DOCTYPE html>',
+    '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="zh-CN">',
+    '<head><title>源码折叠</title><link rel="stylesheet" href="../Styles/book.css" /></head>', '<body id="start">',
+    '<section id="a">', '  <p id="first">甲😀乙原文。</p>', '  <p>保留甲。</p>', '</section>',
+    '<section id="b">', '  <p>乙😀丙原文。</p>', '  <p>保留乙。</p>', '</section>',
+    '<p id="outside">外部文字😀末尾。</p>', '<img src="../Images/pixel.png" alt="测试图片" />', '</body></html>']).encode()
+SELECTION = shared['xhtml']('第一章', '<h1 id="start">第一章 · 书内资源</h1><p class="accent">甲😀乙原文。</p>'
+    '<p>这里的修改只影响这一个文件。</p><img src="../Images/pixel.png" alt="测试图片" />'
+    '<p><a href="two.xhtml#second">前往第二章</a></p>').replace(b'\n', b'\r\n')
+SCENARIOS = {
+    'folds': {'prefix': 'sourceFolds-', 'input': 'folds-input.epub', 'unchanged': 'folds-unchanged.epub', 'edited': 'folds-restored-edited.epub',
+        'source': FOLDS, 'patch': FOLDS.replace('外部文字😀末尾。'.encode(), '保存后的外部文字😀。'.encode(), 1),
+        'css': b'body {\r\n  font-size: 18px;\r\n}\r\np {\r\n  color: rgb(45, 110, 70);\r\n}', 'crlf': 15},
+    'selection': {'prefix': 'sourceSelection-', 'input': 'selection-input.epub', 'unchanged': 'selection-unchanged.epub', 'edited': 'selection-restored-edited.epub',
+        'source': SELECTION, 'patch': SELECTION.replace('甲😀乙原文。'.encode(), '甲😀乙新文。'.encode(), 1),
+        'css': b'p {\r\n  color: rgb(45, 110, 70);\r\n}', 'crlf': 4},
+}
+
+
+def expected_entries(scenario, edited=False):
+    values = SCENARIOS[scenario]
+    return {**shared['SMALL'], 'OPS/book.opf': shared['BASE_OPF'].encode(),
+        'OPS/Text/one.xhtml': values['patch' if edited else 'source'], 'OPS/Styles/book.css': values['css']}
+
+
+def verify_pixel(data):
+    assert data[:8] == b'\x89PNG\r\n\x1a\n'
+    offset, types = 8, []
+    while offset < len(data):
+        size = struct.unpack_from('>I', data, offset)[0]
+        kind, value = data[offset + 4:offset + 8], data[offset + 8:offset + size + 8]
+        assert zlib.crc32(data[offset + 4:offset + size + 8]) == struct.unpack_from('>I', data, offset + size + 8)[0]
+        if kind == b'IHDR':
+            assert struct.unpack_from('>II', value) == (1, 1)
+        if kind == b'IDAT':
+            assert zlib.decompress(value) == bytes([0, 45, 110, 70, 255])
+        offset += size + 12; types.append(kind)
+    assert offset == len(data) and types == [b'IHDR', b'IDAT', b'IEND']
+
+
+def verify(path, scenario, edited=False):
+    expected = expected_entries(scenario, edited)
+    raw = path.read_bytes()
+    end = raw.rfind(b'PK\x05\x06')
+    assert end + 22 == len(raw) and struct.unpack_from('<H', raw, end + 20)[0] == 0
+    with ZipFile(path) as archive:
+        infos = archive.infolist()
+        assert len(infos) == 9 and set(archive.namelist()) == set(expected)
+        assert not any(info.is_dir() for info in infos) and archive.testzip() is None
+        assert infos[0].filename == 'mimetype' and infos[0].compress_type == 0
+        for info in infos:
+            value = archive.read(info.filename)
+            assert value == expected[info.filename], (path, info.filename)
+            assert info.compress_type in (0, 8)
+            if info.compress_type == 8:
+                assert shared['inflate'](raw, info) == value
+        opf = ET.fromstring(archive.read('OPS/book.opf'))
+        ns = shared['NS']
+        assert len(opf.find('o:manifest', ns)) == 6
+        assert [item.get('idref') for item in opf.find('o:spine', ns)] == ['one', 'two']
+        assert archive.read('OPS/Text/one.xhtml').count(b'\r\n') == SCENARIOS[scenario]['crlf']
+        verify_pixel(archive.read('OPS/Images/pixel.png'))
+
+
+def main():
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument('directory', type=Path)
+    parser.add_argument('--scenario', choices=SCENARIOS, required=True)
+    parser.add_argument('--engine', choices=['chromium', 'firefox', 'webkit'])
+    parser.add_argument('--epubcheck-jar', type=Path, help='Explicit 5.4.0 JAR; absent means no EPUBCheck pass claim.')
+    args = parser.parse_args()
+    engines = [args.engine] if args.engine else ['chromium', 'firefox', 'webkit']
+    values, complete = SCENARIOS[args.scenario], []
+    for kind in ['unchanged', 'edited']:
+        paths = sorted(args.directory.glob(f"{values['prefix']}*/{values[kind]}"))
+        assert len(paths) == len(engines) and {path.parent.name.rsplit('-', 1)[-1] for path in paths} == set(engines)
+        for path in paths:
+            original = path.parent / values['input']
+            verify(original, args.scenario); verify(path, args.scenario, kind == 'edited'); complete.extend([original, path])
+            print(path.parent.name.rsplit('-', 1)[-1], path.name, 'independent full bytes / PNG / OPF / CRLF / ZIP CRC and DEFLATE EOF verified')
+    print('Source / edited / CSS hashes:', *(sha256(values[key]).hexdigest() for key in ['source', 'patch', 'css']))
+    print(f'{2 * len(engines)} exports and their complete original inputs checked; one synthetic fixture, not real books.')
+    if args.epubcheck_jar:
+        jar = args.epubcheck_jar.resolve(strict=True)
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            list(pool.map(lambda path: shared['check_epub'](path, jar), complete))
+        print(f'{len(complete)} complete files: EPUBCheck 5.4.0 zero fatal/error/warning; versions consistent.')
+    else:
+        print('EPUBCheck not run.')
+
+
+if __name__ == '__main__':
+    main()

@@ -5,13 +5,15 @@ import JSZip from 'jszip';
 import type { DraftOrigin, DraftRecord, DraftSummary } from '../../src/core/drafts';
 import { createFixture, paths } from '../fixtures/book';
 import { createZipTotalFixture, totalAssetPaths, totalEditedText, totalOriginalText, totalSource, understateLastTotalEntry, zipTotalByteLimit } from '../fixtures/zipTotalLimits';
+import { exportScheduleProbeEnabled, installExportScheduleProbe, readExportScheduleProbe, startExportScheduleProbe } from './exportScheduleProbe';
 
 const reading = (page: Page) => page.frameLocator('iframe[title="阅读预览"]');
 const header = (page: Page, name: string) => page.locator('.header-actions').getByRole('button', { name, exact: true });
 const sourceButton = (page: Page, name: string) => page.locator('.history-actions').getByRole('button', { name, exact: true });
 const hash = (value: Uint8Array | string) => createHash('sha256').update(value).digest('hex');
 const failures = new WeakMap<Page, string[]>();
-test.beforeEach(({ page }) => {
+test.beforeEach(async ({ page }) => {
+  await installExportScheduleProbe(page);
   const errors: string[] = []; failures.set(page, errors);
   page.on('pageerror', failure => errors.push(failure.stack ?? failure.message));
   page.on('console', message => { if (/Cannot update a component.*while rendering/.test(message.text())) errors.push(message.text()); });
@@ -103,7 +105,15 @@ async function restore(page: Page, text: string) {
 }
 async function exportBook(page: Page, info: TestInfo, name: string, bytes: Uint8Array, source: string, cumulative = false) {
   // Pre-set from the core's full-resource compression work; no preview timeout is relaxed.
-  const [download] = await Promise.all([page.waitForEvent('download', { timeout: 90_000 }), header(page, '导出 EPUB').click()]);
+  await startExportScheduleProbe(page);
+  let download;
+  try { [download] = await Promise.all([page.waitForEvent('download', { timeout: 90_000 }), header(page, '导出 EPUB').click()]); }
+  finally {
+    if (exportScheduleProbeEnabled) {
+      const probe = await readExportScheduleProbe(page).catch(failure => ({ probeReadFailed: String(failure) }));
+      await writeFile(info.outputPath(name + '-schedule.json'), JSON.stringify(probe, null, 2));
+    }
+  }
   const file = info.outputPath(name); await download.saveAs(file); const output = await readFile(file);
   expect(output.length).toBeLessThan(64 * 1024 * 1024);
   const before = await JSZip.loadAsync(bytes, { checkCRC32: true }), after = await JSZip.loadAsync(output, { checkCRC32: true });

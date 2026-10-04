@@ -86,21 +86,55 @@ class EvidenceVerifierTests(TestCase):
 
     def test_accepts_only_executed_expected_checker_version_and_zero_diagnostics(self):
         path = self.root / 'checked.epub'
-        output = path.with_name(path.stem + '-epubcheck.json')
-        checker = {'checkerVersion': '5.4.0', 'nFatal': 0, 'nError': 0, 'nWarning': 0}
-        output.write_text(json.dumps({'checker': checker}))
-        result = SimpleNamespace(returncode=0, stdout='', stderr='')
-        with mock.patch('subprocess.run', return_value=result) as run, redirect_stdout(StringIO()):
+        path.write_bytes(b'synthetic fixture')
+        checker = {'path': str(path), 'filename': path.name, 'checkerVersion': '5.4.0', 'nFatal': 0, 'nError': 0, 'nWarning': 0, 'nUsage': 0}
+        def execute(command, **_):
+            Path(command[-1]).write_text(json.dumps({'checker': checker, 'messages': []}))
+            return SimpleNamespace(returncode=0, stdout='', stderr='')
+        with mock.patch('subprocess.run', side_effect=execute) as run, redirect_stdout(StringIO()):
             VERIFIER['check_epub'](path, self.root / 'epubcheck.jar')
             run.assert_called_once()
             self.assertEqual(run.call_args.args[0][:3], ['java', '-jar', str(self.root / 'epubcheck.jar')])
-        for field, value in [('checkerVersion', '5.3.0'), ('nFatal', 1), ('nError', 1), ('nWarning', 1)]:
-            output.write_text(json.dumps({'checker': {**checker, field: value}}))
-            with self.subTest(field=field), mock.patch('subprocess.run', return_value=result), self.assertRaises(AssertionError):
+        for field, value in [('checkerVersion', '5.3.0'), ('nFatal', 1), ('nError', 1), ('nWarning', 1), ('nUsage', 1)]:
+            original = checker[field]; checker[field] = value
+            with self.subTest(field=field), mock.patch('subprocess.run', side_effect=execute), self.assertRaises(AssertionError):
                 VERIFIER['check_epub'](path, self.root / 'epubcheck.jar')
-        output.write_text(json.dumps({'checker': checker}))
-        with mock.patch('subprocess.run', return_value=SimpleNamespace(returncode=1, stdout='', stderr='failed')), self.assertRaises(AssertionError):
+            checker[field] = original
+        def failed(command, **kwargs):
+            execute(command, **kwargs)
+            return SimpleNamespace(returncode=1, stdout='', stderr='failed')
+        with mock.patch('subprocess.run', side_effect=failed), self.assertRaises(AssertionError):
             VERIFIER['check_epub'](path, self.root / 'epubcheck.jar')
+
+    def test_stale_success_cannot_replace_a_new_missing_or_malformed_report(self):
+        path = self.root / 'checked.epub'; path.write_bytes(b'synthetic fixture')
+        output = path.with_name(path.stem + '-epubcheck.json')
+        previous = json.dumps({'checker': {'checkerVersion': '5.4.0', 'nFatal': 0, 'nError': 0, 'nWarning': 0}})
+        output.write_text(previous)
+        result = SimpleNamespace(returncode=0, stdout='', stderr='')
+        with mock.patch('subprocess.run', return_value=result), self.assertRaisesRegex(AssertionError, 'did not produce a new report'):
+            VERIFIER['check_epub'](path, self.root / 'epubcheck.jar')
+        self.assertEqual(output.read_text(), previous)
+        def malformed(command, **_):
+            Path(command[-1]).write_text('not JSON')
+            return result
+        with mock.patch('subprocess.run', side_effect=malformed), self.assertRaises(json.JSONDecodeError):
+            VERIFIER['check_epub'](path, self.root / 'epubcheck.jar')
+        self.assertEqual(output.read_text(), 'not JSON')
+        self.assertEqual(list(self.root.glob('.epubcheck-*')), [])
+
+    def test_checker_identity_and_message_severity_must_agree_with_the_zero_count_claim(self):
+        path = self.root / 'checked.epub'; path.write_bytes(b'synthetic fixture')
+        other = self.root / 'other.epub'; other.write_bytes(b'other fixture')
+        checker = {'path': str(path), 'filename': path.name, 'checkerVersion': '5.4.0', 'nFatal': 0, 'nError': 0, 'nWarning': 0, 'nUsage': 0}
+        reports = [{'checker': {**checker, field: value}, 'messages': []} for field, value in [('path', str(other)), ('filename', other.name)]]
+        reports += [{'checker': checker, 'messages': [{'severity': level}]} for level in ['FATAL', 'ERROR', 'WARNING', 'USAGE']]
+        for report in reports:
+            def execute(command, **_):
+                Path(command[-1]).write_text(json.dumps(report))
+                return SimpleNamespace(returncode=0, stdout='', stderr='')
+            with self.subTest(report=report), mock.patch('subprocess.run', side_effect=execute), self.assertRaises(AssertionError):
+                VERIFIER['check_epub'](path, self.root / 'epubcheck.jar')
 
     def test_optimization_cannot_silently_disable_evidence_checks(self):
         script = Path(__file__).resolve().parents[1] / 'scripts/verify-zip-total.py'

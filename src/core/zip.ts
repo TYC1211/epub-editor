@@ -54,14 +54,15 @@ export function inspectZip(bytes: Uint8Array): ZipRecord[] {
     const local = view.getUint32(offset + 42, true);
     if (flags & 0x2041 || ![0, 8].includes(method) || local + 30 > start || next > end ||
       view.getUint32(local, true) !== 0x04034b50) throw new Error('不支持加密或异常 ZIP 条目。');
-    const path = new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(offset + 46, offset + 46 + nameLength));
+    // ZIP names are literal filename payloads, never text-file BOM preambles.
+    const path = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes.subarray(offset + 46, offset + 46 + nameLength));
     assertArchivePath(path);
     const canonical = path.replace(/\/$/, '');
     if (seen.has(canonical)) throw new Error(`ZIP 中存在重复或冲突路径：${path}`);
     seen.add(canonical);
     const localNameLength = view.getUint16(local + 26, true);
     const dataStart = local + 30 + localNameLength + view.getUint16(local + 28, true);
-    const localPath = new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(local + 30, local + 30 + localNameLength));
+    const localPath = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes.subarray(local + 30, local + 30 + localNameLength));
     if (localPath !== path || dataStart + compressedSize > start) throw new Error('ZIP 本地文件头与目录不一致。');
     total += size;
     if (size > ZIP_LIMITS.entry || total > ZIP_LIMITS.total) {

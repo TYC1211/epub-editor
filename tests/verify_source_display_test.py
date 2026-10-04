@@ -35,7 +35,7 @@ class SourceDisplayVerifierTests(TestCase):
         self.assertEqual(hashlib.sha256(values['patch']).hexdigest(), '1cf325858dc6aa1af8e29f22a681849b2ee5225c9e5f5b22f60b1581401efe10')
 
     def test_accepts_all_explicit_fixture_states_and_real_deflate_eof(self):
-        for scenario in ['folds', 'selection', 'line-selection', 'bom']:
+        for scenario in ['folds', 'selection', 'line-selection', 'bom', 'zip-names']:
             for edited in [False, True]:
                 with self.subTest(scenario=scenario, edited=edited):
                     VERIFIER['verify'](self.book(scenario, edited), scenario, edited)
@@ -158,6 +158,35 @@ class SourceDisplayVerifierTests(TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('6 exports', result.stdout); self.assertIn('EPUBCheck not run.', result.stdout)
         result = subprocess.run([*command, '--scenario=selection'], capture_output=True, text=True, timeout=20)
+        self.assertNotEqual(result.returncode, 0)
+
+    def test_zip_names_profile_keeps_two_distinct_root_payloads_and_edits_only_the_literal_prefix_entry(self):
+        import hashlib
+        before = VERIFIER['expected_entries']('zip-names'); after = VERIFIER['expected_entries']('zip-names', edited=True)
+        self.assertEqual(len(before), 11); self.assertEqual(len(after), 11)
+        self.assertEqual([path for path in before if before[path] != after[path]], ['\ufeffnames.css'])
+        self.assertIn(b'../%EF%BB%BFnames.css', before['OPS/book.opf'])
+        self.assertNotEqual(before['names.css'], before['\ufeffnames.css'])
+        self.assertEqual(hashlib.sha256(before['OPS/Text/one.xhtml']).hexdigest(), '7646bd18d74318b15a0d6e65f7bf3cec676599bef80b0271c33fdc34a5ab78a2')
+        self.assertEqual(hashlib.sha256(before['names.css']).hexdigest(), '2ad1e71b6b8fd8b3f7589dec7d7d4538569bfc39241bca9efb66c083b935f4ec')
+        self.assertEqual(hashlib.sha256(before['\ufeffnames.css']).hexdigest(), '46d3e5a3d7df2811d29101f38ccaf210031f8c8c35fc5acded3ea6a1b0009c56')
+        self.assertEqual(hashlib.sha256(after['\ufeffnames.css']).hexdigest(), '423ada93005975bf92c71046c808c80ba89e6318f4ca1452550ba301f4f9afed')
+        with self.assertRaises(AssertionError):
+            VERIFIER['verify'](self.book('zip-names', overrides={'\ufeffnames.css': None}), 'zip-names')
+        with self.assertRaises(AssertionError):
+            VERIFIER['verify'](self.book('zip-names', overrides={'\ufeffnames.css': b'\xef\xbb\xbf' + before['\ufeffnames.css']}), 'zip-names')
+
+    def test_zip_names_cli_requires_its_own_new_outputs_and_complete_expected_engines(self):
+        values = VERIFIER['SCENARIOS']['zip-names']
+        for kind, edited in [('unchanged', False), ('edited', True)]:
+            folder = self.root / f'zipNameIdentity-local-{kind}-chromium'; folder.mkdir()
+            shutil.copyfile(self.book('zip-names'), folder / values['input'])
+            shutil.copyfile(self.book('zip-names', edited), folder / values[kind])
+        command = [sys.executable, str(SCRIPT), str(self.root), '--scenario=zip-names']
+        result = subprocess.run([*command, '--engine=chromium'], capture_output=True, text=True, timeout=20)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('2 exports', result.stdout); self.assertIn('EPUBCheck not run.', result.stdout)
+        result = subprocess.run(command, capture_output=True, text=True, timeout=20)
         self.assertNotEqual(result.returncode, 0)
 
 

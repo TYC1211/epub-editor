@@ -43,13 +43,22 @@ SCENARIOS['bom'] = {**SCENARIOS['selection'], 'prefix': 'sourceBom-',
     'input': 'bom-input.epub', 'unchanged': 'bom-unchanged.epub', 'edited': 'bom-restored-edited.epub', 'css-edited': 'bom-css-edited.epub',
     'source': b'\xef\xbb\xbf' + SELECTION, 'patch': b'\xef\xbb\xbf' + SCENARIOS['selection']['patch'],
     'css': b'\xef\xbb\xbf' + SCENARIOS['selection']['css'], 'css_patch': b'\xef\xbb\xbf' + SCENARIOS['selection']['css'].replace(b'70', b'71', 1)}
+NAME_SOURCE = SELECTION.replace(b'</head>', b'<link rel="stylesheet" href="../../names.css" /><link rel="stylesheet" href="../../%EF%BB%BFnames.css" /></head>', 1)
+NAME_CSS = { 'names.css': b'.accent { color: rgb(50, 60, 70); }', '\ufeffnames.css': b'.accent { color: rgb(70, 80, 90); }' }
+SCENARIOS['zip-names'] = {**SCENARIOS['selection'], 'prefix': 'zipNameIdentity-',
+    'input': 'zip-names-input.epub', 'unchanged': 'zip-names-unchanged.epub', 'edited': 'zip-names-edited.epub',
+    'source': NAME_SOURCE, 'patch': NAME_SOURCE, 'extra': NAME_CSS,
+    'extra_patch': {**NAME_CSS, '\ufeffnames.css': b'.accent { color: rgb(70, 80, 91); }'}, 'count': 11, 'manifest': 8,
+    'opf': shared['BASE_OPF'].replace('</manifest>', '<item id="plain-name" href="../names.css" media-type="text/css"/>' +
+        '<item id="prefix-name" href="../%EF%BB%BFnames.css" media-type="text/css"/></manifest>').encode()}
 
 
 def expected_entries(scenario, edited=False, css_edited=False):
     assert not (edited and css_edited)
     values = SCENARIOS[scenario]
-    return {**shared['SMALL'], 'OPS/book.opf': shared['BASE_OPF'].encode(),
-        'OPS/Text/one.xhtml': values['patch' if edited else 'source'], 'OPS/Styles/book.css': values['css_patch' if css_edited else 'css']}
+    return {**shared['SMALL'], 'OPS/book.opf': values.get('opf', shared['BASE_OPF'].encode()),
+        'OPS/Text/one.xhtml': values['patch' if edited else 'source'], 'OPS/Styles/book.css': values['css_patch' if css_edited else 'css'],
+        **values.get('extra_patch' if edited else 'extra', {})}
 
 
 def verify_pixel(data):
@@ -74,7 +83,7 @@ def verify(path, scenario, edited=False, css_edited=False):
     assert end + 22 == len(raw) and struct.unpack_from('<H', raw, end + 20)[0] == 0
     with ZipFile(path) as archive:
         infos = archive.infolist()
-        assert len(infos) == 9 and set(archive.namelist()) == set(expected)
+        assert len(infos) == SCENARIOS[scenario].get('count', 9) and set(archive.namelist()) == set(expected)
         assert not any(info.is_dir() for info in infos) and archive.testzip() is None
         assert infos[0].filename == 'mimetype' and infos[0].compress_type == 0
         for info in infos:
@@ -85,7 +94,7 @@ def verify(path, scenario, edited=False, css_edited=False):
                 assert shared['inflate'](raw, info) == value
         opf = ET.fromstring(archive.read('OPS/book.opf'))
         ns = shared['NS']
-        assert len(opf.find('o:manifest', ns)) == 6
+        assert len(opf.find('o:manifest', ns)) == SCENARIOS[scenario].get('manifest', 6)
         assert [item.get('idref') for item in opf.find('o:spine', ns)] == ['one', 'two']
         assert archive.read('OPS/Text/one.xhtml').count(b'\r\n') == SCENARIOS[scenario]['crlf']
         verify_pixel(archive.read('OPS/Images/pixel.png'))

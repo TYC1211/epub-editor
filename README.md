@@ -6,13 +6,13 @@
 
 ## 当前进展
 
-截至 **2026-10-05**，包版本 `0.3.0`。本轮完成 [PC选中当前源码行](docs/SOURCE-LINE-SELECTION-ACCEPTANCE.md)：只从单一空光标选择完整原行与已有LF/CRLF，不改正文/undo-redo；已有非空或多范围不覆盖、末尾空行禁用，显式聚焦方便复制。最终**386项完整单元/集成、251项完整开发Chromium、753次完整生产三引擎及构建首轮全部通过**，原fullyParallel/6 workers/零重试/时限断言不改；本轮行选择/选区/折叠/累计共27份合成导出及27份完整原输入独立全字节/CRC/DEFLATE与实际默认EPUBCheck 5.4.0全零fatal/error/warning/usage、路径/版本一致。不是54导出/真实书籍，21项Python自测另通过，所有历史失败保留、不归因其他自然异常均已修。
+截至 **2026-10-05**，包版本 `0.3.0`。本轮完成 [原UTF-8 BOM保真](docs/SOURCE-BOM-ACCEPTANCE.md)：序列化保留原编码前缀，实际源码U+FEFF不吞/合并，不改解码、旧草稿位置或数据库。最终**399项完整单元/集成、257项完整开发Chromium、771次完整生产三引擎及构建首轮全部通过**，原fullyParallel/6 workers/零重试/时限断言不改；本轮BOM/行选择/选区/折叠/累计共36份合成导出及36份完整原输入独立全字节/CRC/DEFLATE与实际默认EPUBCheck 5.4.0零fatal/error/warning/usage、路径/版本一致，另15份XHTML原输入/下载/备份字节通过。不是72导出/真实书籍，25项Python自测另通过，历史失败保留、不归因其他自然异常均已修。
 
 此前 [128 MiB累计实际解压](docs/ZIP-TOTAL-ACCEPTANCE.md) / [64 MiB压缩包](docs/ZIP-ARCHIVE-ACCEPTANCE.md) / [压缩比修复](docs/ZIP-RATIO-ACCEPTANCE.md) / [PC文件筛选](docs/FILE-FILTER-ACCEPTANCE.md) / [ZIP单条目大小](docs/ZIP-SIZE-ACCEPTANCE.md) / [ZIP数量](docs/ZIP-ENTRY-ACCEPTANCE.md) / [搜索扫描](docs/SEARCH-SCAN-ACCEPTANCE.md) / [CSS展开](docs/CSS-EXPANSION-ACCEPTANCE.md) / [资源预算](docs/PREVIEW-RESOURCE-ACCEPTANCE.md) / [单章边界](docs/CHAPTER-LIMIT-ACCEPTANCE.md) / [真实书籍结果](docs/EXTERNAL-EPUB-ACCEPTANCE.md) 分别记录。安全预算不放宽；大PNG未用于预览，峰值内存/大像素、真实配额/长期存储、阅读器/输入法/Mac和自然异常仍待验收。环境重启后的新证据全部只存本机磁盘，独立脚本入Git但书籍/导出/trace/会话不上传，历史不能代替本轮结果。
 
 此前 [PC展开源码折叠](docs/SOURCE-FOLDS-ACCEPTANCE.md) 与 [大资源压缩权衡](docs/EXPORT-COMPRESSION-ACCEPTANCE.md)另记录；>1 MiB实际条目较低压缩匹配等级可能使包更大，预算不变。
 
-此前 [只读源码选区统计](docs/SOURCE-SELECTION-ACCEPTANCE.md)与真实历史映射统计异常修复已交付；下一批原UTF-8 BOM序列化保真仍隔离开发，13核心/构建通过、浏览器未执行。修改后丢原前缀已实际复现，不属于本批行选择修复或上方验收数字；原失败保留。
+此前 [选中当前源码行](docs/SOURCE-LINE-SELECTION-ACCEPTANCE.md)、[只读源码选区统计](docs/SOURCE-SELECTION-ACCEPTANCE.md)与历史映射统计异常修复已交付。下一批ZIP文件名身份修复仍隔离，18核心/构建与27Python自测通过，3浏览器/最终工具未执行；不计入本批基线，文件名中的U+FEFF是名字字符，不是文本编码前缀。
 
 阶段状态、已完成能力、历史补测记录、限制及下一步建议见 [项目进展与后续计划](./docs/PROJECT-STATUS.md)。
 
@@ -56,6 +56,7 @@ npm run dev
 - “段落上移 / 下移”要求在无属性纯文本正文 `p` 的文字中放置一个光标（可在文字首尾），只与紧邻、同前缀、同一父节点且同样安全的 `p` 交换。中间只能含 XML 排版空白；不跨注释、标题、实体、其他标签或有意义的空白，不处理属性、内联结构或多选区。完整段落源码互换，中间换行/缩进原位保留，其他范围不变；光标保留段内 UTF-16 位置并跟随移动，阅读预览选择移后的段落。每次可独立撤销/重做，草稿保留位置；相邻两段源码完全相同时禁用，避免无意义的改动。预览过期或未提交文字/组合输入期间禁用。
 - 重复段落按结构和位置区分，不按可见文字猜位置；拒绝过期版本的反向提交。
 - 打开 UTF-8 XHTML，下载修改后的 XHTML；未修改范围及 CRLF 换行保持不变。
+- 原UTF-8 BOM作为编码前缀不进入既有decoded源码/草稿位置；修改后下载EPUB/XHTML或源码备份保留原前缀，不规范化payload中的U+FEFF、不加数据库字段。没有原前缀的输入不凭空加，未提交阅读“备份文字”不带文件编码前缀；最终3bytes计入ZIP预算/压缩等级，安全限制不变，见 [BOM契约](docs/SOURCE-BOM-ACCEPTANCE.md)。
 - “恢复原文”需要明确确认，只将当前 XHTML/CSS 恢复为导入/载入时的完整原文，包括换行与空白；不影响其他文件或资源。允许修复当前无效源码，未修改文件和未提交阅读侧文字/组合输入期间禁用；恢复后光标回到文件开头，可一次撤销并重做，也会自动保存草稿。确认窗口默认聚焦取消，Esc 取消，确认时核对文件和源码版本；如需独立备份，请先下载源码。原文对照仍只读，不执行恢复。
 - 代码视图的“原文对照”并排只读查看原始/当前源码，包含字符数和实际换行统计；可切到“逐行差异”查看新增/删除行、两侧行号和换行类型。EPUB 中以当前文件的原始解压内容为准。无效源码也可查看，未提交阅读侧文字不包含在内；不自动还原。
 - 逐行差异每侧最多 20 万字符、1000 行，去除共同首尾后最多 25 万比较单元；超过限制明确提示使用并排源码。算法逐行精确比较空白与换行，不作近似匹配，差异结果不参与源码修改。

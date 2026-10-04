@@ -1,8 +1,10 @@
 # EPUB 双视图编辑器设计文档（MVP）
 
-状态（2026-10-05）：MVP 编辑闭环及阶段A/B/C本地草稿/失败提示已落地，继续PC效率与安全增强。本轮单一空光标选中完整原源码行已完成完整验收，前批只读统计及历史映射缺陷修复已交付；不改保存格式/依赖/数据库/安全上限。原UTF-8 BOM修改后保真仍隔离修复，不计入本批。有限真实样本、多章搜索/草稿/独立引擎已有记录，完整阅读器、真实输入法/Mac、配额/长期存储、低配/峰值内存仍待人工验收；不把明确统计栈归因为所有历史React/Firefox/测量循环自然异常已解释。启动及限制见 [README.md](./README.md)，完整进展/验证见 [PROJECT-STATUS.md](./docs/PROJECT-STATUS.md)。
+状态（2026-10-05）：MVP 编辑闭环及阶段A/B/C本地草稿/失败提示已落地，继续PC效率与安全增强。原UTF-8 BOM序列化保真已完成完整验收，不改解码/草稿表示/依赖/数据库/安全上限；源码行选择、只读统计/历史映射修复已交付。下一批ZIP名字身份仍隔离，不计入本批。有限真实样本、多章搜索/草稿/独立引擎已有记录，完整阅读器、真实输入法/Mac、配额/长期存储、低配/峰值内存仍待人工验收；不把明确统计栈归因为所有历史React/Firefox/测量循环自然异常已解释。启动及限制见 [README.md](./README.md)，完整进展/验证见 [PROJECT-STATUS.md](./docs/PROJECT-STATUS.md)。
 
 ## 1. 产品目标
+
+原UTF-8 BOM保真：默认TextDecoder隐藏原编码前缀，当前源码、schema1草稿/偏移、解析和显示统计不变。encodeSourceUtf8先按原source编码全部payload，再仅根据原bytes首3个是否EF/BB/BF恢复一次前缀；source实际U+FEFF不得吞/合并，不以payload首字符猜编码。原EPUB未改条目保留原bytes，修改条目最终编码含前缀后选等级/生成/inspectZip；App当前文件备份和单独XHTML下载从book路径原bytes或独立origin/candidate取得前缀，新项目不复用旧身份，无原前缀不补，未提交阅读文字不传原bytes。不改字段/修写旧选区/原预算或错误拒绝，见 [BOM契约](docs/SOURCE-BOM-ACCEPTANCE.md)。
 
 PC选中当前源码行：sourceLineSelectionRange仅在当前State非只读/单一anchor=head时以doc.lineAt(head)获取from和min(line.to+1,doc.length)，包含LF文档内保留的原CR与已有LF；空末行不派发no-op，不序列化/猜XML或软换行。Transaction仅selection/scrollIntoView/addToHistory=false，无changes/effects；Handle再核对compositionStarted/readOnly，App拒绝忙碌/未提交阅读文字/模态/两侧组合输入。显式滚动/源码focus，可用性绑定editorKey/同值不换对象；已有位置草稿照常保存，范围级统计继续半开/去重，既有折叠自动展开行为不改。没有新快捷键/语义编辑许可/数据库字段，见 [行选择契约](docs/SOURCE-LINE-SELECTION-ACCEPTANCE.md)。
 

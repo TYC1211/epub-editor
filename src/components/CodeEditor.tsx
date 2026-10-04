@@ -7,6 +7,7 @@ import { xml } from '@codemirror/lang-xml';
 import { css } from '@codemirror/lang-css';
 import { sourceOffsetTarget, sourceTarget, type SourceLocation } from '../core/sourcePosition';
 import { sourceUnfoldTransaction } from '../core/sourceFolds';
+import { sourceLineSelectionTransaction } from '../core/sourceLineSelection';
 
 // Stable compartments let a restored EditorState retain history but replace callbacks.
 const callbackConfig = new Compartment();
@@ -25,6 +26,7 @@ export interface EditorHandle {
   patch: (change: { from: number; to: number; insert: string }, selection?: { anchor: number; head?: number }) => void;
   patchMany: (changes: { from: number; to: number; insert: string }[]) => void;
   unfoldSource: () => boolean;
+  selectSourceLine: () => boolean;
 }
 
 interface Props {
@@ -105,6 +107,12 @@ export default function CodeEditor(props: Props) {
       unfoldSource: () => {
         if (view.compositionStarted || view.state.readOnly) return false;
         const transaction = sourceUnfoldTransaction(view.state);
+        if (!transaction) return false;
+        view.dispatch(transaction); return true;
+      },
+      selectSourceLine: () => {
+        if (view.compositionStarted || view.state.readOnly) return false;
+        const transaction = sourceLineSelectionTransaction(view.state);
         if (!transaction) return false;
         view.dispatch(transaction); return true;
       },

@@ -31,6 +31,7 @@ import SourceReplace from './components/SourceReplace';
 import { sourceLocation, sourceOffsetTarget, type SourceLocation } from './core/sourcePosition';
 import { sourceFoldCount } from './core/sourceFolds';
 import { emptySourceSelection, sourceSelectionSummary } from './core/sourceSelection';
+import { sourceLineSelectionRange } from './core/sourceLineSelection';
 import { MAX_SOURCE_QUERY_LENGTH, sourceReplacementMatches, sourceReplacementPatch, sourceReplacementScope, type SourceMatch, type SourceReplacement } from './core/sourceReplace';
 
 interface Snapshot extends PreviewReport { chapter: Chapter }
@@ -109,6 +110,8 @@ export default function App() {
   const sourceFolds = foldStatus.editorKey === editorKey ? foldStatus.count : 0;
   const [sourceSelection, setSourceSelection] = useState({ editorKey: 0, summary: emptySourceSelection });
   const selectionSummary = sourceSelection.editorKey === editorKey ? sourceSelection.summary : emptySourceSelection;
+  const [lineSelectionStatus, setLineSelectionStatus] = useState({ editorKey: 0, available: false });
+  const canSelectSourceLine = lineSelectionStatus.editorKey === editorKey && lineSelectionStatus.available;
   const [readingScroll, setReadingScroll] = useState(0);
   const readingPositions = useRef(new Map<string, number>());
   const previewGeneration = useRef(0);
@@ -340,6 +343,14 @@ export default function App() {
     const handle = editor.current;
     if (!handle || busy || composing || readingComposing || edit || modalOpen || handle.view.compositionStarted || handle.view.state.readOnly) return;
     if (handle.unfoldSource()) setNotice('已展开当前文件的源码折叠；源码、选区和修改历史未改变。');
+  }
+
+  function selectCurrentSourceLine() {
+    const handle = editor.current;
+    if (!handle || busy || composing || readingComposing || edit || modalOpen || handle.view.compositionStarted || handle.view.state.readOnly) return;
+    if (!handle.selectSourceLine()) return;
+    setSearchTarget(null); setFragment(''); setMobileView('code'); handle.view.focus();
+    setNotice('已选中光标所在源码行（包含已有换行）；源码与修改历史未改变。');
   }
 
   function selectNode(id: string, locateCode = true) {
@@ -898,6 +909,8 @@ export default function App() {
                 <button disabled={!sourceReadingNode || busy || !!edit || composing || readingComposing} onClick={locateReadingFromSource} aria-keyshortcuts="Control+Alt+L Meta+Alt+L" title="定位源码光标所在段落或标题（Ctrl/⌘ + Alt + L）；即使已选中也可再次定位，不改源码">定位阅读</button>
                 <button disabled={busy || composing || readingComposing || !!edit} onClick={openSourceReplace} title="仅当前文件的单行字面替换，先预览再确认（Ctrl / ⌘ + Alt + H），不提供替换全部" aria-keyshortcuts="Control+Alt+H Meta+Alt+H">源码替换</button>
                 <button disabled={busy || composing || readingComposing || !!edit} onClick={openSourceJump} title="跳转到源码行（Ctrl / ⌘ + Alt + G）" aria-keyshortcuts="Control+Alt+G Meta+Alt+G">跳转行</button>
+                <button disabled={busy || composing || readingComposing || !!edit || modalOpen || !canSelectSourceLine} onClick={selectCurrentSourceLine}
+                  title="只从单一空光标选择所在源码行，包含已有换行；不按视觉换行，不修改源码">选中当前行</button>
                 <button disabled={busy || composing || readingComposing || !!edit || modalOpen || !sourceFolds} onClick={unfoldCurrentSource}
                   title="仅展开当前文件已有的源码折叠，不改源码、选区或修改历史">展开源码折叠<span className="history-count" aria-hidden="true">{sourceFolds}</span></button>
                 <button disabled={busy || composing || readingComposing} onClick={() => setComparisonOpen(true)}>原文对照</button>
@@ -925,6 +938,8 @@ export default function App() {
                 sessions.current.set(filename, state);
                 const undoSteps = undoDepth(state), redoSteps = redoDepth(state);
                 const folded = sourceFoldCount(state);
+                const lineAvailable = !!sourceLineSelectionRange(state);
+                setLineSelectionStatus(current => current.editorKey === editorKey && current.available === lineAvailable ? current : { editorKey, available: lineAvailable });
                 setFoldStatus(current => current.editorKey === editorKey && current.count === folded ? current : { editorKey, count: folded });
                 setHistoryDepths(current => current.editorKey === editorKey && current.undo === undoSteps && current.redo === redoSteps ? current :
                   { editorKey, undo: undoSteps, redo: redoSteps });

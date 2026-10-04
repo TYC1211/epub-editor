@@ -34,8 +34,8 @@ class SourceDisplayVerifierTests(TestCase):
         self.assertEqual(hashlib.sha256(values['source']).hexdigest(), 'c137c89b31b6951e0b73718e08733c7ee5bf5eea4fb1b1390acbebd197292bab')
         self.assertEqual(hashlib.sha256(values['patch']).hexdigest(), '1cf325858dc6aa1af8e29f22a681849b2ee5225c9e5f5b22f60b1581401efe10')
 
-    def test_accepts_all_four_explicit_fixture_states_and_real_deflate_eof(self):
-        for scenario in ['folds', 'selection']:
+    def test_accepts_all_explicit_fixture_states_and_real_deflate_eof(self):
+        for scenario in ['folds', 'selection', 'line-selection']:
             for edited in [False, True]:
                 with self.subTest(scenario=scenario, edited=edited):
                     VERIFIER['verify'](self.book(scenario, edited), scenario, edited)
@@ -86,6 +86,24 @@ class SourceDisplayVerifierTests(TestCase):
         duplicate = self.root / 'sourceFolds-duplicate-chromium'; duplicate.mkdir()
         shutil.copyfile(self.book(), duplicate / 'folds-unchanged.epub')
         result = subprocess.run([*command, '--engine=chromium'], capture_output=True, text=True, timeout=20)
+        self.assertNotEqual(result.returncode, 0)
+
+    def test_line_profile_pins_selection_bytes_and_requires_its_own_new_output_names(self):
+        import hashlib
+        values = VERIFIER['SCENARIOS']['line-selection']
+        self.assertEqual(hashlib.sha256(values['source']).hexdigest(), 'faccfd5b012748eb01b3597c4ccb17a6598b55ab228334ff6c1ab117e4635b5a')
+        self.assertEqual(hashlib.sha256(values['patch']).hexdigest(), '03cd9bf9a8c117586e448eae1e6893a75047f203597c3c29d170f2800ed9ea79')
+        self.assertEqual(VERIFIER['expected_entries']('line-selection'), VERIFIER['expected_entries']('selection'))
+        for engine in ['chromium', 'firefox', 'webkit']:
+            for kind, edited in [('unchanged', False), ('edited', True)]:
+                folder = self.root / f'sourceLineSelection-local-{kind}-{engine}'; folder.mkdir()
+                shutil.copyfile(self.book('line-selection'), folder / values['input'])
+                shutil.copyfile(self.book('line-selection', edited), folder / values[kind])
+        command = [sys.executable, str(SCRIPT), str(self.root)]
+        result = subprocess.run([*command, '--scenario=line-selection'], capture_output=True, text=True, timeout=20)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('6 exports', result.stdout); self.assertIn('EPUBCheck not run.', result.stdout)
+        result = subprocess.run([*command, '--scenario=selection'], capture_output=True, text=True, timeout=20)
         self.assertNotEqual(result.returncode, 0)
 
 

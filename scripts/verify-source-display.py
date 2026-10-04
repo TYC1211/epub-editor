@@ -36,6 +36,9 @@ SCENARIOS = {
         'source': SELECTION, 'patch': SELECTION.replace('甲😀乙原文。'.encode(), '甲😀乙新文。'.encode(), 1),
         'css': b'p {\r\n  color: rgb(45, 110, 70);\r\n}', 'crlf': 4},
 }
+# The line action uses the same synthetic book, not a new external sample.
+SCENARIOS['line-selection'] = {**SCENARIOS['selection'], 'prefix': 'sourceLineSelection-',
+    'input': 'line-selection-input.epub', 'unchanged': 'line-selection-unchanged.epub', 'edited': 'line-selection-restored-edited.epub'}
 
 
 def expected_entries(scenario, edited=False):

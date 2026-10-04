@@ -15,7 +15,7 @@ const errors = new WeakMap<Page, string[]>();
 test.beforeEach(({ page }) => {
   const failures: string[] = []; errors.set(page, failures);
   page.on('pageerror', error => failures.push(error.stack ?? error.message));
-  page.on('console', message => { if (/Cannot update a component.*while rendering/.test(message.text())) failures.push(message.text()); });
+  page.on('console', message => { if (/update listener:|Cannot update a component.*while rendering/.test(message.text())) failures.push(message.text()); });
 });
 test.afterEach(({ page }) => { expect(errors.get(page)).toEqual([]); });
 

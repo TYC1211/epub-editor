@@ -9,6 +9,15 @@ const original = ['<html xmlns="http://www.w3.org/1999/xhtml">', '<head><title>�
 const undo = (page: Page) => page.getByRole('button', { name: '撤销', exact: true });
 const redo = (page: Page) => page.getByRole('button', { name: '重做', exact: true });
 const frame = (page: Page) => page.frameLocator('iframe[title="阅读预览"]');
+const errors = new WeakMap<Page, string[]>();
+test.beforeEach(({ page }) => {
+  const failures: string[] = []; errors.set(page, failures);
+  page.on('pageerror', error => failures.push(error.stack ?? error.message));
+  page.on('console', message => {
+    if (/update listener:|Cannot update a component.*while rendering/.test(message.text())) failures.push(message.text());
+  });
+});
+test.afterEach(({ page }) => { expect(errors.get(page)).toEqual([]); });
 
 async function history(page: Page, undoSteps: number, redoSteps: number, paused = false) {
   for (const [button, steps] of [[undo(page), undoSteps], [redo(page), redoSteps]] as const) {
@@ -88,6 +97,11 @@ test('reading commits, block conversion and restoration each add one shared hist
   for (const [steps, text] of [[1, edited], [2, converted], [3, original]] as const) {
     await redo(page).click(); await history(page, steps, 3 - steps); expect(await backup(page)).toBe(text);
   }
+  await expect(page.locator('.pane-footer')).toContainText('v9');
+  await expect(page.getByLabel('源码选区统计', { exact: true })).toHaveText(`选区 ${original.length} UTF-16 · 7 行`);
+  await expect(page.getByText('预览已同步', { exact: true })).toBeVisible();
+  await expect(frame(page).getByText(firstText, { exact: true })).toBeVisible();
+  await expect(page.locator('.modified')).toHaveCount(0);
 });
 
 test('paragraph and inline patches count document steps rather than tag edits or selection transactions', async ({ page }) => {

@@ -1,4 +1,5 @@
-import { EditorSelection, EditorState } from '@codemirror/state';
+import { EditorSelection, EditorState, Transaction } from '@codemirror/state';
+import { history, isolateHistory, redo, redoDepth, undo, undoDepth } from '@codemirror/commands';
 import { expect, it, vi } from 'vitest';
 import { emptySourceSelection, sourceSelectionSummary } from '../src/core/sourceSelection';
 
@@ -40,6 +41,25 @@ it('reads the current immutable document/selection after real change mapping wit
   const document = current.doc, selection = current.selection;
   expect(sourceSelectionSummary(current)).toMatchObject({ units: 7, lines: 3 });
   expect(current.doc).toBe(document); expect(current.selection).toBe(selection); expect(sourceSelectionSummary(original)).toMatchObject({ units: 3, lines: 2 });
+});
+
+it('measures actual anchor/head after real history maps a full replacement to inverted internal endpoints', () => {
+  const source = '<p>甲😀</p>\r\n<p>乙</p>\r\n';
+  let current = EditorState.create({ doc: source, selection: { anchor: 3, head: 6 },
+    extensions: [history(), EditorState.lineSeparator.of('\n')] });
+  const target = { get state() { return current; }, dispatch: (transaction: Transaction) => { current = transaction.state; } };
+  const restored = source.replace('甲😀', '新😀');
+  current = current.update({ changes: { from: 0, to: current.doc.length, insert: restored }, selection: { anchor: 0 },
+    annotations: [Transaction.userEvent.of('input.restore'), isolateHistory.of('full')] }).state;
+  expect(undo(target)).toBe(true); expect(current.doc.toString()).toBe(source);
+  current = current.update({ selection: { anchor: 4 }, annotations: Transaction.addToHistory.of(false) }).state;
+  expect(redo(target)).toBe(true); expect(current.doc.toString()).toBe(restored);
+  expect(current.selection.main.from).toBeGreaterThan(current.selection.main.to);
+  const doc = current.doc, selection = current.selection;
+  expect(sourceSelectionSummary(current)).toEqual({ ranges: 1, selectedRanges: 1, units: restored.length, lines: 2 });
+  expect(current.doc).toBe(doc); expect(current.selection).toBe(selection);
+  expect(undoDepth(current)).toBe(1); expect(redoDepth(current)).toBe(0);
+  expect(undo(target)).toBe(true); expect(current.doc.toString()).toBe(source);
 });
 
 it('never decodes or copies source text while measuring many selections on one long line', () => {

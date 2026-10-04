@@ -150,7 +150,10 @@ export async function exportEpub(book: BookProject): Promise<Uint8Array> {
     if (path === 'mimetype') continue;
     const changed = book.changes.get(path);
     const bytes = changed === undefined ? original : new TextEncoder().encode(changed);
-    entries.set(path, bytes); zip.file(path, bytes, { createFolders: false });
+    entries.set(path, bytes);
+    // Bound the DEFLATE match search on large entries; ZIP representation is not
+    // preserved, but every byte and all final archive/ratio checks still are.
+    zip.file(path, bytes, { createFolders: false, compressionOptions: { level: bytes.length > 1024 * 1024 ? 4 : 6 } });
   }
   const generate = () => zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE', compressionOptions: { level: 6 } });
   let output = await generate();

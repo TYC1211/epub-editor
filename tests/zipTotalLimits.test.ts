@@ -77,6 +77,26 @@ it('exports one equal-byte CRLF edit at the cumulative limit with all other actu
   expect(book.changes.size).toBe(0); expect(changed.changes.size).toBe(1);
 }, 90_000);
 
+it('refuses an actual generated cumulative next byte after a valid one-byte text edit without losing the explicit source or original assets', async () => {
+  const source = totalSource.replace(totalOriginalText, totalOriginalText + '!'), changed = updateBookText(book, paths.one, source);
+  expect(new TextEncoder().encode(source).length).toBe(new TextEncoder().encode(totalSource).length + 1);
+  expect(checkBook(changed)).toEqual([]);
+  const generate = vi.spyOn(JSZip.prototype, 'generateAsync');
+  try {
+    await expect(exportEpub(changed)).rejects.toThrow('EPUB 解压大小或压缩比例超过安全限制');
+    expect(generate).toHaveBeenCalledTimes(1);
+    const output = await (generate.mock.results[0].value as Promise<Uint8Array>);
+    expect(output.length).toBeLessThan(ZIP_LIMITS.archive);
+    const independent = await JSZip.loadAsync(output, { checkCRC32: true }); let actualTotal = 0;
+    for (const [path, value] of book.originalEntries) {
+      const actual = await independent.file(path)!.async('uint8array'); actualTotal += actual.length;
+      expect(hash(actual)).toBe(hash(path === paths.one ? new TextEncoder().encode(source) : value));
+    }
+    expect(actualTotal).toBe(zipTotalByteLimit + 1);
+  } finally { generate.mockRestore(); }
+  expect(book.changes.size).toBe(0); expect(changed.changes.size).toBe(1); expect(bookText(changed, paths.one)).toBe(source);
+}, 90_000);
+
 it('rejects a genuine complete next cumulative byte before JSZip loading without changing the previously accepted book', async () => {
   const independent = await JSZip.loadAsync(over.bytes, { checkCRC32: true });
   let total = 0;

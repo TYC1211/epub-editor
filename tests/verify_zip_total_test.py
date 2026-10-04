@@ -1,0 +1,113 @@
+"""Optional stdlib tests for the independent evidence verifier, not browser tests."""
+
+from contextlib import redirect_stdout
+from io import StringIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest import TestCase, main, mock
+from zipfile import ZipFile, ZIP_STORED
+import json
+import runpy
+import struct
+import subprocess
+import sys
+
+
+VERIFIER = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'scripts/verify-zip-total.py'))
+validate = VERIFIER['validate']
+
+
+class EvidenceVerifierTests(TestCase):
+    def setUp(self):
+        # Honour the caller's TMPDIR; do not require this harness's root-owned path.
+        self.temp = TemporaryDirectory(prefix='zip-total-verifier-')
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+
+    def small_book(self, overrides=None, source=None):
+        values = {**VERIFIER['SMALL'], 'OPS/book.opf': VERIFIER['BASE_OPF'].encode()}
+        if source is not None:
+            values['OPS/Text/one.xhtml'] = source
+        values.update(overrides or {})
+        path = self.root / 'synthetic.epub'
+        with ZipFile(path, 'w', compression=ZIP_STORED) as archive:
+            for name, value in values.items():
+                if value is not None:
+                    archive.writestr(name, value)
+        return path
+
+    def test_pins_full_original_and_equal_byte_patch(self):
+        self.assertEqual(VERIFIER['digest'](VERIFIER['SOURCE']), '6a38ba4eadc83c28c7737ffced972d4459eebcb046287b036ef530fb7921ede9')
+        self.assertEqual(VERIFIER['digest'](VERIFIER['EDITED']), '3850482aa581c06440d994e5dbb24bcb862794ba12f154f8901247531162307b')
+        self.assertEqual(len(VERIFIER['SOURCE']), len(VERIFIER['EDITED']))
+        self.assertEqual(VERIFIER['SOURCE'].count(b'\r\n'), 4)
+
+    def test_pins_independently_reconstructed_lcg_png(self):
+        self.assertEqual(VERIFIER['digest'](VERIFIER['png'](18_871_161)), '1813d523a292b7b912bdf8797bcf644da8c905c1ced1ff077e329701f27e6f45')
+
+    def test_accepts_exact_retained_small_book_and_explicit_patch(self):
+        validate(self.small_book(), VERIFIER['SOURCE'])
+        validate(self.small_book(source=VERIFIER['EDITED']), VERIFIER['EDITED'])
+
+    def test_rejects_crc_valid_resource_changed_from_expected(self):
+        with self.assertRaises(AssertionError):
+            validate(self.small_book({'OPS/Images/pixel.png': b'changed'}), VERIFIER['SOURCE'])
+
+    def test_rejects_wrong_patch_and_opf_even_when_zip_crc_is_valid(self):
+        for overrides in [{'OPS/Text/one.xhtml': VERIFIER['EDITED']}, {'OPS/book.opf': VERIFIER['BASE_OPF'].replace('页间示例', 'changed').encode()}]:
+            with self.subTest(overrides=list(overrides)), self.assertRaises(AssertionError):
+                validate(self.small_book(overrides), VERIFIER['SOURCE'])
+
+    def test_rejects_missing_extra_and_directory_entries(self):
+        for overrides in [{'OPS/Images/pixel.png': None}, {'unexpected.css': b''}, {'empty/': b''}]:
+            with self.subTest(overrides=list(overrides)), self.assertRaises(AssertionError):
+                validate(self.small_book(overrides), VERIFIER['SOURCE'])
+
+    def test_rejects_line_ending_normalization_not_just_wrong_text(self):
+        source = VERIFIER['SOURCE'].replace(b'\r\n', b'\n')
+        with self.assertRaises(AssertionError):
+            validate(self.small_book(source=source), source)
+
+    def test_rejects_actual_bad_crc_and_trailing_bytes(self):
+        path = self.small_book()
+        with ZipFile(path) as archive:
+            offset = archive.getinfo('OPS/Images/pixel.png').header_offset
+        data = bytearray(path.read_bytes())
+        name, extra = struct.unpack_from('<HH', data, offset + 26)
+        data[offset + 30 + name + extra] ^= 1
+        path.write_bytes(data)
+        with self.assertRaises(AssertionError):
+            validate(path, VERIFIER['SOURCE'])
+        path = self.small_book()
+        path.write_bytes(path.read_bytes() + b'ignored trailer')
+        with self.assertRaises(AssertionError):
+            validate(path, VERIFIER['SOURCE'])
+
+    def test_accepts_only_executed_expected_checker_version_and_zero_diagnostics(self):
+        path = self.root / 'checked.epub'
+        output = path.with_name(path.stem + '-epubcheck.json')
+        checker = {'checkerVersion': '5.4.0', 'nFatal': 0, 'nError': 0, 'nWarning': 0}
+        output.write_text(json.dumps({'checker': checker}))
+        result = SimpleNamespace(returncode=0, stdout='', stderr='')
+        with mock.patch('subprocess.run', return_value=result) as run, redirect_stdout(StringIO()):
+            VERIFIER['check_epub'](path, self.root / 'epubcheck.jar')
+            run.assert_called_once()
+            self.assertEqual(run.call_args.args[0][:3], ['java', '-jar', str(self.root / 'epubcheck.jar')])
+        for field, value in [('checkerVersion', '5.3.0'), ('nFatal', 1), ('nError', 1), ('nWarning', 1)]:
+            output.write_text(json.dumps({'checker': {**checker, field: value}}))
+            with self.subTest(field=field), mock.patch('subprocess.run', return_value=result), self.assertRaises(AssertionError):
+                VERIFIER['check_epub'](path, self.root / 'epubcheck.jar')
+        output.write_text(json.dumps({'checker': checker}))
+        with mock.patch('subprocess.run', return_value=SimpleNamespace(returncode=1, stdout='', stderr='failed')), self.assertRaises(AssertionError):
+            VERIFIER['check_epub'](path, self.root / 'epubcheck.jar')
+
+    def test_optimization_cannot_silently_disable_evidence_checks(self):
+        script = Path(__file__).resolve().parents[1] / 'scripts/verify-zip-total.py'
+        result = subprocess.run([sys.executable, '-O', str(script), str(self.root)], capture_output=True, text=True, timeout=20)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('validation checks must not be disabled', result.stderr)
+
+
+if __name__ == '__main__':
+    main()

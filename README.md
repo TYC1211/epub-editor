@@ -6,7 +6,9 @@
 
 ## 当前进展
 
-截至 **2026-10-04**，包版本为 `0.3.0`。本轮完成 [64 MiB压缩包实际边界](docs/ZIP-ARCHIVE-ACCEPTANCE.md)：真实整包/下一字节、生成包超限拒绝、大原ZIP草稿恢复与全资源保真导出。**351项完整单元/集成、230项完整开发Chromium、690次完整生产三引擎及构建全部通过**；9份最终生产合成导出及6份完整原输入在默认EPUBCheck 5.4.0均零fatal/error/warning，全部资源字节另经Python独立核对。等长源码修改也可能使最终包越界，拒绝后保留正文/历史/草稿，需显式修正再导出；输入/导出上限不放宽。此前 [压缩比修复](docs/ZIP-RATIO-ACCEPTANCE.md) / [PC文件筛选](docs/FILE-FILTER-ACCEPTANCE.md) / [ZIP单条目大小](docs/ZIP-SIZE-ACCEPTANCE.md) / [ZIP数量](docs/ZIP-ENTRY-ACCEPTANCE.md) / [搜索扫描](docs/SEARCH-SCAN-ACCEPTANCE.md) / [CSS展开](docs/CSS-EXPANSION-ACCEPTANCE.md) / [资源预算](docs/PREVIEW-RESOURCE-ACCEPTANCE.md) / [单章边界](docs/CHAPTER-LIMIT-ACCEPTANCE.md) / [真实书籍结果](docs/EXTERNAL-EPUB-ACCEPTANCE.md) 分别记录。真实配额/长期存储、桌面阅读器人工验收、真实输入法及SVG编辑器渲染等限制仍保留。
+截至 **2026-10-04**，包版本为 `0.3.0`。本轮完成 [128 MiB累计实际解压](docs/ZIP-TOTAL-ACCEPTANCE.md)：全资源/真实下一字节及末条实际读取失败保护、原ZIP草稿恢复与保真导出再导入；核心另验证生成后累计超限拒绝。**358项完整单元/集成、233项完整开发Chromium、699次完整生产三引擎及构建全部通过**；最终生产9份合成导出及9份完整原输入实际在默认EPUBCheck 5.4.0均零fatal/error/warning，全部资源字节另经标准库Python独立重建核对，不称18份导出或真实书籍。安全上限不放宽；大PNG不用于预览，不等于峰值内存/大像素验收。此前 [64 MiB压缩包](docs/ZIP-ARCHIVE-ACCEPTANCE.md) / [压缩比修复](docs/ZIP-RATIO-ACCEPTANCE.md) / [PC文件筛选](docs/FILE-FILTER-ACCEPTANCE.md) / [ZIP单条目大小](docs/ZIP-SIZE-ACCEPTANCE.md) / [ZIP数量](docs/ZIP-ENTRY-ACCEPTANCE.md) / [搜索扫描](docs/SEARCH-SCAN-ACCEPTANCE.md) / [CSS展开](docs/CSS-EXPANSION-ACCEPTANCE.md) / [资源预算](docs/PREVIEW-RESOURCE-ACCEPTANCE.md) / [单章边界](docs/CHAPTER-LIMIT-ACCEPTANCE.md) / [真实书籍结果](docs/EXTERNAL-EPUB-ACCEPTANCE.md) 分别记录。真实配额/长期存储、桌面阅读器人工验收、真实输入法及SVG编辑器渲染等限制仍保留。
+
+环境重启后旧临时证据未保留，历史记录不替代本轮新结果；累计独立验证脚本进入Git，书籍/导出/trace不上传。下一批PC展开源码折叠仍在独立分支，不计入上述交付基线。
 
 阶段状态、已完成能力、历史补测记录、限制及下一步建议见 [项目进展与后续计划](./docs/PROJECT-STATUS.md)。
 
@@ -110,6 +112,7 @@ npm run dev
 - 压缩包上限 64 MiB、单条目解压上限 24 MiB、总解压上限 128 MiB、条目上限 3000，并限制异常压缩比例。单章/CSS 编辑上限 100 万字符；XML 结构检查有节点和深度限制，预览 CSS 导入展开也有数量与总大小限制。
 - ZIP压缩比仅在条目解压大小>1 MiB时拒绝>300，正好阈值不拒绝；输入仍在JSZip加载前检查、不自动修复。完整300/+1流和STORE往返已有限验证，最终64 MiB保护仍有效；不等于压缩包/累计解压/峰值内存全部边界通过，详见 [压缩比方法](docs/ZIP-RATIO-ACCEPTANCE.md)。
 - ZIP包大小包括全部头/目录/载荷，等长源码修改也可能改变压缩字节、触发最终包超限；导出失败不丢弃正文或草稿。完整64 MiB/+1合成边界与大原ZIP保存恢复已有限验证，大PNG只声明不用于预览；不把包保真称累计128 MiB/大图显示/峰值内存完成，详见 [压缩包方法](docs/ZIP-ARCHIVE-ACCEPTANCE.md)。
+- ZIP累计按全部条目实际解压bytes限制，128 MiB为134,217,728字节；声明+1先拒绝、末条声明下报仍在真实读取时拒绝，不发布部分项目或覆盖旧书/redo/草稿。正好上限的原ZIP保存恢复/全资源导出再导入已有限验证，正文等字节修改可保真，增长后最终累计超限仍拒绝并保留修改。大PNG只声明不用于预览，不称大图解码/峰值内存/低配长期性能合格；详见 [累计方法](docs/ZIP-TOTAL-ACCEPTANCE.md)。
 - ZIP单条目按实际解压bytes限制，24 MiB为25,165,824字节；声明下一字节先拒绝，下报本地/中央大小也会因实际读取超声明而拒绝，不激活部分项目。有限验证含完整DEFLATE/STORE载荷及约19 MB原ZIP的草稿恢复/保真导出，但大PNG未链接进预览，不能宣称大图片显示、累计解压/压缩包/内存全部边界通过；详见 [ZIP大小方法](docs/ZIP-SIZE-ACCEPTANCE.md)。
 - ZIP数量按物理目录记录计算，显式空目录也计入3000；不是manifest资源/可编辑文件数。超限在JSZip加载/解压前拒绝，末尾完整性失败也不会发布部分项目，旧书仍可操作；替换前可能正常保存当前草稿。导出保留文件路径/解压字节，不保留ZIP压缩表示或显式空目录记录。数量验收不等于字节/解压/内存全部边界完成；详见 [ZIP条目方法](docs/ZIP-ENTRY-ACCEPTANCE.md)。
 - CSS预览累计最多64次处理、400万UTF-16源码单位，同章link/style与本地无条件import共用，根和重复导入也计费，不是64个不同文件或最终CSS长度。循环及单条12表链以外分支不展开、导出保留；累计超限仅停止预览，文件本身仍在草稿大小范围内时可保存，单文件超过100万与之不同。导入自定义属性继续按安全结构解析，不支持令牌仍拒绝、远程资源不加载；详见 [CSS导入与边界验收](docs/CSS-EXPANSION-ACCEPTANCE.md)。

@@ -1,8 +1,10 @@
 # EPUB 双视图编辑器设计文档（MVP）
 
-状态（2026-10-04）：MVP 编辑闭环及阶段A/B/C本地草稿/失败提示已落地，继续PC效率与安全增强。本轮只读源码选区统计及真实历史映射统计缺陷修复完成完整验收，不改保存格式/依赖/数据库/安全上限。有限真实样本、多章搜索/草稿/独立引擎已有记录，完整阅读器、真实输入法/Mac、配额/长期存储、低配/峰值内存仍待人工验收；不把本轮明确统计栈归因为所有历史React/Firefox/测量循环自然异常已解释。启动及限制见 [README.md](./README.md)，完整进展/验证见 [PROJECT-STATUS.md](./docs/PROJECT-STATUS.md)。
+状态（2026-10-05）：MVP 编辑闭环及阶段A/B/C本地草稿/失败提示已落地，继续PC效率与安全增强。本轮单一空光标选中完整原源码行已完成完整验收，前批只读统计及历史映射缺陷修复已交付；不改保存格式/依赖/数据库/安全上限。原UTF-8 BOM修改后保真仍隔离修复，不计入本批。有限真实样本、多章搜索/草稿/独立引擎已有记录，完整阅读器、真实输入法/Mac、配额/长期存储、低配/峰值内存仍待人工验收；不把明确统计栈归因为所有历史React/Firefox/测量循环自然异常已解释。启动及限制见 [README.md](./README.md)，完整进展/验证见 [PROJECT-STATUS.md](./docs/PROJECT-STATUS.md)。
 
 ## 1. 产品目标
+
+PC选中当前源码行：sourceLineSelectionRange仅在当前State非只读/单一anchor=head时以doc.lineAt(head)获取from和min(line.to+1,doc.length)，包含LF文档内保留的原CR与已有LF；空末行不派发no-op，不序列化/猜XML或软换行。Transaction仅selection/scrollIntoView/addToHistory=false，无changes/effects；Handle再核对compositionStarted/readOnly，App拒绝忙碌/未提交阅读文字/模态/两侧组合输入。显式滚动/源码focus，可用性绑定editorKey/同值不换对象；已有位置草稿照常保存，范围级统计继续半开/去重，既有折叠自动展开行为不改。没有新快捷键/语义编辑许可/数据库字段，见 [行选择契约](docs/SOURCE-LINE-SELECTION-ACCEPTANCE.md)。
 
 PC只读源码选区统计：当前EditorState的ranges以实际anchor/head取min/max后对非空范围累计UTF-16绝对差，用doc.lineAt(from)/lineAt(to-1)取得行区间、范围级排序/合并去重，不复制/扫描全文/解码实体或XML。真实redo整文件替换可能映射出逆序内部from/to，不能假定内部有序而抛错打断源码onChange；统计不修写实际选区/历史。空光标不计行，半开终点到下一行行首不计新行；多范围显示selectedRanges/ranges而不是都叫已选文字。App既有onState更新绑定editorKey的摘要、同值不换对象、不在render发父回调/事务/新解析/保存。草稿仍只有已有主选区位置，不扩展统计/多范围持久化；IME未进入EditorState的候选不猜。不是编辑许可/阅读字数/视觉行或字形；版本补丁/旧预览拒绝与undo-redo不改，见 [统计契约](docs/SOURCE-SELECTION-ACCEPTANCE.md)。
 

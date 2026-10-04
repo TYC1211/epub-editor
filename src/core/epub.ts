@@ -5,6 +5,7 @@ import { descendants, parseXml, type XmlElement } from './xml';
 import { parseChapter } from './xhtml';
 import { checkCssReferences, checkCssTextReferences } from './resources';
 import { bookText, type BookProject, type BookIssue } from './project';
+import { encodeSourceUtf8 } from './sourceEncoding';
 export { bookText, updateBookText } from './project';
 export type { BookProject, BookIssue } from './project';
 
@@ -149,7 +150,7 @@ export async function exportEpub(book: BookProject): Promise<Uint8Array> {
   for (const [path, original] of book.originalEntries) {
     if (path === 'mimetype') continue;
     const changed = book.changes.get(path);
-    const bytes = changed === undefined ? original : new TextEncoder().encode(changed);
+    const bytes = changed === undefined ? original : encodeSourceUtf8(changed, original);
     entries.set(path, bytes);
     // Bound the DEFLATE match search on large entries; ZIP representation is not
     // preserved, but every byte and all final archive/ratio checks still are.

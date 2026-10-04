@@ -19,9 +19,9 @@ class SourceDisplayVerifierTests(TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
 
-    def book(self, scenario='folds', edited=False, overrides=None):
+    def book(self, scenario='folds', edited=False, overrides=None, css_edited=False):
         path = self.root / 'synthetic.epub'
-        values = {**VERIFIER['expected_entries'](scenario, edited), **(overrides or {})}
+        values = {**VERIFIER['expected_entries'](scenario, edited, css_edited), **(overrides or {})}
         with ZipFile(path, 'w') as archive:
             for name, value in values.items():
                 if value is not None:
@@ -35,7 +35,7 @@ class SourceDisplayVerifierTests(TestCase):
         self.assertEqual(hashlib.sha256(values['patch']).hexdigest(), '1cf325858dc6aa1af8e29f22a681849b2ee5225c9e5f5b22f60b1581401efe10')
 
     def test_accepts_all_explicit_fixture_states_and_real_deflate_eof(self):
-        for scenario in ['folds', 'selection', 'line-selection']:
+        for scenario in ['folds', 'selection', 'line-selection', 'bom']:
             for edited in [False, True]:
                 with self.subTest(scenario=scenario, edited=edited):
                     VERIFIER['verify'](self.book(scenario, edited), scenario, edited)
@@ -88,6 +88,60 @@ class SourceDisplayVerifierTests(TestCase):
         result = subprocess.run([*command, '--engine=chromium'], capture_output=True, text=True, timeout=20)
         self.assertNotEqual(result.returncode, 0)
 
+    def bom_outputs(self, engines=('chromium', 'firefox', 'webkit')):
+        values = VERIFIER['SCENARIOS']['bom']
+        for engine in engines:
+            for kind in ['unchanged', 'edited', 'css-edited']:
+                folder = self.root / f'sourceBom-local-{kind}-{engine}'; folder.mkdir()
+                shutil.copyfile(self.book('bom'), folder / values['input'])
+                shutil.copyfile(self.book('bom', kind == 'edited', css_edited=kind == 'css-edited'), folder / values[kind])
+            standalone = self.root / f'sourceBom-local-standalone-{engine}'; standalone.mkdir()
+            (standalone / 'bom-standalone-input.xhtml').write_bytes(values['source'])
+            for name in ['bom-standalone-edited.xhtml', 'bom-standalone-backup.xhtml']:
+                (standalone / name).write_bytes(values['patch'])
+            invalid = self.root / f'sourceBom-local-invalid-{engine}'; invalid.mkdir()
+            for name in ['bom-invalid-input.xhtml', 'bom-invalid-backup.xhtml']:
+                (invalid / name).write_bytes(values['source'].replace(b'</html>', b'', 1))
+
+    def test_bom_profile_pins_preamble_payload_and_independent_css_patch(self):
+        import hashlib
+        values = VERIFIER['SCENARIOS']['bom']
+        for key, digest in [('source', 'a9ee5bc7f04d41c65e7904178987819f8c94e9ae8ec037264cc950091b8d47b8'),
+                            ('patch', '0ae9d105c5055e7428f3ea83c5052ee515c504334fe22178fcf8b598878c26d3'),
+                            ('css', '1adba02f8c0e416ad66cd70edf08c4c5044925f02ea4f23cbbd67178f2cc3610'),
+                            ('css_patch', '9582bc4db3c2c352fd491ba6610ff0b42c90721387e6a22dde7b1df22312698f')]:
+            self.assertEqual(hashlib.sha256(values[key]).hexdigest(), digest)
+        VERIFIER['verify'](self.book('bom', css_edited=True), 'bom', css_edited=True)
+        with self.assertRaises(AssertionError):
+            VERIFIER['verify'](self.book('bom', css_edited=True), 'bom', edited=True)
+
+    def test_bom_rejects_missing_doubled_or_replaced_prefix_even_when_zip_crc_is_valid(self):
+        values = VERIFIER['SCENARIOS']['bom']
+        for path, key in [('OPS/Text/one.xhtml', 'source'), ('OPS/Styles/book.css', 'css')]:
+            for value in [values[key][3:], b'\xef\xbb\xbf' + values[key], b'\xff\xfe' + values[key][3:]]:
+                with self.subTest(path=path, prefix=value[:6]), self.assertRaises(AssertionError):
+                    VERIFIER['verify'](self.book('bom', overrides={path: value}), 'bom')
+
+    def test_bom_cli_requires_all_new_css_exports_and_source_backups_not_old_scenario_outputs(self):
+        self.bom_outputs()
+        command = [sys.executable, str(SCRIPT), str(self.root), '--scenario=bom']
+        result = subprocess.run(command, capture_output=True, text=True, timeout=20)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('9 exports', result.stdout); self.assertIn('source backups', result.stdout); self.assertIn('EPUBCheck not run.', result.stdout)
+        (self.root / 'sourceBom-local-css-edited-firefox' / 'bom-css-edited.epub').unlink()
+        result = subprocess.run(command, capture_output=True, text=True, timeout=20)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn('zero fatal/error/warning', result.stdout)
+
+    def test_bom_source_checks_reject_modified_backup_and_missing_engine_instead_of_empty_success(self):
+        self.bom_outputs(('chromium',))
+        with self.assertRaises(AssertionError):
+            VERIFIER['verify_bom_source_files'](self.root, ['chromium', 'firefox', 'webkit'])
+        VERIFIER['verify_bom_source_files'](self.root, ['chromium'])
+        path = self.root / 'sourceBom-local-standalone-chromium' / 'bom-standalone-backup.xhtml'
+        path.write_bytes(path.read_bytes()[3:])
+        with self.assertRaises(AssertionError):
+            VERIFIER['verify_bom_source_files'](self.root, ['chromium'])
     def test_line_profile_pins_selection_bytes_and_requires_its_own_new_output_names(self):
         import hashlib
         values = VERIFIER['SCENARIOS']['line-selection']

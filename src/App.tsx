@@ -32,6 +32,7 @@ import { sourceLocation, sourceOffsetTarget, type SourceLocation } from './core/
 import { sourceFoldCount } from './core/sourceFolds';
 import { emptySourceSelection, sourceSelectionSummary } from './core/sourceSelection';
 import { sourceLineSelectionRange } from './core/sourceLineSelection';
+import { encodeSourceUtf8 } from './core/sourceEncoding';
 import { MAX_SOURCE_QUERY_LENGTH, sourceReplacementMatches, sourceReplacementPatch, sourceReplacementScope, type SourceMatch, type SourceReplacement } from './core/sourceReplace';
 
 interface Snapshot extends PreviewReport { chapter: Chapter }
@@ -138,6 +139,8 @@ export default function App() {
   const spineIndex = book?.spine.findIndex(item => item.path === (isCss ? lastChapter : filename)) ?? -1;
   const dirty = book ? book.changes.size > 0 : source !== baseline;
   const currentFileDirty = book ? book.changes.has(filename) : source !== baseline;
+  const originalSourceBytes = book ? book.originalEntries.get(filename) : draftSession?.origin.kind === 'xhtml' ? draftSession.origin.bytes :
+    originCandidate?.kind === 'xhtml' ? originCandidate.bytes : undefined;
   const synced = !!preview && preview.chapter.revision === revision && !composing && !error;
   const diagnosticCurrent = !!syntaxDiagnostic && syntaxDiagnostic.filename === filename && syntaxDiagnostic.editorKey === editorKey &&
     syntaxDiagnostic.revision === revision && syntaxDiagnostic.source === source;
@@ -801,7 +804,7 @@ export default function App() {
         if (found.some(issue => issue.level === 'error')) throw new Error('检查发现错误，已阻止导出。请查看检查结果。');
         if (found.some(issue => issue.level === 'warning') && !window.confirm('书籍检查有警告。基础检查不代替 EPUBCheck，仍要导出吗？')) return;
         blob = new Blob([new Uint8Array(await exportEpub(book))], { type: 'application/epub+zip' });
-      } else blob = new Blob([source], { type: 'application/xhtml+xml;charset=utf-8' });
+      } else blob = new Blob([encodeSourceUtf8(source, originalSourceBytes)], { type: 'application/xhtml+xml;charset=utf-8' });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url; link.download = book ? book.filename.replace(/\.epub$/i, '') + '-edited.epub' : filename; link.click();
@@ -811,8 +814,8 @@ export default function App() {
     finally { setBusy(false); }
   }
 
-  function downloadTextBackup(text: string, name: string) {
-    const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
+  function downloadTextBackup(text: string, name: string, original?: Uint8Array) {
+    const url = URL.createObjectURL(new Blob([encodeSourceUtf8(text, original)], { type: 'text/plain;charset=utf-8' }));
     const link = document.createElement('a'); link.href = url; link.download = name; link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     setNotice('已生成文字备份；它不是整本 EPUB 导出，也不包含其他文件的修改。');
@@ -915,7 +918,7 @@ export default function App() {
                   title="仅展开当前文件已有的源码折叠，不改源码、选区或修改历史">展开源码折叠<span className="history-count" aria-hidden="true">{sourceFolds}</span></button>
                 <button disabled={busy || composing || readingComposing} onClick={() => setComparisonOpen(true)}>原文对照</button>
                 <button disabled={busy || composing || readingComposing || !!edit || !currentFileDirty} onClick={openSourceRestore} title="确认后只恢复当前文件的导入原文，可一次撤销">恢复原文</button>
-                <button disabled={busy || composing} onClick={() => downloadTextBackup(source, filename.split('/').at(-1)!)} title="下载当前文件源码（允许语法错误）">源码备份</button>
+                <button disabled={busy || composing} onClick={() => downloadTextBackup(source, filename.split('/').at(-1)!, originalSourceBytes)} title="下载当前文件源码（允许语法错误）">源码备份</button>
                 <button aria-label="撤销" aria-describedby="source-history-help" disabled={busy || composing || readingComposing || !history.undo}
                   onClick={() => runSourceHistory('undo')} title={history.undo ? `当前文件可撤销 ${history.undo} 步源码修改（Ctrl / ⌘ + Z）` : '当前文件没有可撤销的源码修改'}
                   aria-keyshortcuts="Control+Z Meta+Z">撤销<span className="history-count" aria-hidden="true">{history.undo}</span></button>

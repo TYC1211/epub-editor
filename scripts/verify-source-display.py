@@ -39,12 +39,17 @@ SCENARIOS = {
 # The line action uses the same synthetic book, not a new external sample.
 SCENARIOS['line-selection'] = {**SCENARIOS['selection'], 'prefix': 'sourceLineSelection-',
     'input': 'line-selection-input.epub', 'unchanged': 'line-selection-unchanged.epub', 'edited': 'line-selection-restored-edited.epub'}
+SCENARIOS['bom'] = {**SCENARIOS['selection'], 'prefix': 'sourceBom-',
+    'input': 'bom-input.epub', 'unchanged': 'bom-unchanged.epub', 'edited': 'bom-restored-edited.epub', 'css-edited': 'bom-css-edited.epub',
+    'source': b'\xef\xbb\xbf' + SELECTION, 'patch': b'\xef\xbb\xbf' + SCENARIOS['selection']['patch'],
+    'css': b'\xef\xbb\xbf' + SCENARIOS['selection']['css'], 'css_patch': b'\xef\xbb\xbf' + SCENARIOS['selection']['css'].replace(b'70', b'71', 1)}
 
 
-def expected_entries(scenario, edited=False):
+def expected_entries(scenario, edited=False, css_edited=False):
+    assert not (edited and css_edited)
     values = SCENARIOS[scenario]
     return {**shared['SMALL'], 'OPS/book.opf': shared['BASE_OPF'].encode(),
-        'OPS/Text/one.xhtml': values['patch' if edited else 'source'], 'OPS/Styles/book.css': values['css']}
+        'OPS/Text/one.xhtml': values['patch' if edited else 'source'], 'OPS/Styles/book.css': values['css_patch' if css_edited else 'css']}
 
 
 def verify_pixel(data):
@@ -62,8 +67,8 @@ def verify_pixel(data):
     assert offset == len(data) and types == [b'IHDR', b'IDAT', b'IEND']
 
 
-def verify(path, scenario, edited=False):
-    expected = expected_entries(scenario, edited)
+def verify(path, scenario, edited=False, css_edited=False):
+    expected = expected_entries(scenario, edited, css_edited)
     raw = path.read_bytes()
     end = raw.rfind(b'PK\x05\x06')
     assert end + 22 == len(raw) and struct.unpack_from('<H', raw, end + 20)[0] == 0
@@ -86,6 +91,21 @@ def verify(path, scenario, edited=False):
         verify_pixel(archive.read('OPS/Images/pixel.png'))
 
 
+def verify_bom_source_files(directory, engines):
+    values = SCENARIOS['bom']
+    for name, expected in [('bom-standalone-edited.xhtml', values['patch']), ('bom-invalid-backup.xhtml', values['source'].replace(b'</html>', b'', 1))]:
+        paths = sorted(directory.glob(f"{values['prefix']}*/{name}"))
+        assert len(paths) == len(engines) and {path.parent.name.rsplit('-', 1)[-1] for path in paths} == set(engines)
+        for path in paths:
+            assert path.read_bytes() == expected, path
+            if name == 'bom-standalone-edited.xhtml':
+                assert (path.parent / 'bom-standalone-input.xhtml').read_bytes() == values['source']
+                assert (path.parent / 'bom-standalone-backup.xhtml').read_bytes() == values['patch']
+            else:
+                assert (path.parent / 'bom-invalid-input.xhtml').read_bytes() == expected
+    print('Standalone XHTML downloads / source backups / originals: full BOM and payload bytes verified; invalid backups are not EPUBCheck inputs.')
+
+
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument('directory', type=Path)
@@ -95,15 +115,18 @@ def main():
     args = parser.parse_args()
     engines = [args.engine] if args.engine else ['chromium', 'firefox', 'webkit']
     values, complete = SCENARIOS[args.scenario], []
-    for kind in ['unchanged', 'edited']:
+    kinds = ['unchanged', 'edited'] + (['css-edited'] if 'css-edited' in values else [])
+    for kind in kinds:
         paths = sorted(args.directory.glob(f"{values['prefix']}*/{values[kind]}"))
         assert len(paths) == len(engines) and {path.parent.name.rsplit('-', 1)[-1] for path in paths} == set(engines)
         for path in paths:
             original = path.parent / values['input']
-            verify(original, args.scenario); verify(path, args.scenario, kind == 'edited'); complete.extend([original, path])
+            verify(original, args.scenario); verify(path, args.scenario, kind == 'edited', kind == 'css-edited'); complete.extend([original, path])
             print(path.parent.name.rsplit('-', 1)[-1], path.name, 'independent full bytes / PNG / OPF / CRLF / ZIP CRC and DEFLATE EOF verified')
     print('Source / edited / CSS hashes:', *(sha256(values[key]).hexdigest() for key in ['source', 'patch', 'css']))
-    print(f'{2 * len(engines)} exports and their complete original inputs checked; one synthetic fixture, not real books.')
+    print(f'{len(kinds) * len(engines)} exports and their complete original inputs checked; one synthetic fixture, not real books.')
+    if args.scenario == 'bom':
+        verify_bom_source_files(args.directory, engines)
     if args.epubcheck_jar:
         jar = args.epubcheck_jar.resolve(strict=True)
         with ThreadPoolExecutor(max_workers=3) as pool:

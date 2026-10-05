@@ -35,7 +35,7 @@ class SourceDisplayVerifierTests(TestCase):
         self.assertEqual(hashlib.sha256(values['patch']).hexdigest(), '1cf325858dc6aa1af8e29f22a681849b2ee5225c9e5f5b22f60b1581401efe10')
 
     def test_accepts_all_explicit_fixture_states_and_real_deflate_eof(self):
-        for scenario in ['folds', 'selection', 'line-selection', 'bom', 'zip-names']:
+        for scenario in ['folds', 'selection', 'line-selection', 'bom', 'zip-names', 'body-batch']:
             for edited in [False, True]:
                 with self.subTest(scenario=scenario, edited=edited):
                     VERIFIER['verify'](self.book(scenario, edited), scenario, edited)
@@ -188,7 +188,29 @@ class SourceDisplayVerifierTests(TestCase):
         self.assertIn('2 exports', result.stdout); self.assertIn('EPUBCheck not run.', result.stdout)
         result = subprocess.run(command, capture_output=True, text=True, timeout=20)
         self.assertNotEqual(result.returncode, 0)
-
+    def test_body_batch_keeps_original_body_and_raw_marker_in_its_own_complete_output_profile(self):
+        import hashlib
+        values = VERIFIER['SCENARIOS']['body-batch']
+        source = values['source']
+        for key, digest in [('source', '7dd66d978b2e0b5a3e5e78cb8fe54330791c801d6d1667929aa33f5a9b8f6843'),
+                            ('patch', '3bac4467a1b07f766e1cf8d3b2b49db697d09342832485edce6c7346c6d1572f'),
+                            ('css', 'd2b672b6dc503ac1692d8b1d3c9a985764973b872dbd6b19eddbc8a3a0585c86')]:
+            self.assertEqual(hashlib.sha256(values[key]).hexdigest(), digest)
+        self.assertEqual(source.count(b'\r\n'), 4)
+        self.assertIn(b'data-preview-content="true"', source)
+        self.assertIn(b'dir="rtl"', source)
+        for kind, edited in [('unchanged', False), ('edited', True)]:
+            folder = self.root / f'previewBodyBatch-local-{kind}-chromium'; folder.mkdir()
+            shutil.copyfile(self.book('body-batch'), folder / values['input'])
+            shutil.copyfile(self.book('body-batch', edited), folder / values[kind])
+        result = subprocess.run([sys.executable, str(SCRIPT), str(self.root), '--scenario=body-batch', '--engine=chromium'], capture_output=True, text=True, timeout=20)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('2 exports', result.stdout); self.assertIn('EPUBCheck not run.', result.stdout)
+        mutations = [source.replace(b'dir="rtl"', b'dir="ltr"', 1), source.replace(b'data-preview-content="true"', b'', 1),
+            source.replace(b'<h1 id="start">', b'<template data-preview-content="true"><h1 id="start">', 1).replace(b'</body>', b'</template></body>', 1)]
+        for mutation in mutations:
+            with self.assertRaises(AssertionError):
+                VERIFIER['verify'](self.book('body-batch', overrides={'OPS/Text/one.xhtml': mutation}), 'body-batch')
 
 if __name__ == '__main__':
     main()

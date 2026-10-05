@@ -39,7 +39,16 @@ export function readPreviewEvent(event: Pick<MessageEvent, 'source' | 'origin' |
 
 // Serialized into the iframe after TypeScript compilation. Keep this function self-contained:
 // no imports, captured constants, book code, eval, network access or source-edit commands.
-function runPreviewBridge(resolveAnchor: typeof resolveReadingAnchor, channel: string, parentOrigin: string) {
+function runPreviewBridge(resolveAnchor: typeof resolveReadingAnchor, channel: string, parentOrigin: string, deferredBody = false) {
+  if (deferredBody) {
+    const content = document.querySelector<HTMLTemplateElement>('body > template[data-preview-content]');
+    if (!content) throw new Error('预览正文未完成准备');
+    content.replaceWith(content.content);
+    // Connect the whole body once, not incrementally during HTML parsing. Force
+    // its first layout while the document is loading so local fonts/images keep
+    // their normal load lifecycle before the existing initialization handshake.
+    void document.body.offsetWidth;
+  }
   let initialized = false;
   let pending: PreviewSettings | null = null;
   let appliedNavigation: string | null = null;
@@ -142,8 +151,8 @@ function runPreviewBridge(resolveAnchor: typeof resolveReadingAnchor, channel: s
   send({ type: 'ready' });
 }
 
-export function previewBridgeScript(channel: string, parentOrigin: string) {
-  return `(${runPreviewBridge.toString()})(${resolveReadingAnchor.toString()},${JSON.stringify(channel)},${JSON.stringify(parentOrigin)});`;
+export function previewBridgeScript(channel: string, parentOrigin: string, deferredBody = false) {
+  return `(${runPreviewBridge.toString()})(${resolveReadingAnchor.toString()},${JSON.stringify(channel)},${JSON.stringify(parentOrigin)},${deferredBody});`;
 }
 
 /** Add only our nonce-authorized bridge to the already sanitized, display-only document. */
@@ -152,13 +161,17 @@ export function createPreviewDocument(html: string, parentOrigin: string): Previ
   const channel = [...crypto.getRandomValues(new Uint8Array(24))].map(byte => byte.toString(16).padStart(2, '0')).join('');
   const policy = doc.querySelector<HTMLMetaElement>('meta[http-equiv="Content-Security-Policy"]')!;
   policy.content = `default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; script-src 'nonce-${channel}'; base-uri 'none'; form-action 'none'`;
+  // Capture identities from the complete sanitized tree before making its body
+  // inert for the iframe parser. Never derive these sets from template wrappers.
+  const nodes = new Set([...doc.querySelectorAll<HTMLElement>('[data-source-node]')].map(element => element.dataset.sourceNode!));
+  const links = new Set([...doc.querySelectorAll<HTMLElement>('a[data-book-href]')].map(element => element.dataset.bookHref!));
+  const content = doc.createElement('template'); content.dataset.previewContent = 'true';
+  while (doc.body.firstChild) content.content.appendChild(doc.body.firstChild);
+  doc.body.append(content);
   const script = doc.createElement('script');
   script.setAttribute('nonce', channel);
   script.dataset.previewBridge = 'true';
-  script.textContent = previewBridgeScript(channel, parentOrigin);
+  script.textContent = previewBridgeScript(channel, parentOrigin, true);
   doc.body.append(script);
-  return { html: '<!doctype html>' + doc.documentElement.outerHTML, channel,
-    nodes: new Set([...doc.querySelectorAll<HTMLElement>('[data-source-node]')].map(element => element.dataset.sourceNode!)),
-    links: new Set([...doc.querySelectorAll<HTMLElement>('a[data-book-href]')].map(element => element.dataset.bookHref!)),
-  };
+  return { html: '<!doctype html>' + doc.documentElement.outerHTML, channel, nodes, links };
 }

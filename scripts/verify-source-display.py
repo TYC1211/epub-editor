@@ -51,6 +51,19 @@ SCENARIOS['zip-names'] = {**SCENARIOS['selection'], 'prefix': 'zipNameIdentity-'
     'extra_patch': {**NAME_CSS, '\ufeffnames.css': b'.accent { color: rgb(70, 80, 91); }'}, 'count': 11, 'manifest': 8,
     'opf': shared['BASE_OPF'].replace('</manifest>', '<item id="plain-name" href="../names.css" media-type="text/css"/>' +
         '<item id="prefix-name" href="../%EF%BB%BFnames.css" media-type="text/css"/></manifest>').encode()}
+BODY_BATCH = '\r\n'.join(['<?xml version="1.0" encoding="UTF-8"?>', '<!DOCTYPE html>',
+    '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="zh-CN">',
+    '<head><title>批量正文</title><link rel="stylesheet" href="../Styles/book.css" /></head>',
+    '<body id="batch-body" class="batch-book" lang="zh-CN" dir="rtl" style="font-size:20px; padding-left:41px; color:rgb(12,23,34)">' +
+    '<h1 id="start">完整正文😀</h1><p id="batch-edit" class="accent" data-preview-content="true">批量原文😀</p>' +
+    '<p id="batch-mixed">保留<strong>加粗</strong>与 &amp; 原文。</p>' +
+    '<table><caption>保留表格</caption><tbody><tr><th>列</th><td>值</td></tr></tbody></table>' +
+    '<img src="../Images/pixel.png" alt="测试图片" />' +
+    '<p><a id="batch-link" href="two.xhtml#second">前往第二章</a></p></body></html>']).encode()
+SCENARIOS['body-batch'] = {**SCENARIOS['selection'], 'prefix': 'previewBodyBatch-',
+    'input': 'body-batch-input.epub', 'unchanged': 'body-batch-unchanged.epub', 'edited': 'body-batch-edited.epub',
+    'source': BODY_BATCH, 'patch': BODY_BATCH.replace('批量原文😀'.encode(), '批量新文😀'.encode(), 1),
+    'css': shared['SMALL']['OPS/Styles/book.css']}
 
 
 def expected_entries(scenario, edited=False, css_edited=False):

@@ -70,7 +70,8 @@ export default function ReadingPreview({ html, selected, onSelect, onNavigate, f
   useLayoutEffect(() => {
     if (!loading.current) send({ type: 'zoom', zoom });
   }, [zoom]);
-  return <iframe ref={frame} title="阅读预览" className="reading-frame"
+  // Retire authentication while preparing, without an intermediate blank navigation.
+  return !prepared ? null : <iframe ref={frame} title="阅读预览" className="reading-frame"
     aria-busy={!document || readyChannel !== document.channel} style={{ visibility: document && readyChannel === document.channel ? 'visible' : 'hidden' }}
-    sandbox="allow-scripts" referrerPolicy="no-referrer" srcDoc={document?.html ?? ''} onLoad={initialize} />;
+    sandbox="allow-scripts" referrerPolicy="no-referrer" srcDoc={prepared.document.html} onLoad={initialize} />;
 }

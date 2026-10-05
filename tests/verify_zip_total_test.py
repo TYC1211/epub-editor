@@ -123,6 +123,35 @@ class EvidenceVerifierTests(TestCase):
         self.assertEqual(output.read_text(), 'not JSON')
         self.assertEqual(list(self.root.glob('.epubcheck-*')), [])
 
+    def test_checker_uses_the_book_directory_and_exact_basename_for_new_relative_reports(self):
+        directory = self.root / 'epub-editor-local-evidence 中文'
+        directory.mkdir(); path = directory / '完整 book.epub'; path.write_bytes(b'synthetic fixture')
+        jar = self.root / 'explicit.jar'
+        checker = {'path': './' + path.name, 'filename': path.name, 'checkerVersion': '5.4.0',
+                   'nFatal': 0, 'nError': 0, 'nWarning': 0, 'nUsage': 0}
+        def execute(command, **kwargs):
+            self.assertEqual(command[:4], ['java', '-jar', str(jar.resolve()), path.name])
+            self.assertEqual(kwargs['cwd'], directory.resolve())
+            self.assertEqual(kwargs['timeout'], 120)
+            Path(command[-1]).write_text(json.dumps({'checker': checker, 'messages': []}))
+            return SimpleNamespace(returncode=0, stdout='', stderr='')
+        with mock.patch('subprocess.run', side_effect=execute) as run, redirect_stdout(StringIO()):
+            VERIFIER['check_epub'](path, jar)
+            run.assert_called_once()
+        report = json.loads(path.with_name(path.stem + '-epubcheck.json').read_text())
+        self.assertEqual(report['checker'], checker)
+
+    def test_relative_checker_paths_must_identify_the_same_file_in_the_invocation_directory(self):
+        path = self.root / 'checked.epub'; path.write_bytes(b'synthetic fixture')
+        other = self.root / 'other.epub'; other.write_bytes(b'other fixture')
+        checker = {'path': './other.epub', 'filename': path.name, 'checkerVersion': '5.4.0',
+                   'nFatal': 0, 'nError': 0, 'nWarning': 0, 'nUsage': 0}
+        def execute(command, **_):
+            Path(command[-1]).write_text(json.dumps({'checker': checker, 'messages': []}))
+            return SimpleNamespace(returncode=0, stdout='', stderr='')
+        with mock.patch('subprocess.run', side_effect=execute), self.assertRaises(AssertionError):
+            VERIFIER['check_epub'](path, self.root / 'explicit.jar')
+
     def test_checker_identity_and_message_severity_must_agree_with_the_zero_count_claim(self):
         path = self.root / 'checked.epub'; path.write_bytes(b'synthetic fixture')
         other = self.root / 'other.epub'; other.write_bytes(b'other fixture')

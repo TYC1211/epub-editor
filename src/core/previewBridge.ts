@@ -19,6 +19,7 @@ type PreviewPayload =
   { type: 'navigate'; href: string };
 export type PreviewEvent = PreviewPayload & { channel: string };
 export interface PreviewDocument { html: string; channel: string; nodes: Set<string>; links: Set<string> }
+export interface PreviewPosition { scroll: number; anchor: ReadingAnchor | null }
 export interface PreviewSettings {
   selected: string | null; scroll: number; anchor: ReadingAnchor | null; zoom: number;
   fragment?: string; navigation: string; appliedNavigation: string | null;
@@ -35,6 +36,19 @@ export function readPreviewEvent(event: Pick<MessageEvent, 'source' | 'origin' |
     (data.navigation === undefined || text(data.navigation, 8192))) return data as PreviewEvent;
   if (data.type === 'navigate' && text(data.href) && document.links.has(data.href)) return data as PreviewEvent;
   return null;
+}
+
+/** A solicited snapshot is metadata for this component only, never a normal preview event. */
+export function readCapturedPreviewPosition(event: Pick<MessageEvent, 'source' | 'origin' | 'data'>,
+  target: Window | null | undefined, document: PreviewDocument, request: string): PreviewPosition | null | undefined {
+  if (!target || event.source !== target || event.origin !== 'null' || !text(request, 128) || !request) return undefined;
+  const data = event.data;
+  if (!data || typeof data !== 'object' || data.type !== 'captured-position' || data.channel !== document.channel || data.request !== request) return undefined;
+  if (data.position === null) return null;
+  const position = data.position;
+  if (!position || typeof position !== 'object' || !Number.isSafeInteger(position.scroll) || position.scroll < 0 ||
+    position.scroll > MAX_SCROLL || !readingAnchor(position.anchor)) return undefined;
+  return { scroll: position.scroll, anchor: position.anchor };
 }
 
 // Serialized into the iframe after TypeScript compilation. Keep this function self-contained:
@@ -54,7 +68,8 @@ function runPreviewBridge(resolveAnchor: typeof resolveReadingAnchor, channel: s
   let appliedNavigation: string | null = null;
   let selectedId: string | null = null;
   let positionFrame = 0;
-  const send = (event: PreviewPayload) => window.parent.postMessage({ ...event, channel }, parentOrigin);
+  const send = (event: PreviewPayload | { type: 'captured-position'; request: string; position: PreviewPosition | null }) =>
+    window.parent.postMessage({ ...event, channel }, parentOrigin);
   const blocks = () => [...document.querySelectorAll<HTMLElement>('[data-locatable]')]
     .filter(element => element.getClientRects().length && element.getBoundingClientRect().height > 0);
   function capture() {
@@ -112,7 +127,10 @@ function runPreviewBridge(resolveAnchor: typeof resolveReadingAnchor, channel: s
   window.addEventListener('message', event => {
     if (event.source !== window.parent || event.origin !== parentOrigin || event.data?.channel !== channel) return;
     const command = event.data;
-    if (command.type === 'init') {
+    if (command.type === 'capture-position') {
+      if (typeof command.request === 'string' && command.request.length > 0 && command.request.length <= 128)
+        send({ type: 'captured-position', request: command.request, position: initialized ? capture() : null });
+    } else if (command.type === 'init') {
       pending = command.settings;
       if (document.readyState === 'complete' && pending) initialize(pending);
     } else if (command.type === 'select') {

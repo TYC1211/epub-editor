@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReadingAnchor } from '../core/readingPosition';
-import { createPreviewDocument, readPreviewEvent, type PreviewDocument, type PreviewSettings } from '../core/previewBridge';
+import { createPreviewDocument, readCapturedPreviewPosition, readPreviewEvent, type PreviewDocument, type PreviewSettings } from '../core/previewBridge';
 
 interface Props { html: string; selected: string | null; onSelect: (id: string) => void;
   onNavigate?: (href: string) => void; fragment?: string; navigationKey?: number;
@@ -18,11 +18,45 @@ export default function ReadingPreview({ html, selected, onSelect, onNavigate, f
   const appliedNavigation = useRef<string | null>(null);
   const loading = useRef(true);
   const locatedRequest = useRef<number | null>(null);
+  const captureSequence = useRef(0);
   callbacks.current = { selected, onSelect, onNavigate, fragment, navigationKey, onScroll, zoom };
   // DOMParser may reenter window message handlers. Never prepare a document during
   // render; retire the previous load's listener before parsing the next one.
   useLayoutEffect(() => {
-    setPrepared({ input: html, document: createPreviewDocument(html, window.location.origin) });
+    let active = true, settled = false;
+    let timer: number | undefined, receive: ((event: MessageEvent) => void) | undefined;
+    const retire = () => {
+      if (timer !== undefined) window.clearTimeout(timer);
+      if (receive) window.removeEventListener('message', receive);
+    };
+    const prepare = () => {
+      if (!active || settled) return;
+      settled = true; retire();
+      const next = createPreviewDocument(html, window.location.origin);
+      if (active) setPrepared({ input: html, document: next });
+    };
+    const previous = prepared?.document, target = frame.current?.contentWindow;
+    if (!previous || !target) prepare();
+    else {
+      // Normal old-frame listeners are already retired. Read only an exact,
+      // solicited position before replacing the browsing context; a queued rAF
+      // scroll report may not have reached us yet. Never call parent callbacks.
+      const request = String(++captureSequence.current);
+      receive = event => {
+        if (!active || settled) return;
+        const position = readCapturedPreviewPosition(event, target, previous, request);
+        if (position === undefined) return;
+        if (position) { scroll.current = position.scroll; anchor.current = position.anchor; }
+        prepare();
+      };
+      window.addEventListener('message', receive);
+      // A gone/unresponsive old bridge must not block a new complete display.
+      // Fall back once to the last authenticated metadata, never retry or accept
+      // a late reply after this input/component has retired.
+      timer = window.setTimeout(prepare, 1000);
+      target.postMessage({ type: 'capture-position', channel: previous.channel, request }, '*');
+    }
+    return () => { active = false; retire(); };
   }, [html]);
   function send(command: object) {
     // The sandbox has an opaque origin, never allow-same-origin. Channel and Window checks protect replies.
@@ -71,7 +105,8 @@ export default function ReadingPreview({ html, selected, onSelect, onNavigate, f
     if (!loading.current) send({ type: 'zoom', zoom });
   }, [zoom]);
   // Retire authentication while preparing, without an intermediate blank navigation.
-  return !prepared ? null : <iframe ref={frame} title="阅读预览" className="reading-frame"
+  // A new complete document gets a new browsing context; selection/zoom keep it.
+  return !prepared ? null : <iframe key={prepared.document.channel} ref={frame} title="阅读预览" className="reading-frame"
     aria-busy={!document || readyChannel !== document.channel} style={{ visibility: document && readyChannel === document.channel ? 'visible' : 'hidden' }}
     sandbox="allow-scripts" referrerPolicy="no-referrer" srcDoc={prepared.document.html} onLoad={initialize} />;
 }

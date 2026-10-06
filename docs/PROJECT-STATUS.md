@@ -6,7 +6,7 @@
 
 ## 1. 当前结论
 
-### 续接中（2026-10-06）：PC部分不可见路径的只读提示
+### 续接中（2026-10-06）：PC路径提示与百万章预览延迟
 
 - 专项6新导出+6完整原输入独立全11条目bytes/PNG/CRC/完整DEFLATE EOF/OPF/CRLF/唯一前缀名CSS补丁及实际显式5.4.0四类全零/新报告/绝对路径/filename/版本一致通过，30输出/报告/日志139,037bytes完整复制及逐文件SHA-256/bytes双重复核留`file-path-display-targeted-final`，passed状态保留。13文件组别fixture未另导出/Java，不算12导出/新增真实书籍。
 - 已验收10文件精确tree与b10b54b之差生成独立署名`89eee43d49d59501740a2f10114cc7cde68f6e39`并安全快进main，原README/进展修改保留；本地31eb2b1/WIP和隔离合并历史未强推/带入main，探针/临时配置/依赖链接/证据未提交。只含3产品文件与回归/固定验证器/ [路径提示契约](FILE-PATH-VISIBILITY-ACCEPTANCE.md)，版本0.3.0及依赖/数据库不改。
@@ -18,6 +18,10 @@
 - 该隔离探针**29原核心/构建通过**（474ms），六并行诊断实际**5过1败**（21.0秒），失败是EPUB replica3的原首次5秒目标断言，不能称六通过/原823/2闭环。失败源parse171ms、preview-build86ms、document prepare40ms、head→body脚本79ms、完整正文接入3ms，而既有首完整`body.offsetWidth`布局**4440ms**；init11ms、editor最大measure25ms。所有大章首layout约2586–4440ms，仍同原完整body/原字体与CSS、不是纯CPU归因或把这次初始诊断当原合法编辑自然失败独立闭环。11诊断输出/trace/日志/数值summary 1,361,071bytes完整复制/逐文件SHA-256/bytes双重复核归档`preview-webkit-limit-phase-first-archive`，failed状态及main所有失败另留。接着仅隔离对照默认渲染提示；提示可能影响可选字距/连字，未证明保真/性能前不采用，不改书内CSS/资源或减少正文/布局以碰断言。
 - 本地探针WIP **b51f318**明确保存、不推送或带入main。新隔离`work/preview-default-rendering-hint`只有默认预览body增加`text-rendering: optimizeSpeed`的对照，书内CSS后置覆盖/源码/资源/全量正文/原native layout与握手、原测试完全不改；同一6诊断重新构建/5195/6 workers/WebKit/零重试已启动，结果待通知。该提示可能改变默认可选字距/连字，不能称完全相同排版或已选产品修复；若无可靠改善不采用，不用一次6过冲销main823/2，复制候选仍隔离未运行。
 - 默认渲染提示对照实际**29核心/构建和6诊断全部通过**（460ms/18.7秒），首完整大章layout **1804–3265ms**，与原2586–4440ms相比有改善但有重叠；9输出/日志/数值对照76,810bytes已复制并逐文件SHA-256/bytes双重复核留`preview-rendering-hint-phase-first-archive`。仍不称默认完全相同字距/连字、主线完整通过或所有自然根因闭环，main823/2不改写。下一步只在无探针的独立产品候选将提示放到最低作者级cascade layer的`:where(body)`，以便书内universal/普通规则、其他layer、inline与!important明确渲染设置覆盖；这种覆盖与三引擎/完整内容资源/原断言均待实际验证，未把直接body属性对照当可交付最终实现，源码/原ZIP/资源/预算不变。
+- 无探针低优先级候选首次实际**442完整单元/构建及31Python通过**（54.43秒/2.951秒）；5196/原6 workers/fullyParallel/零重试/5秒与慢90秒171三引擎专项实际**162过9败**（3.7分钟），失败全在新3×3的CSSOM大小写精确断言（`optimizeSpeed`/`optimizeLegibility`期待，实际canonical小写）。覆盖inline等后半未执行不算通过；176完整输出/9trace/日志1,772,977,257bytes双重复核归档`preview-default-rendering-first-production-failure`，failed状态/精确1149249本地WIP保留。不改产品、书内输入bytes、5秒/90秒或既有断言，仅新期望改为精确canonical小写，不运行时fold或regex拓宽，重新构建/新输出的完整171待执行；不称产品修复已验收，不冲销main823/2，复制路径仍隔离。
+- 修正canonical小写的body对照完整171已重新构建/5196启动，待实际通知。独立审查发现body的specified fallback虽在低优先layer仍可能盖过书内html继承值，不采用其为最终实现；新`work/preview-default-rendering-root`保留1149249本地历史，只将默认选择器放到低优先`:where(html)`自然继承，补html普通/layer向body及段落的computed精确断言，不新增原html inline属性/独立XHTML样式支持。根元素候选尚未执行、不会和body对照并跑，不能借其通过/改时限或删除完整正文资源；main仍不改/不推送，复制功能仍隔离。
+- body对照canonical修正版实际**171三引擎专项与新构建全部通过**（3.6分钟），158完整输出/日志1,754,449,585bytes双重复核归档`preview-default-rendering-canonical-archive`，首版162/9与main823/2不改写；该body版不采用、不称完整main/Java或交付。低优先根元素版准备以完整单元/新构建/31Python及相同171三引擎专项首次运行（5197/不复用/原6 workers/fullyParallel/零重试/5秒与90秒），结果待通知，不与171对照重叠累计；复制候选仍未运行，不推送本地WIP/探针/临时配置/依赖链接或证据。
+- 根元素候选精确本地WIP **d952430**（仅低优先html提示与继承回归/契约，没有probe）已依次完整核心/新构建/Python/171三引擎启动，实际结果待通知。body对照精确执行文件保留aa1a8ff及本机双hash记录，不把1149249首版测试当canonical版本；复制候选的31b274f仅补底层写入不可取消/不保证以后仍含路径的文档，源码测试不变、三引擎仍未运行。main目前仍只有事实文档变动，产品与原测试/配置未改，无新交付或实际限额。
 - 基于已Private交付并核对的b10b54b，在原隔离路径树保持固定22 BMP字符可视转义、bdi basename和当前完整可视路径说明；原title/raw筛选/点击身份与顺序/编号保留。只从spine/manifest元数据派生，不读源/bytes，不写路径/正文/历史/草稿/导出，无重命名或新增权限；不是全Unicode/所有UI防方向伪装。
 - 此前隔离合并d569bc7保留原WIP及双方body-batch/path-display验证器，没有覆盖改动或推送WIP。组合版本**13核心/构建首轮通过**（943ms），**31完整Python自测通过**（5.500秒），新构建生产6 workers/fullyParallel/零重试/独立5189不复用的**12三引擎专项首轮通过**（23.0秒），原5秒/完整bytes/三表真实原ZIP SHA-256/raw路径恢复/所有历史和零异常条件不改；专项工具完成后才集成上方89eee43。其他13文件组别夹具只基础检查/浏览器UI、不借作Java或新增真实书籍。
 - 主线最新交付仍429/271/813、七类96完整文件独立/实际5.4.0及15XHTML全bytes、30Python，b10b54b与3abdbfc已核对Private/远端SHA/署名；新专项与旧13/28/主线不累计。工具完成/归档后才以独立署名提交功能、完整单元/构建/开发/生产及本轮新工具，所有旧失败保留，真实IME/Mac/阅读器/长期存储/自然异常继续待验收；没有实际限额记录。

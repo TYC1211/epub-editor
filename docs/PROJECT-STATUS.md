@@ -1,12 +1,50 @@
 # 项目进展与后续计划
 
-更新日期：**2026-10-05**。包版本：`0.3.0`。
+更新日期：**2026-10-06**。包版本：`0.3.0`。
 
 此前核心功能提交为 `706d8f2`，源码替换与冻结选区为 `c6b898e`，快捷键为 `3eb4350`，草稿面板关闭竞态修复为 `da8e48a`，重复选中保护为 `6a03f07`。完整功能与验收基线以当前仓库提交及下方最新记录为准。
 
 ## 1. 当前结论
 
-### 本轮（2026-10-05）：原UTF-8 BOM序列化保真
+### 本批（2026-10-05–06）：ZIP 文件名身份与完整正文预览
+
+最新完整主线**429单元/271开发/813生产及构建首轮全部通过**，30Python另通过，本轮七类96完整EPUB独立bytes/实际5.4.0与15XHTML全bytes通过，完整证据归档。验收记录随本批提交，Private发布须另核对实际ref/隐私；旧失败不改写。下一批路径显示仍隔离、最新组合版本未运行，不计入本批通过。真实IME/Mac/阅读器、长期存储/自然异常及低配内存继续保留，尚未实际遇限额。
+
+- 独立`050021e`基于BOM交付/推送Private `a49a941`安全快进main、未推送。只让中央/本地ZIP头的UTF-8名字解码使用`fatal:true, ignoreBOM:true`，名字开头U+FEFF按真实名字字符保留，不将不同路径合并；不改书内文本BOM表示/序列化、JSZip实际/unsafeOriginalName核对、路径规则/预算/导出回退。
+- 原4个完整小STORE ZIP核心全部实际失败，日志仅本机`zip-name-first-core.log`；修复后18核心及构建通过，含真实前缀/普通名字、两方向头不符在JSZip前拒绝、NFC/组合/空格/大小写/内部FEFF不规范化，实际重复/目录冲突/不安全路径/fatal UTF-8仍拒绝、目录物理计费不作文件发布。原readZip最终名字保护仍在，不能泛称旧预检问题已经导致任意读取或保护全部绕过。
+- 完整合成EPUB11条目/8manifest/2spine含`names.css`与`\uFEFFnames.css`两root CSS，内容均无BOM，OPF/章采用转义引用。独立5188/3 workers/零重试/不复用的9次三引擎首轮通过（20.1秒），实际CSS颜色/完整路径/缓存/草稿原ZIP指纹/恢复/唯一前缀CSS修改及两方向拒绝后的旧书/redo保留；原时限/字节/零异常不改，第二方向不借第一方向旧notice。
+- 专项6新导出+6完整原输入独立全11文件/PNG/ZIP CRC/完整DEFLATE EOF/OPF/4处CRLF/唯一CSS补丁及实际5.4.0零fatal/error/warning/usage通过，本次新报告/绝对路径/filename/版本一致；28输出/报告136,284bytes本机`zip-name-first`及SHA-256/bytes清单，不上传。27Python自测另通过、mock不是Java，专项与全套不累计，小STORE负向ZIP不作规范工具输入/不是新增真实书籍。
+- main**42文件/417完整单元、260完整开发Chromium及构建首轮通过**（95.61秒/5.5分钟），原fullyParallel/6 workers/零重试/时限/全部条件；完整生产首轮**779过/1败**（14.5分钟），WebKit百万字符章首次预览5秒内找不到目标，不能称780完整通过/交付。开发另一次CodeMirror测量循环告警无失败/可归因栈，不与React/update-listener混同；不借前批399/257/771或预计数量作通过，详见 [名字身份验收](ZIP-NAME-IDENTITY-ACCEPTANCE.md)。
+- 下一批仅独立`work/file-path-visibility`准备只读路径提示：固定22个BMP不可见/方向字符标作大写转义，真实路径/raw筛选/点击身份、正文/资源/历史/草稿格式不改。**13核心/最终构建与28Python自测通过**，SSR确认不读原字节或修改源码/不发父回调/markup普通文本转义/禁用状态；首次tsx未被原收集规则执行、未计通过，改成ts/createElement后两文件13实际通过。4浏览器已编写未执行；组别夹具13文件基础检查通过、未导出/Java，不改全局配置，不称全Unicode同形检测或统一所有UI，raw标题保留、未集成/计入417。
+- 5173健康检查拒绝连接，完整开发结束后已重新启动独立持续main服务并实际HTTP200；不拿临时Playwright服务当持续可用保证，不复用生产4173。真实IME/Mac/阅读器、长期存储/自然异常仍保留，实际限额才记录续接点。
+- 首轮生产298输出/报告（1,877,612,405bytes）逐文件SHA-256/bytes核对归档本机`zip-name-main-production-first`，未覆盖/抹去失败。只读trace显示目标预览在原断言失败回复后约477.5ms的DOM快照中已出现，源码仍完整100万/原v0，缺的是及时初始预览；不说明正文丢失/永久无预览或断言应放宽。当前准备阶段计时诊断，不降低并行/延长5秒/原总时限或直接重跑碰通过；最终交付阻塞，下一批路径提示仍隔离。
+- 独立`work/preview-startup-diagnostic`基于`050021e`，临时默认关闭探针只透传/计phase与length/时间、不记正文或路径、不改调度/配置/异常。隔离构建及安静一次WebKit诊断通过；扩充measure/timer/桥document后6 workers/fullyParallel/零重试的六次诊断**5过1败**，原5秒仍失败即抛，非重跑冲销原失败。失败parse153ms/build85ms/editor最大measure17ms，提交至父initialize约4.5秒，准备iframe内部构造/布局细分；尚不称原根因闭环/修复。main无探针修改、不改普通断言或激活后加evaluate推迟起算。
+- 再细分iframe script-start/restore/report，六次诊断**5过1败**，失败提交至script-start约4.3秒而restore6ms/report3ms；再加native srcdoc setter透传计时，六次**6过**但该空档仍约2.7–4.3秒、setter仅1–3ms。不是产品修复/根因闭环或把原779/1改作通过；四个诊断31文件/2,517,207bytes完整SHA-256/bytes清单，主线完整首轮失败日志另保留。
+- 主线首轮新输出ZIP名字6+6/BOM9+9/行选择6+6/选区6+6/折叠6+6/累计9+9共**84完整EPUB独立全字节/PNG/CRC/完整DEFLATE EOF/OPF/CRLF/唯一补丁及实际5.4.0零fatal/error/warning/usage通过**；15XHTML输入/下载/备份全部bytes另通过，新报告/当前绝对路径/filename/版本一致，无浏览器重叠。首轮及新报告**382文件/1,878,203,952bytes**逐文件SHA-256/bytes复制核对归档本机`zip-name-main-first-with-tools`，仍保留`.last-run` failed，不能冲销779/1或叫84导出/新增真实样本。
+- 独立`work/preview-document-url`比较完整安全HTML经UTF-8 Blob文档URL载入，20核心/构建通过；工具结束/归档后5191/6 workers/WebKit/零重试原百万初始对照实际**5过1败**，仍约4.2秒src发布/ready收到空档，未可靠改善，**不采用/合入、不扩大迁移其他测试**。2生命周期浏览器未执行，不计入417/260/完整通过；对照失败trace/日志保留，不称低配内存或原根因闭环，main加载方式不改。
+- 后续head计时六次6过，属性发布后37–102ms head已执行，再2.67–3.97秒才到body末桥/DCL/load，主要空档在正文解析/构造区间、非iframe未启动；此阶段区间不是纯CPU或原所有自然异常独立归因。隔离`work/preview-frame-navigation`只避免准备时empty srcdoc中间导航（初始不建空frame/刷新保留旧完整但隐藏且认证无效），SSR原1实际失败保留，18核心/构建与6诊断通过、时限/数据/桥权限不改，空档仍与基线波动重叠，不能称修复。
+- 空白导航2新测试+原桥安全/位置/重入/章边界三引擎生产专项首轮**74过1败**（47.8秒），WebKit新fixture读取contentDocument发出Sandbox access violation导致零pageerror断言失败，非root大章超时通过证明；输出/trace/日志保留。只改成frame内有效window.origin=null和原精确sandbox断言，原桥权限攻击/零异常/5秒/慢总时限不动；修正后新6次通过（6.0秒）、构建及完整75专项通过（47.8秒），不冲销74/1或计全套通过。
+- 进一步独立`work/preview-body-batch`保留同一完整安全HTML/srcdoc与原body属性，先取节点/链接身份Set，再将所有正文子节点放入trusted inert template，只由原nonce桥一次接回原body/首layout后走原load/init握手；不截断/虚拟化/删资源/DOM回源或改CSP/同源权限/去抖/所有预算。原5新VM回归4败1过只证明无新deferred选项、并非旧bridge正常模式错误发布；候选23核心/构建/28Python自测通过。5193/6 workers/WebKit/零重试百万初始诊断6过（5.5秒），发布至ready约1.6–2.4秒有所改善，不等原混合全套/低配或自然异常根因闭环。
+- 正文候选新增2保真/草稿浏览器首轮**3过3败**（11.5秒），3失败是新测试误将混合段落source-only入口当禁用“编辑文字”；App代码及真实快照均按原设计显示“在代码中编辑”。只改新测试核对编辑文字/textarea不存在、代码入口可用、准确原因/源码/history不变，原断言/时限/零异常不动；重新构建后新6+原75生产专项**81通过**（51.3秒）。6新导出+6完整原输入独立全9文件/PNG/CRC/DEFLATE EOF/OPF/4处CRLF/唯一text补丁及实际5.4.0全零/新报告通过，无浏览器重叠、不冲销779/1。
+- 后续head/Blob/frame/body的85输出及日志23,505,538bytes已逐文件SHA-256/bytes复核清单`preview-startup-candidates-first-manifest.json`，3份failed状态未改。追加书内template安全夹具初轮三引擎**3败**：三trace明确原XML DOMParser模板inert子树不进入querySelectorAll、原源码mapping核对拒绝，不是新桥吞正文/执行脚本。只修新fixture保留这个已有拒绝/不允许frame或编辑导出/完整备份，再用无template的lookalike raw attrs核对可信正文/合法点击，产品/mapping/5秒/并行不改。81专项和12新报告+后3败共47文件9,346,874bytes另逐文件SHA-256/bytes复核清单`preview-body-batch-targeted-first-with-tools-manifest.json`。
+- 修正后重新构建，完整新9+原75三引擎生产专项**84通过**（52.7秒），这次新6导出+6完整原输入也独立全字节/实际5.4.0全零/新报告复验，28Python另通过（2.826秒）、mock不是Java。39输出/报告/日志6,632,691bytes逐文件SHA-256/bytes复核清单`preview-body-batch-targeted-final-manifest.json`。独立署名提交`4ebfcbb`安全快进main（原5份未提交文档保留），只合入产品/固定回归/验证器与 [接入验收](PREVIEW-BODY-BATCH-ACCEPTANCE.md)，不含探针/临时配置/node_modules/输出。
+- 新main **44文件/423完整单元、构建首轮通过**（54.40秒），28Python另复验通过（2.853秒），无skipped/失败。完整开发Chromium **265项首轮通过**（3.7分钟），原6 workers/fullyParallel/零重试/全部条件，输出新本机目录`preview-body-main-development`、`.last-run` passed，不覆盖旧证据；日志另一次CodeMirror测量循环告警，未导致失败、无归因栈，不混同/声称已解释其他自然异常。
+- 收到开发结果后完整生产按每次构建/原独立4173不复用流程实际**792过3败**（11.1分钟）：Firefox的64 MiB正向与24 MiB正向/负向均超过原90秒总时限。原百万章这次通过不冲销其他失败/旧779/1。三trace最后均停在iframe进入后`html[data-preview-ready=true]`原5000ms断言，未收到完成回复，前一父同步badge约301–361ms正常回复，不能直接归因压缩慢/正文丢失或自然Firefox异常全解释。311完整生产输出/日志1,869,817,230bytes、106开发输出/核心日志625,751,261bytes已逐文件SHA-256/bytes复核清单，生产`.last-run`仍failed、失败/trace不覆盖。独立`work/preview-firefox-navigation`基于4ebfcbb准备每完整文档的新frame身份比较，尚未更改产品/运行新浏览器，不降低并行/加重试/放宽原时限；完整交付仍阻塞、Private远端仍a49a941。
+- 最终工具首轮body-batch的6导出+6原输入全bytes已核对，但实际5.4.0报告路径被写为`./.-local-evidence/...`，严格身份验证拒绝（不是规范通过），后续场景未执行。6新错误报告与日志共7文件41,295bytes复制/散列核对留`preview-body-main-first-tool-failure`，不删除/改报告。同一完整合成输入实际JAR三种调用对照证实：cwd在`epub-editor`且绝对sibling路径失败身份，cwd在共同祖先或书籍目录+basename时实际报告路径正确、全零。
+- 独立工具修复`2a47415`仅改Java调用cwd/精确basename和报告按实际cwd严格解析，不改变Python全局cwd/版本/诊断/120秒/bytes条件。新3项收集原码1过1fail1error保留，修正后**30完整Python自测**（3.020秒）与本轮新body-batch12/zip-names12/BOM18/行选择12/选区12/折叠12/累计18共**96完整EPUB**全bytes/CRC/DEFLATE EOF/OPF/CRLF/唯一补丁及实际显式5.4.0四类全零/新JSON/绝对路径/filename/版本一致通过；另15XHTML全bytes通过、无效备份不作Java输入。48新导出+48完整原输入，不是96导出/新真实书籍，mock不算Java；大型工具全部结束后才运行下一轮浏览器。408完整失败生产输出/报告/日志1,870,492,841bytes复制及逐文件SHA-256/bytes复核留`preview-body-main-first-with-tools`，failed状态与3trace未改；独立署名提交工具安全快进main（原6未提交文档保留）、未推送，细节见 [调用验收](EPUBCHECK-INVOCATION-ACCEPTANCE.md)。
+- 新6frame身份契约在旧`4ebfcbb`实际**1过5败**（10.0秒）：三引擎复用同DOM frame；Firefox/WebKit录制旧native selection event由测试换为新nonce后也选择旧h1，Chromium该回放通过。原nonce未知给书内代码，不能称任意攻击或原channel校验失效；是新的防御身份契约，不直接证明三次自然超时根因。5trace/日志保留，候选只将已prepared完整nonce文档的frame key绑定channel，不改父scroll/anchor/选择/zoom/导航、CSP/权限/bridge/init或预算，无随机render key/空blank重载，单纯选择/缩放不重建；已启动新6+原安全/位置/重入/百万章及64 MiB/24 MiB/128 MiB ZIP专项，原6 workers/fullyParallel/零重试/5秒和90秒不改，结果待通知、候选尚未集成。
+- 上述key候选23核心/构建通过，完整专项实际**110过1败**（2.6分钟），新6与三类21大ZIP通过不冲销原Firefox“前文增长保持段落位置”回归；原`<2px`/5秒收到2529.3999px偏差，afterEach实际scroll=0/viewport363/height4127/ready=true，完整失败trace保留。临时数字位置生命周期诊断六并行Firefox6过（6.8秒）未复现失败，不能冲销110/1。进一步只拦截旧普通position report，保留真实scroll/原源码/原2px与5秒，只-key候选三引擎**1过2败**（10.2秒），Firefox/WebKit偏差2529.3999/2528.375，证实替换frame不能仅依赖已到parent的旧rAF报告，不泛称所有自然根因。
+- 继续隔离新增一次精确旧Window/origin/channel/request认证的只读位置快照；旧普通监听退休，快照不调用父回调/编辑/导航，不作为普通预览消息，回应或1秒有界fallback后撤销监听再prepare新完整文档，下一输入/组件退休立即取消，解析后仍核对active。没有额外书内权限、源序列化、自动重试或5秒/2px放宽，无响应只用最后metadata、不承诺精确像素。新6核心及保持延迟报告/取消旧输入/一次fallback晚回复的3新浏览器与原专项已启动，结果待通知、未集成/推送；所有临时探针不提交。21先诊断文件11,618,209bytes（实际JAR三目录比较、原执行器自测失败、只读三超时观察、frame原1/5）已逐文件SHA-256/bytes复核清单；不称完整验收或所有自然异常已解释。
+- 带位置快照的候选实际**29核心/构建与120项三引擎专项通过**（187ms/2.7分钟），原5秒/2px及90秒/6 workers/fullyParallel/零重试不改，旧位置失败与受控延迟也得到本轮通过；不重叠累计120+110/旧23或冲销main792/3。第6浏览器（旧快照挂起后切章/回放晚事件不发布、不漏scroll且原修改章/历史保留）产品不变、重新构建后另**三引擎3项通过**（6.2秒），不叫一次完整123混合专项。
+- 浏览器全结束后，本120新body-batch6+6/累计9+9共**30完整EPUB**独立全bytes/CRC/完整DEFLATE EOF/OPF/CRLF/唯一补丁及实际显式5.4.0四类全零/新报告/绝对路径/filename/版本一致通过；其他ZIP只原浏览器bytes、不借旧独立规范结果。110/1/数字6过/受控1/2的123文件1,760,840,884bytes逐文件SHA-256/bytes清单保留failed/所有trace；120输出/新30报告/日志及额外3切章共140文件1,747,740,751bytes完整复制/两次散列复核归档。独立署名`c6987c5`安全快进main，只合入两个产品文件/6核心/6浏览器及 [frame身份验收](PREVIEW-FRAME-GENERATION-ACCEPTANCE.md)，不含探针/配置/node_modules/证据。main完整单元/构建/Python已启动，结果待通知；开发/生产/最终工具/交付未执行，仍未推送/记录实际限额。
+- 路径显示独立树此前ff被Git保护拒绝后，10原改动/新文件逐bytes/SHA-256复制保留，WIP署名`ebc0424`仅本地保存、未集成/推送/当验收。隔离`6da99aa`合并main2a47415两处验证器冲突，只保留双方path-display/body-batch profile与自测，所有原expected bytes静态核对相同，不覆盖原改动；新组合版本核心/构建/Python和4浏览器仍待执行，不计入本轮主线通过。
+- 集成`c6987c5`后新main **45文件/429完整单元、构建与30Python首轮通过**（54.76秒/2.901秒），无skipped/失败，不借29专项计完整通过。完整开发Chromium按原6 workers/fullyParallel/零重试实际**271项首轮通过**（3.8分钟），独立新输出`preview-generation-main-development`的`.last-run` passed、日志保留。收到结果后才启动每次构建/独立4173不复用的完整生产，使用新输出`preview-generation-main-production`，结果待通知；新工具/最终归档/署名进展与Private推送仍待执行，旧792/3/779/1和全部其他失败继续保留。路径树只静态无冲突接入同一frame版本，未运行浏览器或改变main，不计入429/271或生产预计数量。
+- 上述主线完整生产实际**813项首轮全部通过**（10.8分钟），无skipped/失败，原6 workers/fullyParallel/零重试/5秒与90秒/全部断言不改，独立4173不复用及新passed状态/日志保留。这是真实新完整通过，旧779/1/792/3及各专项失败结论仍为历史；不称所有自然异常根因或低配/内存/真实阅读器已验收。开发106输出/核心与开发日志625,751,196bytes完整复制/逐文件SHA-256及bytes双重复核归档`preview-generation-main-development-final`；这批开发输出不借生产或历史Java当规范结果。本轮生产新输出七类独立bytes与实际5.4.0已启动，结果待通知，未启动路径浏览器或先行推送。
+- 私有仓库REST复核private=true/visibility=private、origin URL正确；远端ref首核对EOF，Git原HTTPS核对TLS握手失败，独立诊断github.com TLS EOF而api.github.com HTTP200、未发现代理配置，随后官方API实际ref仍a49a941。不是测试失败/真实限额或关闭TLS校验的理由；计划在最终工具/归档/署名文档后使用可用的官方Git对象API传输，并严格要求每个blob/tree/commit的SHA与本机Git一致、最后非force快进main，失败则不改remote ref/本地提交身份，不能提前当已推送。独立5173持久main进程PID1174669仍在正确cwd、本次HTTP200，不称长期可用性。
+- 本轮最终工具全部实际结束：正文12/ZIP名字12/BOM18/行选择12/选区12/折叠12/累计18共**96完整EPUB（48新导出+48完整原输入）**全条目bytes/PNG/CRC/完整DEFLATE EOF/OPF/CRLF/唯一补丁及显式实际5.4.0四类全零/新JSON/实际cwd解析后的绝对路径/filename/版本一致通过；另15XHTML全bytes，无效backup/下报ZIP不作Java输入，其他ZIP场景本轮仅浏览器原bytes检查。不借先前96或专项30累计/当新增真实书籍，mock不算Java。**408文件/1,877,924,700bytes**复制及逐文件SHA-256/bytes前后与二次复核留`preview-generation-main-final/manifest.json`，passed状态/日志保留，全部旧失败另留。署名进展提交/官方API准确发布正进行，路径浏览器尚未启动，迁移方法继续区分Git/OpenCode V2 JSON/IndexedDB本机草稿，不上传会话/秘密或真实书籍。
+- 开发结束后5173又实际拒绝连接，已用独立持久main开发进程重启并实际HTTP200，不把Playwright临时webServer当持续服务、不复用4173，非长期可用性验收。生产期间只在路径显示隔离树加强真实三表/原ZIP指纹与raw路径恢复断言，未执行浏览器/新构建、未更改本轮main产品；不干扰完整回归或计入423/265。
+
+### 上一轮（2026-10-05）：原UTF-8 BOM序列化保真
 
 - 独立BOM修复`3517de9`基于行选择交付/推送`621bf0d`安全快进main，完整验收与文档随本批提交。默认解码隐藏原UTF-8 BOM的既有源码/草稿表示不改；EPUB修改条目、独立XHTML下载和当前源码备份根据当前原始bytes保留一次`EF BB BF`。实际源码U+FEFF是payload、即使开头也不吞/合并，无标记原文件不凭空加前缀；未改条目原bytes、未提交阅读文字备份无原前缀。
 - 不改TextDecoder/数据库/旧schema1草稿字段/UTF-16偏移、源码/版本/undo-redo/解析或许可。最终UTF-8bytes包含保留3bytes后进入原压缩等级和ZIP全预算生成后检查，可能改变包长度，越界仍拒绝而保留修改；新项目不借旧前缀，原身份计算失败时使用已有candidate。不称增加编码状态为新增真实样本，源码选区仅计当前decoded State，不计被隐藏编码前缀，实际payload U+FEFF仍1单位。
@@ -598,7 +636,7 @@ npm run test:e2e:all
 | 已验收，后续回归 | 只读源码选区统计 | `e594d3c`集成后开发244过/1败，真实统计异常由`d8aa6f3`修复。377完整单元/245完整开发/735完整生产及构建、最终42完整文件独立/实际5.4.0通过；不修写源码/选区/历史，失败保留。 |
 | 已验收，后续回归 | 选中当前源码行 | `e22144d`安全集成，386完整单元/251完整开发/753完整生产及构建、54完整文件独立/实际5.4.0通过。纯选区/已有换行、空末行/非空/多范围拒绝，现有位置正常保存。 |
 | 已验收，后续回归 | 原UTF-8 BOM保真 | `3517de9`安全集成，399完整单元/257完整开发/771完整生产及构建、72完整EPUB独立/实际5.4.0与15XHTML字节通过。只在序列化保留原前缀/payload，不改解码/旧草稿偏移/数据库/预算。 |
-| 下一批隔离开发 | ZIP UTF-8 文件名身份 | 默认解码吞文件名前缀的4失败已复现，18核心/构建与27Python自测通过，3浏览器已编写未跑/工具未跑。原预检/JSZip名字核对/预算不放宽，未集成、不计入本批。 |
+| 当前完整批次，阻塞 | ZIP UTF-8 文件名身份 | `050021e`安全集成，417完整单元/260完整开发/构建及专项通过；完整生产779过1败为WebKit大章首次预览5秒超时，失败已归档/阶段诊断中，不称完整通过，未推送。 |
 | 可选扩展 | PWA、桌面封装、完整校验集成 | 单独评估技术和数据迁移方案，不与当前 Web 原型完成度混为一谈。 |
 
 手机/平板仅维持现有兼容性基线，专项能力与真机扩展不作为当前优先投入。

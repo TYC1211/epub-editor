@@ -6,13 +6,15 @@
 
 ## 当前进展
 
-截至 **2026-10-05**，包版本 `0.3.0`。本轮完成 [原UTF-8 BOM保真](docs/SOURCE-BOM-ACCEPTANCE.md)：序列化保留原编码前缀，实际源码U+FEFF不吞/合并，不改解码、旧草稿位置或数据库。最终**399项完整单元/集成、257项完整开发Chromium、771次完整生产三引擎及构建首轮全部通过**，原fullyParallel/6 workers/零重试/时限断言不改；本轮BOM/行选择/选区/折叠/累计共36份合成导出及36份完整原输入独立全字节/CRC/DEFLATE与实际默认EPUBCheck 5.4.0零fatal/error/warning/usage、路径/版本一致，另15份XHTML原输入/下载/备份字节通过。不是72导出/真实书籍，25项Python自测另通过，历史失败保留、不归因其他自然异常均已修。
+截至 **2026-10-06**，包版本 `0.3.0`。本批完成 [ZIP名字身份](docs/ZIP-NAME-IDENTITY-ACCEPTANCE.md)、[完整正文接入](docs/PREVIEW-BODY-BATCH-ACCEPTANCE.md)与 [frame身份/位置快照](docs/PREVIEW-FRAME-GENERATION-ACCEPTANCE.md)的完整主线验收：**429项完整单元、271项完整开发Chromium、813次完整生产三引擎及构建首轮全部通过**，原fullyParallel/6 workers/零重试/5秒与90秒断言不改。七类新输出共48份合成导出及48份完整原输入，独立全字节/CRC/DEFLATE与实际显式EPUBCheck 5.4.0零fatal/error/warning/usage、路径/filename/版本/新报告一致；另15份XHTML完整字节、30项Python自测通过。不是96导出/真实书籍，旧779/1、792/3和专项失败均保留，不称所有自然异常/真实IME、Mac或阅读器已验收。完整生产408文件/1,877,924,700bytes已复制及逐文件SHA-256/bytes复核；私有仓库发布正核对，凭据/书籍/导出/trace/会话不上传。
 
 此前 [128 MiB累计实际解压](docs/ZIP-TOTAL-ACCEPTANCE.md) / [64 MiB压缩包](docs/ZIP-ARCHIVE-ACCEPTANCE.md) / [压缩比修复](docs/ZIP-RATIO-ACCEPTANCE.md) / [PC文件筛选](docs/FILE-FILTER-ACCEPTANCE.md) / [ZIP单条目大小](docs/ZIP-SIZE-ACCEPTANCE.md) / [ZIP数量](docs/ZIP-ENTRY-ACCEPTANCE.md) / [搜索扫描](docs/SEARCH-SCAN-ACCEPTANCE.md) / [CSS展开](docs/CSS-EXPANSION-ACCEPTANCE.md) / [资源预算](docs/PREVIEW-RESOURCE-ACCEPTANCE.md) / [单章边界](docs/CHAPTER-LIMIT-ACCEPTANCE.md) / [真实书籍结果](docs/EXTERNAL-EPUB-ACCEPTANCE.md) 分别记录。安全预算不放宽；大PNG未用于预览，峰值内存/大像素、真实配额/长期存储、阅读器/输入法/Mac和自然异常仍待验收。环境重启后的新证据全部只存本机磁盘，独立脚本入Git但书籍/导出/trace/会话不上传，历史不能代替本轮结果。
 
 此前 [PC展开源码折叠](docs/SOURCE-FOLDS-ACCEPTANCE.md) 与 [大资源压缩权衡](docs/EXPORT-COMPRESSION-ACCEPTANCE.md)另记录；>1 MiB实际条目较低压缩匹配等级可能使包更大，预算不变。
 
-此前 [选中当前源码行](docs/SOURCE-LINE-SELECTION-ACCEPTANCE.md)、[只读源码选区统计](docs/SOURCE-SELECTION-ACCEPTANCE.md)与历史映射统计异常修复已交付。下一批ZIP文件名身份修复仍隔离，18核心/构建与27Python自测通过，3浏览器/最终工具未执行；不计入本批基线，文件名中的U+FEFF是名字字符，不是文本编码前缀。
+此前 [原UTF-8 BOM保真](docs/SOURCE-BOM-ACCEPTANCE.md)、[选中当前源码行](docs/SOURCE-LINE-SELECTION-ACCEPTANCE.md)、[只读源码选区统计](docs/SOURCE-SELECTION-ACCEPTANCE.md)与历史映射统计异常修复已交付。本批早期ZIP名字`050021e`主线417/260通过而生产779过1败；正文`4ebfcbb`主线423/265通过而生产792过3败。原输出/trace与诊断均保留，后续真实完整通过不改写这些历史结果。名字中的U+FEFF是名字字符，不是文本编码前缀。
+
+frame身份修复`c6987c5`保留选择/缩放时的frame，仅新完整文档换浏览上下文；认证位置快照后再替换，晚回复/切章取消，未放宽CSP或书内权限。独立 [工具调用目录](docs/EPUBCHECK-INVOCATION-ACCEPTANCE.md)修复`2a47415`保留严格实际报告身份/版本/诊断，不编辑错误报告或过滤/降版。下一批只读路径提示仍隔离，最新组合版本尚未验收，不计入429/271/813。
 
 阶段状态、已完成能力、历史补测记录、限制及下一步建议见 [项目进展与后续计划](./docs/PROJECT-STATUS.md)。
 
@@ -76,6 +78,7 @@ npm run dev
 - 导出前检查 manifest 资源、XHTML、内部链接/id 和 CSS 资源引用；错误阻止导出，警告需确认。
 - 检查结果中的 XHTML/CSS 文件路径可点击，打开相关源码进行手动修复；移动端切到代码视图。缺失文件、二进制资源与包元数据标记为不可编辑，不猜测错误字符位置；修改后需重新检查。
 - 未修改文件的解压后内容原样保留，按原路径重新打包；`mimetype` 位于首条目且不压缩。不会写入预览用 data URL、消息桥或节点标记。
+- ZIP本地/中央头的UTF-8名字完整保留，包括开头U+FEFF，不吞成文本BOM，不trim/NFC/大小写合并路径；两头名字必须一致、原JSZip身份/路径安全/物理记录与字节预算仍核对。当前没有不可见名字的人类可视化保证，ZIP合法也不代表EPUB规范或所有阅读器兼容，见 [名字契约](docs/ZIP-NAME-IDENTITY-ACCEPTANCE.md)。
 - 生成导出后重新检查ZIP预算；重新压缩使部分条目超过既有压缩比时，仅这些条目改为不压缩STORE，至多再生成一次并检查全部上限。可能增加包大小，最终仍超限则拒绝下载，不放宽输入限制或改原资源字节；不是任何输入都能无条件导出的保证。
 - 大于1 MiB的实际导出条目采用DEFLATE level4，其余level6，mimetype仍STORE；减少长匹配搜索但可能使包更大。仍核对全部输出预算，越界拒绝并保留修改/资源/草稿，不自动调整等级或删除内容。压缩表示本来不保真，未保证所有原可导出的书在新表示下都能导出；详见 [压缩策略](docs/EXPORT-COMPRESSION-ACCEPTANCE.md)。
 - “修改清单”按阅读顺序及 manifest 顺序列出当前已修改的文件，显示原始/当前 UTF-16 字符数，点击打开源码；恢复原始内容后自动移出清单。它不是逐行差异视图，不包含未提交阅读侧文字，也不会自动还原文件。
@@ -116,6 +119,8 @@ npm run dev
 - 仅支持 UTF-8 文本、单一 rendition、XHTML 阅读顺序；不支持 EPUB 2、固定版式、加密/DRM、字体混淆、ZIP64 或多卷 ZIP。
 - 图片预览支持 PNG/JPEG/GIF/WebP/AVIF。SVG、音视频、条件 CSS `@import` 和部分特殊 XHTML/CSS 暂不参与预览，导出保留原资源。含 `xml:base` 的章节不提供预览；基础检查提示需另行验证。
 - iframe 使用非同源沙箱，不执行书内脚本、不访问主页面或本地草稿数据库、不访问外部网络。仅运行由每次预览独立 nonce 授权的编辑器消息桥；消息需核对来源窗口、隔离源、当前加载标识及节点/链接范围，不接受源码修改命令。外部图片/字体/样式不加载；书内资源转换为受控 data URL，以兼容隔离源，导出仍使用原文。独立 XHTML 模式继续使用编辑器默认样式，不加载图片和书内 CSS。
+- 完整预览正文经受控inert template传入，再由同一nonce桥一次接回原body、沿用原load/init就绪流程；不截断、虚拟化或删除资源，也不把模板/派生DOM回写源码。准备新文档时旧frame隐藏且旧认证退休、不先导航到空srcdoc；书内template与伪造标记没有新增许可。有限大章专项不代表固定响应时限、低配或峰值内存保证，见 [接入契约](docs/PREVIEW-BODY-BATCH-ACCEPTANCE.md)。
+- 每份完整新预览使用独立frame身份，选择/缩放不重载；替换前仅取一次严格认证的只读位置快照，旧普通消息不能编辑/导航，后续输入/切章取消旧请求。无响应时只作一次有界的最后metadata回退、不保证精确像素，不改源码/草稿格式或增加书内权限，见 [身份契约](docs/PREVIEW-FRAME-GENERATION-ACCEPTANCE.md)。完整主线回归及本轮独立输出检查通过，真实低配/长期表现仍待验收。
 - 单次预览中资源 URL 的累计处理上限为 1600 万字符，重复图片和 CSS 导入也计入预算；单个资源编码前先检查预计大小。超限停止该章预览，可备份源码或切换其他章节；不删除资源或改变导出字节。正常导出仍要求当前预览同步，并执行全书检查。
 - 预览资源预算不是最终HTML/像素/峰值内存上限；导入CSS的已重写URL核对也会保守计数，新预览重新计数，缓存不豁免重复引用。资源预算超限但源码仍在草稿大小范围内时，可保存并恢复完整源码/原书，与“单章源码超过100万”不能保存不同。先备份，再明确减少引用或修正CSS可恢复预览，不会自动删资源；详见 [合成资源预算验收](docs/PREVIEW-RESOURCE-ACCEPTANCE.md)。
 - 压缩包上限 64 MiB、单条目解压上限 24 MiB、总解压上限 128 MiB、条目上限 3000，并限制异常压缩比例。单章/CSS 编辑上限 100 万字符；XML 结构检查有节点和深度限制，预览 CSS 导入展开也有数量与总大小限制。

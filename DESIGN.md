@@ -1,8 +1,14 @@
 # EPUB 双视图编辑器设计文档（MVP）
 
-状态（2026-10-05）：MVP 编辑闭环及阶段A/B/C本地草稿/失败提示已落地，继续PC效率与安全增强。原UTF-8 BOM序列化保真已完成完整验收，不改解码/草稿表示/依赖/数据库/安全上限；源码行选择、只读统计/历史映射修复已交付。下一批ZIP名字身份仍隔离，不计入本批。有限真实样本、多章搜索/草稿/独立引擎已有记录，完整阅读器、真实输入法/Mac、配额/长期存储、低配/峰值内存仍待人工验收；不把明确统计栈归因为所有历史React/Firefox/测量循环自然异常已解释。启动及限制见 [README.md](./README.md)，完整进展/验证见 [PROJECT-STATUS.md](./docs/PROJECT-STATUS.md)。
+状态（2026-10-05）：MVP 编辑闭环及阶段A/B/C本地草稿/失败提示已落地，继续PC效率与安全增强。原UTF-8 BOM序列化保真/源码行选择/只读统计及历史映射修复已交付；当前ZIP名字身份及完整预览正文批量接入已集成、完整验收中，不改文本表示/依赖/数据库/安全预算。有限真实样本、多章搜索/草稿/独立引擎已有记录，完整阅读器、真实输入法/Mac、配额/长期存储、低配/峰值内存仍待人工验收；不把明确统计栈归因为所有历史React/Firefox/测量循环自然异常已解释。启动及限制见 [README.md](./README.md)，完整进展/验证见 [PROJECT-STATUS.md](./docs/PROJECT-STATUS.md)。
 
 ## 1. 产品目标
+
+完整正文预览接入：在createPreviewDocument的已安全派生DOM上，先收集真实节点/书内链接身份Set，再把全部正文子节点移入唯一trusted inert template；同一nonce桥在正文末一次replaceWith(fragment)、保留原body及属性，并在loading期间首layout触发正常资源生命周期，之后仍原load/init/preview-ready/位置握手。不截断/虚拟化/延后省略内容或资源，不将预览DOM/传输壳回源；未知raw data/nonce属性仍不复制，书内template的inert子树若使原严格映射数不一致仍拒绝，不新增书内脚本/同源/CSP权限。ReadingPreview初始无prepared不建空iframe，刷新准备期间保留旧完整srcdoc但隐藏且旧普通认证无效，发布新prepared才加载新完整文档；原去抖/版本/源窗口/origin/channel校验不变，见 [接入契约](docs/PREVIEW-BODY-BATCH-ACCEPTANCE.md)。
+
+每份完整预览的frame身份：iframe key绑定prepared文档nonce，只有完整新文档换新的浏览上下文，单纯选择/zoom不重载。父组件scroll/anchor/选择/zoom/导航沿用，替换前同一nonce桥返回一次当前真实位置快照（未初始化返回null）；旧普通监听已退休，仅为同组件/输入的精确旧Window/origin/channel/request接受原scroll/anchor预算内只读metadata，不调用父回调/编辑/导航或当普通预览事件。回应或1秒有界fallback后撤销监听/定时器、再prepare新完整文档，后续输入/组件退休取消、解析后再核对active；fallback只用最后认证metadata、不重试/无限阻塞或承诺无响应仍精确像素。没有新书内权限/DOM回源/数据库字段，保持原load/init与5秒/2px等验收，临时诊断不合入；专项结果不等所有Firefox/自然异常根因闭环，见 [frame身份契约](docs/PREVIEW-FRAME-GENERATION-ACCEPTANCE.md)。
+
+ZIP文件名身份：inspectZip中央与本地头均使用fatal UTF-8/ignoreBOM=true，名字是完整payload而非文本编码前缀，保留开头U+FEFF；不trim/NFC/大小写转换。仅目录冲突规则沿用去一个尾斜杠作canonical，路径/非法UTF-8/本地名字不符/全部预算仍在JSZip前拒绝，后续实际与unsafeOriginalName一致性/逐条长度CRC不改。文本sourceEncoding的保留原前缀规则独立，不能把书内源码ignoreBOM设为true或加草稿字段；不新增同形/不可见字符显示保证，见 [名字契约](docs/ZIP-NAME-IDENTITY-ACCEPTANCE.md)。
 
 原UTF-8 BOM保真：默认TextDecoder隐藏原编码前缀，当前源码、schema1草稿/偏移、解析和显示统计不变。encodeSourceUtf8先按原source编码全部payload，再仅根据原bytes首3个是否EF/BB/BF恢复一次前缀；source实际U+FEFF不得吞/合并，不以payload首字符猜编码。原EPUB未改条目保留原bytes，修改条目最终编码含前缀后选等级/生成/inspectZip；App当前文件备份和单独XHTML下载从book路径原bytes或独立origin/candidate取得前缀，新项目不复用旧身份，无原前缀不补，未提交阅读文字不传原bytes。不改字段/修写旧选区/原预算或错误拒绝，见 [BOM契约](docs/SOURCE-BOM-ACCEPTANCE.md)。
 

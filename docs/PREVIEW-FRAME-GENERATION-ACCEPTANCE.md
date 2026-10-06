@@ -1,4 +1,4 @@
-# 预览文档与独立 frame 身份（专项通过，完整回归待验收）
+# 预览文档与独立 frame 身份（完整验收通过）
 
 日期：2026-10-05，基于`4ebfcbb`。main 423核心/265开发首轮通过；完整生产实际**792过3败**（11.1分钟），Firefox的64 MiB正向与24 MiB正向/负向各超过原90秒总时限。原百万章本轮通过不能冲销其他失败、完整验收仍阻塞。311完整输出/日志1,869,817,230bytes已逐文件SHA-256/bytes复核，`.last-run`仍failed、三trace不覆盖；开发106输出/核心日志625,751,261bytes另清单保留。
 
@@ -36,3 +36,9 @@ python3 scripts/verify-zip-total.py test-results-production --epubcheck-jar="$HO
 ```
 
 如果指定新的`--output`，独立工具必须指向同一新输出；没有JAR仅bytes检查，未运行方法不当通过。正式完整开发/生产/最终新输出工具尚未执行；真实IME/Mac/阅读器、长期存储/配额、低配/峰值内存与其他自然异常仍待验收，只有实际遇限额才记录。
+
+署名独立提交`c6987c5`安全快进main，原未提交6份文档保留、临时probe/配置/依赖链接未合入；新main**45文件/429完整单元、构建与30Python首轮通过**（54.76秒/2.901秒），没有skipped/失败。完整开发Chromium原6 workers/fullyParallel/零重试实际**271项首轮通过**（3.8分钟），本机独立`preview-generation-main-development`的passed状态/日志保留；随后才启动每次构建/独立4173不复用的完整生产，输出`preview-generation-main-production`，结果待通知。最终新输出独立工具/归档/交付仍待执行，旧792/3/779/1与所有专项失败另留、不泛称全部根因已解释；Private远端仍a49a941。
+
+该轮完整生产实际**813项首轮通过**（10.8分钟），无skipped/失败，仍原6 workers/fullyParallel/零重试/全部5秒与90秒条件、每次构建/4173不复用，不借专项重叠累计。开发106完整输出/核心和开发日志625,751,196bytes已复制/逐文件SHA-256与bytes双重复核保留，生产新输出的七类独立bytes/实际5.4.0正在执行、结果待通知。旧779/1/792/3与所有专项失败仍另留；工具/最终归档/Private推送尚未完成，真实IME/Mac/阅读器、长期存储与自然异常仍保留。
+
+最终本轮七类**96完整EPUB（48新导出+48完整原输入）**独立全bytes/PNG/CRC/完整DEFLATE EOF/OPF/CRLF/唯一补丁及实际显式5.4.0四类全零/新报告/绝对路径/filename/版本一致全部通过；另15XHTML全bytes，无效备份/下报ZIP不作Java输入，其他ZIP仅浏览器bytes不借旧规范结果。完整生产408输出/报告/日志1,877,924,700bytes已复制及逐文件SHA-256/bytes双重复核留本机`preview-generation-main-final/manifest.json`，passed状态保留，所有旧失败另留。完整主线429/271/813及构建、30Python不与专项重叠累计；验收记录随本批提交，Private发布须另核对实际ref/隐私，版本仍0.3.0、未改依赖/数据库/安全预算，没有真实限额记录。

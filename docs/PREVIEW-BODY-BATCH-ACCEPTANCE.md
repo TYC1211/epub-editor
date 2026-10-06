@@ -1,4 +1,4 @@
-# 完整预览正文批量接入（专项通过，完整回归待验收）
+# 完整预览正文批量接入（完整验收通过，历史失败保留）
 
 日期：2026-10-05，基于`050021e`。主线779过1败、全部失败输出/trace/382文件工具归档完整保留。一次简单iframe空白导航优化原安全/位置/重入/章边界专项74过1败，失败为新fixture的跨源DOM探针发出WebKit native Sandbox pageerror；改成frame有效origin=null、6新测试与完整75专项通过（47.8秒）。没有降低并行或过滤任何异常。Blob transport又5过1败不采用，不能据此称原大章问题已闭环。
 
@@ -19,5 +19,28 @@ head阶段探针已定位区间：大srcdoc属性发布后37–102ms head开始�
 再补第3新浏览器首轮**三引擎3败**，首夹具误认为书内template经XML DOMParser后可进入原受控复制：原`buildPreviewReport`不包含模板content子树的`querySelectorAll`先与strict源码节点数不符，三份真实trace均明确“预览节点与源码映射不一致。”，并非新桥错误执行或吞正文。保留失败`preview-body-batch-template-spoof`，不为它放宽原结构mapping或复制规则。只改新测试为精确验证这一现有拒绝、frame/反向编辑/导出均不可用、完整源/历史/页面标题不变，再载入没有不支持template的原nonce/transport lookalike flags，要求raw属性剥离、trusted完整正文/合法native点击与源码未变。该场景只作安全/源码回归，不作EPUBCheck输入。
 
 修正后重新构建，三引擎新9+原75完整专项**84通过**（52.7秒），不与81专项重叠累计。这次新6导出+6完整原输入也重新独立全字节/实际显式5.4.0全零与新报告核对，28Python自测（含固定source/patch/CSS散列）复验通过，mock不是实际Java。39完整输出/报告/日志6,632,691bytes逐文件SHA-256/bytes复核保留本机`preview-body-batch-targeted-final-manifest.json`；所有早期失败另留，不上传真实书籍/输出/trace/探针/临时配置或依赖链接。候选可进入main完整回归，尚未称完整验收/交付、原timeliness所有根因已解释或所有自然异常已修。
+
+署名独立提交`4ebfcbb`安全快进main，原未提交文档保留；新main**44文件/423完整单元、构建首轮通过**（54.40秒），28Python另复验通过（2.853秒），无skipped/失败。完整开发Chromium **265项首轮通过**（3.7分钟），原6 workers/fullyParallel/零重试/时限不改，`.last-run` passed与新本机输出保留。另一次CodeMirror测量循环告警未致失败、无归因栈，未混同其他自然异常或称全已修。
+
+随后完整生产实际**792过3败**（11.1分钟），三Firefox大ZIP场景原90秒总时限失败，百万章这次通过不冲销其他失败/原779/1。三trace最后iframe-ready原5000ms请求无完成回复，之前父同步badge正常约301–361ms，正在隔离比较新文档对应独立frame身份、不直接归因压缩慢。311生产输出/日志1,869,817,230bytes逐文件SHA-256/bytes清单、failed状态及三trace保留；106开发输出/核心日志625,751,261bytes另留。
+
+最终工具首轮严格拒绝实际5.4.0错误相对路径，6报告+日志41,295bytes另复制核对保留；实际cwd对照证实问题。工具修复`2a47415`安全集成：只改Java目录/精确basename及相对报告按实际cwd核对，仍严格版本/全零/filename/绝对身份/新报告，不放宽或编辑错误报告。30Python及本轮七类**96完整EPUB（48导出+48完整原输入）**独立全bytes与实际5.4.0通过，另15XHTML全部bytes，408完整输出/报告/日志1,870,492,841bytes复制/逐文件SHA-256/bytes复核、failed与3trace保留。旧产品上的frame新6契约1过5败另保留，只改frame key的候选安全/位置/大ZIP专项运行中；未集成/称完整交付或所有根因已解释，版本仍0.3.0、Private远端a49a941不变。
+
+后续 [独立frame与位置快照](PREVIEW-FRAME-GENERATION-ACCEPTANCE.md)的`c6987c5`已安全快进main：只-key专项110过1败、受控延迟位置报告1过2败仍保留，认证位置快照后120三引擎专项与追加3切章/新30完整EPUB独立bytes及实际5.4.0通过。新main429完整单元/271完整开发及构建首轮通过，30Python另通过；随后完整生产重新构建/原6 workers/fullyParallel/零重试/独立4173不复用运行中，最终新工具/归档/交付待验收，不以专项或预计数冲销旧792/3/779/1。
+
+随后实际**813项完整生产首轮通过**（10.8分钟），无skipped/失败，原5秒/90秒/并行/全部条件不改。这次七类**96完整EPUB（48新导出+48完整原输入）**独立全bytes与显式实际5.4.0四类全零/新报告/绝对路径/filename/版本一致通过；另15XHTML全bytes。408输出/报告/日志1,877,924,700bytes完整复制及逐文件SHA-256/bytes双重复核留本机`preview-generation-main-final`，passed状态保留。429/271/813/构建及30Python是本轮完整基线，不与专项累计；旧失败全部另留、不称所有自然根因闭环，Private发布须另核对。
+
+## 复验方法
+
+主线可用已提交的正常生产配置重验，临时5193配置只用于上述隔离比较，不依赖或提交它：
+
+```bash
+npm test -- tests/previewBodyBatch.test.ts tests/previewFrameRendering.test.ts tests/previewBridge.test.ts
+npm run test:e2e:production -- tests/browser/previewBodyBatch.spec.ts tests/browser/previewFrameNavigation.spec.ts tests/browser/previewParsingLifecycle.spec.ts tests/browser/readingPosition.spec.ts tests/browser/previewBridge.spec.ts tests/browser/chapterLimits.spec.ts --reporter=dot
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -p 'verify*_test.py'
+python3 scripts/verify-source-display.py test-results-production --scenario=body-batch --epubcheck-jar="$HOME/.local/opt/epubcheck-5.4.0/epubcheck.jar"
+```
+
+如果浏览器用`--output`保留本轮独立输出，最后一条须改成同一新目录；不要用历史同名文件替代。工具默认未给JAR只核对bytes，不称规范通过；显式5.4.0必须新报告/绝对路径/filename/版本一致、零fatal/error/warning/usage。大型完整浏览器和外部工具分开运行，专项与完整重叠不累计；不存在导出或缺引擎时验证器拒绝，`-O/PYTHONOPTIMIZE`也拒绝，mock不计实际Java。这些命令是复验方法，不把未运行命令计作本轮通过。
 
 真实sandbox/CSP/字体资源/ID与URL导航/位置/跨章重入/草稿及全套待验收，临时phase探针不合入，不借前批通过数或诊断重叠累计。输出只留本机、不上传，真实IME/Mac/阅读器/低配内存与自然长期存储等持续待验收；只实际限额才记续接点。

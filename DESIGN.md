@@ -1,8 +1,10 @@
 # EPUB 双视图编辑器设计文档（MVP）
 
-状态（2026-10-05）：MVP 编辑闭环及阶段A/B/C本地草稿/失败提示已落地，继续PC效率与安全增强。原UTF-8 BOM序列化保真/源码行选择/只读统计及历史映射修复已交付；当前ZIP名字身份及完整预览正文批量接入已集成、完整验收中，不改文本表示/依赖/数据库/安全预算。有限真实样本、多章搜索/草稿/独立引擎已有记录，完整阅读器、真实输入法/Mac、配额/长期存储、低配/峰值内存仍待人工验收；不把明确统计栈归因为所有历史React/Firefox/测量循环自然异常已解释。启动及限制见 [README.md](./README.md)，完整进展/验证见 [PROJECT-STATUS.md](./docs/PROJECT-STATUS.md)。
+状态（2026-10-06）：MVP编辑闭环及本机草稿/失败提示已落地，继续PC效率与安全增强。原UTF-8 BOM/源码行选择/统计与ZIP名字身份/完整正文/frame身份快照已交付，完整主线429/271/813通过；下一批只读部分不可见路径提示已安全集成、新main442完整单元/275完整开发/构建通过，但完整生产823过2败（WebKit百万章预览5秒）仍在定位，不称新交付。不改文本表示/依赖/数据库/安全预算；完整阅读器、真实输入法/Mac、配额/长期存储、低配/峰值内存仍待人工验收，不称所有历史React/Firefox/测量循环自然异常已解释。启动及限制见 [README.md](./README.md)，完整进展/验证见 [PROJECT-STATUS.md](./docs/PROJECT-STATUS.md)。
 
 ## 1. 产品目标
+
+PC部分不可见路径提示：`filePathDisplay`仅转义固定22个BMP格式/方向字符为大写`\uXXXX`，原Unicode spelling/真实路径键不规范化。`BookFileList`按spine/manifest元数据缓存派生完整路径、basename与标示数量，使用React普通文本/bdi与当前完整code说明；不读取源/bytes，不把显示串送给onOpenFile/筛选/草稿/ZIP。原title、raw查询trim/toLowerCase/includes、顺序/编号/暂停保护保留，隐藏当前文件仍有说明；不是全Unicode同形检测/所有UI防方向伪装或名字兼容保证，无重命名/迁移/新数据库字段或额外书内权限，见 [路径提示契约](docs/FILE-PATH-VISIBILITY-ACCEPTANCE.md)。
 
 完整正文预览接入：在createPreviewDocument的已安全派生DOM上，先收集真实节点/书内链接身份Set，再把全部正文子节点移入唯一trusted inert template；同一nonce桥在正文末一次replaceWith(fragment)、保留原body及属性，并在loading期间首layout触发正常资源生命周期，之后仍原load/init/preview-ready/位置握手。不截断/虚拟化/延后省略内容或资源，不将预览DOM/传输壳回源；未知raw data/nonce属性仍不复制，书内template的inert子树若使原严格映射数不一致仍拒绝，不新增书内脚本/同源/CSP权限。ReadingPreview初始无prepared不建空iframe，刷新准备期间保留旧完整srcdoc但隐藏且旧普通认证无效，发布新prepared才加载新完整文档；原去抖/版本/源窗口/origin/channel校验不变，见 [接入契约](docs/PREVIEW-BODY-BATCH-ACCEPTANCE.md)。
 

@@ -1,4 +1,4 @@
-# 部分不可见文件路径提示（专项通过，完整回归待验收）
+# 部分不可见文件路径提示（专项通过，完整生产2失败，未交付）
 
 日期：2026-10-05–06，独立`work/file-path-visibility`原基于ZIP名字身份`050021e`，现安全接入完整交付main`b10b54b`。main429完整单元/271完整开发/813完整生产/构建及30Python、七类96完整EPUB实际5.4.0和15XHTML全bytes通过，验收提交3abdbfc与发布记录b10b54b已原生Git推送/核对Private及署名。此路径组合版本尚未验收，旧13/28不能代替新测试，所有旧失败仍留。
 
@@ -37,3 +37,13 @@ ZIP名字真实区分通过后，开头U+FEFF在原侧栏标签中仍不可见�
 本轮专项**6新导出+6完整原输入**独立全11条目bytes/PNG/CRC/完整DEFLATE EOF/OPF8manifest2spine/4处CRLF/唯一前缀名CSS补丁及实际显式5.4.0四类全零/新报告/绝对路径/filename/版本一致通过；不是12导出/新增真实书籍，与zip-names同合成数据复用不增加样本。13文件组别书仍仅基础检查/浏览器界面、没有另导出/Java。**30输出/报告/日志139,037bytes**已完整复制、逐文件SHA-256/bytes前后与二次复核留本机`file-path-display-targeted-final/manifest.json`，passed状态保留。
 
 可进入main完整回归；仅将本次已验收10文件的精确tree差异基于已交付b10b54b建独立署名功能提交，原WIP/隔离合并历史继续保留、不强推或带入main。临时配置/node_modules/证据/会话不提交，版本仍0.3.0、依赖/数据库不改；完整单元/构建/开发/生产及最终本轮新输出工具/归档/Private交付尚待验收，专项与全套不累计、实际遇限额才记录。
+
+独立署名功能提交`89eee43`安全快进main，精确tree与已验收候选一致、原README/状态修改保留，不含WIP历史或本机文件。新main**47文件/442完整单元、构建及31Python首轮通过**（93.75秒/5.691秒），无skipped/失败；完整开发Chromium原6 workers/fullyParallel/零重试已启动，独立新输出`file-path-display-main-development`，结果待通知。完整生产/最终本轮新输出独立工具/归档与Private交付仍待验收，不借专项或前批429/271/813称通过，版本仍0.3.0。
+
+随后实际**275项完整开发Chromium首轮通过**（5.8分钟），无skipped/失败，原6 workers/fullyParallel/零重试与全部条件不改；111输出/核心及开发日志625,767,060bytes完整复制及逐文件SHA-256/bytes双重复核留本机`file-path-display-main-development-final/manifest.json`，passed状态保留。完整生产重新构建后按原6 workers/fullyParallel/零重试/4173不复用启动，独立新输出`file-path-display-main-production`；生产结果/最终新工具/归档/Private交付待验收，不与专项/旧基线重叠累计、不改写所有历史失败。
+
+完整生产首轮实际**823通过/2失败**（15.4分钟），两失败均WebKit：`chapterLimits.spec.ts:106`合法等长编辑后原5秒预览仍旧文字，`:138`独立XHTML百万章初始5秒未找到目标；不称825通过/交付、没有自动重试/降并行/延长时限/减少正文资源。329完整输出/2trace/日志1,887,811,032bytes完整复制并逐文件SHA-256/bytes双重复核归档`file-path-display-main-production-first-failure`，failed状态不改；本轮八类新输出独立bytes/实际显式5.4.0另运行中，即使通过也不能冲销这两浏览器失败。Private远端仍b10b54b/前批429/271/813，下一项复制路径WIP继续隔离；接着只读分析实际trace、必要时隔离探针定位，不直接重跑碰通过或声称路径显示/所有自然异常根因已解释。
+
+本轮八类**108完整EPUB（54新导出+54完整原输入）**独立全bytes/PNG/CRC/完整DEFLATE EOF/OPF/CRLF/唯一补丁及实际显式5.4.0四类全零/新JSON/绝对路径/filename/版本一致全部通过；另15XHTML全bytes，不能借小合成规范通过代替两个失败百万章或其他大ZIP。439完整输出/报告/2trace/日志/只读metadata 1,888,741,404bytes完整复制及逐文件SHA-256/bytes双重复核留`file-path-display-main-first-with-tools/manifest.json`，**failed**状态保留，不算108导出/新增真实书籍、不与专项12累计，仍未Private交付。
+
+原trace只读解引用显示after新frame分别在5秒失败回复后约329.233ms/715.810ms才含新/原目标，源码footer保持100万/v1或v0；两after均2004个locatable节点、未data-preview-ready且父frame hidden/busy。不将节点数当完整正文bytes、永久丢失或所有自然根因，trace未记录srcdoc属性也不能当空文档。main与原测试完全不改，在新隔离`work/preview-webkit-limit-diagnostic`准备默认关闭的数值阶段探针，分别观察源parse/build、位置快照/文档prepare、head/template接入/首layout/load/init；尚未运行/计诊断通过或修复，不缩减正文、资源、安全预算、5秒/90秒和6 workers。

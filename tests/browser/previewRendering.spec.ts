@@ -1,0 +1,80 @@
+import { expect, test, type Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import { createFixture, paths } from '../fixtures/book';
+import { bodyBatchSource, createBodyBatchFixture } from '../fixtures/previewBodyBatch';
+
+const reading = (page: Page) => page.frameLocator('iframe[title="阅读预览"]');
+const failures = new WeakMap<Page, string[]>();
+test.beforeEach(({ page }) => {
+  const errors: string[] = []; failures.set(page, errors);
+  page.on('pageerror', error => errors.push(error.stack ?? error.message));
+  page.on('console', message => { if (/update listener:|Cannot update a component.*while rendering/.test(message.text())) errors.push(message.text()); });
+});
+test.afterEach(({ page }) => { expect(failures.get(page)).toEqual([]); });
+async function ready(page: Page) {
+  await expect(page.locator('.sync-badge')).toHaveText('预览已同步');
+  await expect(reading(page).locator('html')).toHaveAttribute('data-preview-ready', 'true');
+  await expect(page.locator('.reading-frame')).toHaveAttribute('aria-busy', 'false');
+}
+async function backup(page: Page) {
+  const [download] = await Promise.all([page.waitForEvent('download'), page.locator('.history-actions').getByRole('button', { name: '源码备份', exact: true }).click()]); return readFile((await download.path())!, 'utf8');
+}
+async function book(page: Page, bytes: Uint8Array, marker = '批量原文😀') {
+  await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'rendering.epub', mimeType: 'application/epub+zip', buffer: Buffer.from(bytes) });
+  await expect(page.locator(`.book-files button.active[title="${paths.one}"]`)).toBeVisible();
+  // The identity may be the same in different projects, so wait for this input's
+  // actual unique paragraph before treating an old ready frame as a new one.
+  await expect(reading(page).locator('#batch-edit')).toHaveText(marker); await ready(page);
+}
+// CSSOM serializes these CSS keywords in canonical lowercase. Keep exact
+// expectations; do not fold the observed value or broaden it with a regex.
+async function rendering(page: Page, value: string) {
+  await expect(reading(page).locator('body')).toHaveCSS('text-rendering', value);
+  await expect(reading(page).locator('#batch-edit')).toHaveCSS('text-rendering', value);
+}
+
+test('the low-priority default hint retains the complete body, original inline metadata, native resources and authenticated bridge without source transactions', async ({ page }) => {
+  await page.goto('/'); await book(page, await createBodyBatchFixture()); await rendering(page, 'optimizespeed');
+  await expect(reading(page).locator('html')).toHaveCSS('text-rendering', 'optimizespeed');
+  const body = reading(page).locator('body');
+  await expect(body).toHaveAttribute('id', 'batch-body'); await expect(body).toHaveAttribute('class', 'batch-book'); await expect(body).toHaveAttribute('lang', 'zh-CN'); await expect(body).toHaveAttribute('dir', 'rtl');
+  await expect(body).toHaveCSS('font-size', '20px'); await expect(body).toHaveCSS('padding-left', '41px'); await expect(body).toHaveCSS('color', 'rgb(12, 23, 34)');
+  await expect(reading(page).locator('#batch-edit')).toHaveCSS('color', 'rgb(45, 110, 70)'); await expect(reading(page).locator('#batch-mixed')).toHaveText('保留加粗与 & 原文。');
+  await expect(reading(page).locator('table caption')).toHaveText('保留表格'); await expect(reading(page).locator('p')).toHaveCount(3);
+  await expect.poll(() => reading(page).getByAltText('测试图片').evaluate((element: HTMLImageElement) => element.naturalWidth)).toBe(1);
+  await expect(reading(page).locator('template')).toHaveCount(0); await expect(reading(page).locator('script')).toHaveCount(1); await expect(reading(page).locator('script')).toHaveAttribute('data-preview-bridge', 'true');
+  expect(await body.evaluate(() => window.origin)).toBe('null'); await expect(page.locator('.reading-frame')).toHaveAttribute('sandbox', 'allow-scripts');
+  expect(await backup(page)).toBe(bodyBatchSource); await expect(page.locator('.modified')).toHaveCount(0); await expect(page.getByRole('button', { name: '撤销', exact: true })).toBeDisabled();
+  await reading(page).locator('#batch-edit').click(); await expect(reading(page).locator('#batch-edit')).toHaveAttribute('data-selected', 'true'); await expect(page.getByRole('button', { name: '编辑文字', exact: true })).toBeEnabled();
+  expect(await backup(page)).toBe(bodyBatchSource);
+});
+
+test('book universal declarations, inherited html rules and later layers or inline important values override the default hint and remain exact editable CSS/source', async ({ page }) => {
+  await page.goto('/');
+  for (const variant of [
+    { label: 'universal', css: '* { text-rendering: auto; }', inline: '', expected: 'auto' },
+    { label: 'html', css: 'html { text-rendering: optimizeLegibility; }', inline: '', expected: 'optimizelegibility' },
+    { label: 'html-layer', css: '@layer book-rendering { html { text-rendering: geometricPrecision; } }', inline: '', expected: 'geometricprecision' },
+    { label: 'layer', css: '@layer book-rendering { body { text-rendering: optimizeLegibility; } }', inline: '', expected: 'optimizelegibility' },
+    { label: 'inline', css: 'body { text-rendering: auto; }', inline: '; text-rendering: geometricPrecision !important', expected: 'geometricprecision' },
+  ]) {
+    const marker = `${variant.label}批量原文😀`, source = bodyBatchSource.replace('批量原文😀', marker).replace('color:rgb(12,23,34)"', `color:rgb(12,23,34)${variant.inline}"`);
+    const css = '.accent { color: rgb(45, 110, 70); }\r\n' + variant.css;
+    await book(page, await createFixture({ [paths.one]: source, [paths.css]: css }), marker); await rendering(page, variant.expected); expect(await backup(page)).toBe(source);
+    await page.locator(`.book-files button[title="${paths.css}"]`).click(); await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.css); await ready(page);
+    expect(await backup(page)).toBe(css); await rendering(page, variant.expected);
+    await page.locator(`.book-files button[title="${paths.one}"]`).click(); await bookCurrent(page, marker); expect(await backup(page)).toBe(source);
+    await expect(page.locator('.modified')).toHaveCount(0); await expect(page.getByRole('button', { name: '撤销', exact: true })).toBeDisabled();
+  }
+});
+
+async function bookCurrent(page: Page, marker: string) { await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.one); await expect(reading(page).locator('#batch-edit')).toHaveText(marker); await ready(page); }
+
+test('standalone display keeps its existing restricted styling and full CRLF source while the hint survives selection and zoom without source history', async ({ page }) => {
+  await page.goto('/'); await page.getByLabel('选择 XHTML 文件').setInputFiles({ name: 'rendering.xhtml', mimeType: 'application/xhtml+xml', buffer: Buffer.from(bodyBatchSource) });
+  await expect(page.locator('.breadcrumbs strong')).toHaveText('rendering.xhtml'); await expect(reading(page).locator('#batch-edit')).toHaveText('批量原文😀'); await ready(page); await rendering(page, 'optimizespeed');
+  await expect(reading(page).locator('p')).toHaveCount(3); await expect(reading(page).locator('img')).toHaveCount(0); await expect(reading(page).locator('table caption')).toHaveText('保留表格');
+  expect(await backup(page)).toBe(bodyBatchSource); await reading(page).locator('#batch-edit').click(); await page.getByLabel('阅读缩放', { exact: true }).selectOption('125');
+  await expect(reading(page).locator('html')).toHaveCSS('zoom', '1.25'); await rendering(page, 'optimizespeed'); await expect(reading(page).locator('#batch-edit')).toHaveAttribute('data-selected', 'true');
+  expect(await backup(page)).toBe(bodyBatchSource); await expect(page.locator('.modified')).toHaveCount(0); await expect(page.getByRole('button', { name: '撤销', exact: true })).toBeDisabled();
+});

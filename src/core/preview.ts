@@ -97,6 +97,7 @@ export function buildPreviewReport(chapter: Chapter, context?: PreviewContext): 
     :root { color-scheme: light; }
     * { box-sizing: border-box; }
     body { margin: 0; color: #353c34; background: #fcfbf7; }
+    @layer epub-preview-rendering { :where(html) { text-rendering: optimizeSpeed; } }
     body { max-width: 650px; margin: auto; padding: 44px 48px 80px; font: 17px/2.05 Georgia, "Noto Serif CJK SC", "Songti SC", serif; overflow-wrap: anywhere; }
     img { max-width: 100%; height: auto; }
     [data-preview-notice="unsupported-svg"] { display: inline-block; max-width: 100%; margin: 12px 0; padding: 10px 14px; border: 1px dashed #a9b49e; border-radius: 6px; color: #617054; background: #f3f5ed; font: 14px/1.6 sans-serif; white-space: normal; }

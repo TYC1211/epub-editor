@@ -1,4 +1,4 @@
-# 默认预览的低优先级渲染提示（隔离专项通过，完整主线待验收）
+# 默认预览的低优先级渲染提示（完整验收通过，Private待推送）
 
 日期：2026-10-06，`work/preview-default-rendering-root`保留本地1149249继承自main事实记录334c5e9，尚未验收；真实Private交付仍b10b54b/429单元/271开发/813生产。路径提示89eee43的442单元/275开发/构建、31Python与八类108完整EPUB实际5.4.0/15XHTML通过，但完整生产823过2败（WebKit百万章编辑/初始预览5秒），失败/trace/439完整输出归档，不称交付或重跑覆盖。
 
@@ -33,6 +33,14 @@ body对照的canonical修正版随后实际**171三引擎专项及构建全部�
 四类本轮新**54完整EPUB（27导出+27完整原输入）**独立全bytes/PNG/CRC/完整DEFLATE EOF/OPF/CRLF/唯一源码补丁及显式实际5.4.0四类全零/新JSON/绝对路径/filename/版本一致实际全部通过；不算54导出或新增真实书籍，其他大ZIP及新UI夹具不借此规范通过。213完整输出/报告/日志1,754,871,598bytes完整复制、逐文件SHA-256/bytes前后及二次复核归档`preview-root-rendering-targeted-final/manifest.json`，passed状态保留，全部原失败仍另留。
 
 据该专项精确产品/测试tree只安全集成3文件（preview.ts默认根提示、新3浏览器与本契约），不带入本地1149249/d952430/WIP/probe历史、临时配置/依赖链接/证据，不覆盖main原事实记录。集成后仍需完整核心/开发/生产和八类本轮新输出工具及实际Private交付；目前版本0.3.0、依赖/数据库/安全预算不变，不将专项171当完整834或用54代替本轮完整108，也不称真实IME/Mac/字体/阅读器或固定性能合格。
+
+实际只3文件独立署名集成提交 **cd90720e1895386ccc5ce8ce1ec82c8c329dcf19**，父链仅main既有历史而不带WIP/probe；各文件tree与候选7fd7464一致、原main进展文件逐blob保持。完整新main单元/构建/Python后开发Chromium已按原6 workers/fullyParallel/零重试启动，结果待实际通知，后续完整生产/全八类新工具/归档及Private未执行。仅更新6份设计/进展/验收/人工文档，不改正在验收的产品/脚本/测试/配置，尚无完整交付或实际限额。
+
+新main实际**47文件/442完整单元、构建与31Python首轮通过**（54.49秒/2.972秒），**278完整开发Chromium首轮通过**（4.0分钟），无skipped/失败，原并行/零重试/全部条件不改。111输出/核心及开发日志625,767,071bytes完整复制及逐文件SHA-256/bytes双重复核归档`preview-root-rendering-main-development-final`，passed状态保留、不与专项442/171或body对照累计。完整正式生产已重新构建/独立4173不复用/原6 workers/fullyParallel/零重试启动，独立新`preview-root-rendering-main-production`，结果待通知；最终八类本轮新工具/归档及Private未执行，不称完整834/交付或借旧报告。
+
+正式生产实际**834完整三引擎首轮全部通过**（11.3分钟），每次新构建/独立4173不复用/原6 workers/fullyParallel/零重试/5秒与90秒/2px及全部完整正文/资源/历史/三表SHA-256/零异常条件不改，无skipped/失败。新完整main442/278/834/构建与31Python按各自范围通过，不与171专项、body对照或旧交付重叠累计，main原823/2与CSSOM162/9/诊断5/1等失败全部保留。八类本轮新输出独立bytes/实际显式5.4.0和15XHTML已另启动、待通知，最终全部归档/署名文档/原生Private推送与实际核对未完成，不借旧报告或称所有自然异常/真实字体/阅读器/IME/Mac与低配性能合格。
+
+八类本轮新**108完整EPUB（54导出+54完整原输入）**独立全bytes/PNG/CRC/完整DEFLATE EOF/OPF/CRLF/唯一补丁及实际显式5.4.0四类全零/新JSON/绝对路径/filename/版本一致实际全部通过，另15XHTML全bytes；不借旧输出、不算108导出/新增真实书籍。438完整生产输出/报告/核心及生产工具日志/原网络失败和只读预检记录**1,878,064,905bytes**完整复制及逐文件SHA-256/bytes双重复核归档`preview-root-rendering-main-final/manifest.json`，passed状态保留，111完整开发625,767,071bytes另归档。完整442/278/834/构建/31Python和工具实际通过后，仅6份进展/设计/README/契约/人工文档署名提交并原生Private推送，发布后还要真实核对远端完整SHA、Private和author/committer，当前尚未叫新交付；原失败与人工待验收限制不改写。
 
 ## 复验
 

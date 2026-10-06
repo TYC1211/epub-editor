@@ -1,8 +1,10 @@
 # EPUB 双视图编辑器设计文档（MVP）
 
-状态（2026-10-06）：MVP编辑闭环及本机草稿/失败提示已落地，继续PC效率与安全增强。原UTF-8 BOM/源码行选择/统计与ZIP名字身份/完整正文/frame身份快照已交付，完整主线429/271/813通过；下一批只读部分不可见路径提示已安全集成、新main442完整单元/275完整开发/构建通过，但完整生产823过2败（WebKit百万章预览5秒）仍在定位，不称新交付。不改文本表示/依赖/数据库/安全预算；完整阅读器、真实输入法/Mac、配额/长期存储、低配/峰值内存仍待人工验收，不称所有历史React/Firefox/测量循环自然异常已解释。启动及限制见 [README.md](./README.md)，完整进展/验证见 [PROJECT-STATUS.md](./docs/PROJECT-STATUS.md)。
+状态（2026-10-06）：MVP编辑闭环及本机草稿/失败提示已落地，继续PC效率与安全增强。路径提示与低优先根元素渲染提示已安全集成，新main442完整单元/278完整开发/834完整生产/构建首轮通过，31Python另通过；八类本轮新108完整EPUB/15XHTML工具及完整归档通过，Private待原生推送/实际复核，原823/2等失败全部保留。不改文本表示/依赖/数据库/安全预算或删正文资源；默认可选字距/连字可能变化，完整阅读器、真实输入法/Mac、配额/长期存储、低配/峰值内存仍待人工验收，不称所有历史自然异常已解释。启动及限制见 [README.md](./README.md)，完整进展/验证见 [PROJECT-STATUS.md](./docs/PROJECT-STATUS.md)。
 
 ## 1. 产品目标
+
+默认预览渲染提示：仅在已安全派生内置CSS首个作者级layer `epub-preview-rendering`中声明`:where(html) { text-rendering: optimizeSpeed; }`，零特异性根提示自然继承到body/段落，不在body直接specified值盖过书内html继承。书内universal/普通html与body规则、后续layer、inline/!important明确设置可覆盖；原CSS/资源数据、安全清理与全部处理预算不改，不新增原html inline属性支持或独立XHTML样式权限。仍完整正文一次接入与原首完整native layout/load/init/认证快照，原5秒/90秒/2px/6 workers断言不变；提示可改变默认可选字距/连字，不承诺旧默认像素排版、所有自然异常或低配性能已解决。源/草稿/ZIP不写提示、依赖/数据库/版本不变，见 [渲染契约](docs/PREVIEW-RENDERING-ACCEPTANCE.md)。
 
 PC部分不可见路径提示：`filePathDisplay`仅转义固定22个BMP格式/方向字符为大写`\uXXXX`，原Unicode spelling/真实路径键不规范化。`BookFileList`按spine/manifest元数据缓存派生完整路径、basename与标示数量，使用React普通文本/bdi与当前完整code说明；不读取源/bytes，不把显示串送给onOpenFile/筛选/草稿/ZIP。原title、raw查询trim/toLowerCase/includes、顺序/编号/暂停保护保留，隐藏当前文件仍有说明；不是全Unicode同形检测/所有UI防方向伪装或名字兼容保证，无重命名/迁移/新数据库字段或额外书内权限，见 [路径提示契约](docs/FILE-PATH-VISIBILITY-ACCEPTANCE.md)。
 

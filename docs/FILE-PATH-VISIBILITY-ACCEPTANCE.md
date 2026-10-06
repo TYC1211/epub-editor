@@ -1,4 +1,4 @@
-# 部分不可见文件路径提示（专项通过，完整生产2失败，未交付）
+# 部分不可见文件路径提示（完整验收通过，Private待推送）
 
 日期：2026-10-05–06，独立`work/file-path-visibility`原基于ZIP名字身份`050021e`，现安全接入完整交付main`b10b54b`。main429完整单元/271完整开发/813完整生产/构建及30Python、七类96完整EPUB实际5.4.0和15XHTML全bytes通过，验收提交3abdbfc与发布记录b10b54b已原生Git推送/核对Private及署名。此路径组合版本尚未验收，旧13/28不能代替新测试，所有旧失败仍留。
 
@@ -47,3 +47,11 @@ ZIP名字真实区分通过后，开头U+FEFF在原侧栏标签中仍不可见�
 本轮八类**108完整EPUB（54新导出+54完整原输入）**独立全bytes/PNG/CRC/完整DEFLATE EOF/OPF/CRLF/唯一补丁及实际显式5.4.0四类全零/新JSON/绝对路径/filename/版本一致全部通过；另15XHTML全bytes，不能借小合成规范通过代替两个失败百万章或其他大ZIP。439完整输出/报告/2trace/日志/只读metadata 1,888,741,404bytes完整复制及逐文件SHA-256/bytes双重复核留`file-path-display-main-first-with-tools/manifest.json`，**failed**状态保留，不算108导出/新增真实书籍、不与专项12累计，仍未Private交付。
 
 原trace只读解引用显示after新frame分别在5秒失败回复后约329.233ms/715.810ms才含新/原目标，源码footer保持100万/v1或v0；两after均2004个locatable节点、未data-preview-ready且父frame hidden/busy。不将节点数当完整正文bytes、永久丢失或所有自然根因，trace未记录srcdoc属性也不能当空文档。main与原测试完全不改，在新隔离`work/preview-webkit-limit-diagnostic`准备默认关闭的数值阶段探针，分别观察源parse/build、位置快照/文档prepare、head/template接入/首layout/load/init；尚未运行/计诊断通过或修复，不缩减正文、资源、安全预算、5秒/90秒和6 workers。
+
+随后探针/直接body和低优先body对照完整留证但不合入，最终 [低优先根元素提示](PREVIEW-RENDERING-ACCEPTANCE.md)的精确tree只3文件独立署名`cd90720`安全集成main，不带WIP/probe历史、不改本路径功能。根版442完整单元/171三引擎专项/构建及31Python和54完整EPUB独立bytes/实际显式5.4.0通过、213输出/报告/日志双重复核归档，但新main完整核心/开发刚启动，完整生产/八类本轮新工具/Private仍待实际执行。全部原失败不改写，不将171专项算完整834或54代替完整108，不称默认字距/连字或所有自然根因/真实IME、字体/阅读器、Mac和低配性能完全相同或合格。
+
+接着新main cd90720实际**442完整单元/278完整开发/构建与31Python首轮通过**，111完整输出/核心和开发日志625,767,071bytes双重复核归档；完整生产重新构建/4173独立不复用/原6 workers/fullyParallel/零重试已实际启动、待通知。全八类本轮新工具/最终归档与Private仍未执行，原823/2 failed输出/trace不改写，专项数不累计为完整834，完整交付仍待验收。
+
+随后正式生产实际**834完整三引擎首轮全部通过**（11.3分钟），原新构建/4173不复用/6 workers/fullyParallel/零重试/5秒与90秒/2px和全部bytes/历史/零异常条件不改，无skipped/失败；本轮完整442/278/834与构建和31Python通过，不与专项或前批累计。八类本轮新输出独立工具/显式实际5.4.0与15XHTML另已启动、待通知，最终归档和Private未完成；原823/2、CSSOM162/9、诊断5/1及更早失败证据保留，不称所有自然根因/真实IME、字体/阅读器、Mac和低配性能合格。
+
+本轮全八类新**108完整EPUB（54导出+54完整原输入）**独立全bytes及显式实际5.4.0四类全零/新JSON/实际绝对路径/filename/版本一致全部通过，15XHTML全bytes另通过，不借旧报告或算新增真实书籍/108导出。438完整生产输出/报告/核心及生产工具日志/原网络失败及只读预检记录1,878,064,905bytes完整复制与逐文件SHA-256/bytes双重复核归档`preview-root-rendering-main-final`，111开发625,767,071bytes另归档。完整442/278/834/构建与31Python和工具通过，6份文档接着署名提交/原生Private推送、实际复核后才记交付成功；原失败、专项不重复累计及人工限制保持。

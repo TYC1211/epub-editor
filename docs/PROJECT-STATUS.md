@@ -8,7 +8,7 @@
 
 ### 本批（2026-10-05–06）：ZIP 文件名身份与完整正文预览
 
-最新完整主线**429单元/271开发/813生产及构建首轮全部通过**，30Python另通过，本轮七类96完整EPUB独立bytes/实际5.4.0与15XHTML全bytes通过，完整证据归档。验收记录随本批提交，Private发布须另核对实际ref/隐私；旧失败不改写。下一批路径显示仍隔离、最新组合版本未运行，不计入本批通过。真实IME/Mac/阅读器、长期存储/自然异常及低配内存继续保留，尚未实际遇限额。
+最新完整主线**429单元/271开发/813生产及构建首轮全部通过**，30Python另通过，本轮七类96完整EPUB独立bytes/实际5.4.0与15XHTML全bytes通过，完整证据归档。验收记录`3abdbfc`已实际推送并复核Private、远端SHA及署名；旧失败不改写。下一批路径显示仍隔离、最新组合版本未运行，不计入本批通过。真实IME/Mac/阅读器、长期存储/自然异常及低配内存继续保留，尚未实际遇限额。
 
 - 独立`050021e`基于BOM交付/推送Private `a49a941`安全快进main、未推送。只让中央/本地ZIP头的UTF-8名字解码使用`fatal:true, ignoreBOM:true`，名字开头U+FEFF按真实名字字符保留，不将不同路径合并；不改书内文本BOM表示/序列化、JSZip实际/unsafeOriginalName核对、路径规则/预算/导出回退。
 - 原4个完整小STORE ZIP核心全部实际失败，日志仅本机`zip-name-first-core.log`；修复后18核心及构建通过，含真实前缀/普通名字、两方向头不符在JSZip前拒绝、NFC/组合/空格/大小写/内部FEFF不规范化，实际重复/目录冲突/不安全路径/fatal UTF-8仍拒绝、目录物理计费不作文件发布。原readZip最终名字保护仍在，不能泛称旧预检问题已经导致任意读取或保护全部绕过。
@@ -42,6 +42,7 @@
 - 上述主线完整生产实际**813项首轮全部通过**（10.8分钟），无skipped/失败，原6 workers/fullyParallel/零重试/5秒与90秒/全部断言不改，独立4173不复用及新passed状态/日志保留。这是真实新完整通过，旧779/1/792/3及各专项失败结论仍为历史；不称所有自然异常根因或低配/内存/真实阅读器已验收。开发106输出/核心与开发日志625,751,196bytes完整复制/逐文件SHA-256及bytes双重复核归档`preview-generation-main-development-final`；这批开发输出不借生产或历史Java当规范结果。本轮生产新输出七类独立bytes与实际5.4.0已启动，结果待通知，未启动路径浏览器或先行推送。
 - 私有仓库REST复核private=true/visibility=private、origin URL正确；远端ref首核对EOF，Git原HTTPS核对TLS握手失败，独立诊断github.com TLS EOF而api.github.com HTTP200、未发现代理配置，随后官方API实际ref仍a49a941。不是测试失败/真实限额或关闭TLS校验的理由；计划在最终工具/归档/署名文档后使用可用的官方Git对象API传输，并严格要求每个blob/tree/commit的SHA与本机Git一致、最后非force快进main，失败则不改remote ref/本地提交身份，不能提前当已推送。独立5173持久main进程PID1174669仍在正确cwd、本次HTTP200，不称长期可用性。
 - 本轮最终工具全部实际结束：正文12/ZIP名字12/BOM18/行选择12/选区12/折叠12/累计18共**96完整EPUB（48新导出+48完整原输入）**全条目bytes/PNG/CRC/完整DEFLATE EOF/OPF/CRLF/唯一补丁及显式实际5.4.0四类全零/新JSON/实际cwd解析后的绝对路径/filename/版本一致通过；另15XHTML全bytes，无效backup/下报ZIP不作Java输入，其他ZIP场景本轮仅浏览器原bytes检查。不借先前96或专项30累计/当新增真实书籍，mock不算Java。**408文件/1,877,924,700bytes**复制及逐文件SHA-256/bytes前后与二次复核留`preview-generation-main-final/manifest.json`，passed状态/日志保留，全部旧失败另留。署名进展提交/官方API准确发布正进行，路径浏览器尚未启动，迁移方法继续区分Git/OpenCode V2 JSON/IndexedDB本机草稿，不上传会话/秘密或真实书籍。
+- 署名验收提交**`3abdbfc3ee5e74fdd727e4cb7c3fd202aab9ffbd`**已通过原生`git push origin main`实际成功（a49a941→3abdbfc），随后`git ls-remote`核对完整SHA、GitHub REST核对private=true/visibility=private以及author/committer均`yingcheng tong <tyc1211@qq.com>`，本机main与origin/main一致、无未提交改动。此前TLS错误保留，但连接恢复后不需要/没有执行Git对象API替代方案，不修改证书校验、提交SHA或强推历史。推送日志本机保留，Git/OpenCode V2 JSON/IndexedDB仍分别迁移。下一批继续隔离路径提示，未执行/预计数量不算通过，尚未实际遇限额。
 - 开发结束后5173又实际拒绝连接，已用独立持久main开发进程重启并实际HTTP200，不把Playwright临时webServer当持续服务、不复用4173，非长期可用性验收。生产期间只在路径显示隔离树加强真实三表/原ZIP指纹与raw路径恢复断言，未执行浏览器/新构建、未更改本轮main产品；不干扰完整回归或计入423/265。
 
 ### 上一轮（2026-10-05）：原UTF-8 BOM序列化保真

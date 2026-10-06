@@ -42,3 +42,5 @@ python3 scripts/verify-zip-total.py test-results-production --epubcheck-jar="$HO
 该轮完整生产实际**813项首轮通过**（10.8分钟），无skipped/失败，仍原6 workers/fullyParallel/零重试/全部5秒与90秒条件、每次构建/4173不复用，不借专项重叠累计。开发106完整输出/核心和开发日志625,751,196bytes已复制/逐文件SHA-256与bytes双重复核保留，生产新输出的七类独立bytes/实际5.4.0正在执行、结果待通知。旧779/1/792/3与所有专项失败仍另留；工具/最终归档/Private推送尚未完成，真实IME/Mac/阅读器、长期存储与自然异常仍保留。
 
 最终本轮七类**96完整EPUB（48新导出+48完整原输入）**独立全bytes/PNG/CRC/完整DEFLATE EOF/OPF/CRLF/唯一补丁及实际显式5.4.0四类全零/新报告/绝对路径/filename/版本一致全部通过；另15XHTML全bytes，无效备份/下报ZIP不作Java输入，其他ZIP仅浏览器bytes不借旧规范结果。完整生产408输出/报告/日志1,877,924,700bytes已复制及逐文件SHA-256/bytes双重复核留本机`preview-generation-main-final/manifest.json`，passed状态保留，所有旧失败另留。完整主线429/271/813及构建、30Python不与专项重叠累计；验收记录随本批提交，Private发布须另核对实际ref/隐私，版本仍0.3.0、未改依赖/数据库/安全预算，没有真实限额记录。
+
+验收提交`3abdbfc3ee5e74fdd727e4cb7c3fd202aab9ffbd`已原生Git实际推送、随后独立核对远端main完整SHA、Private和author/committer署名。此前Git TLS错误仍保留，连接恢复后没有执行备用Git对象API传输/强推或更改SHA；此发布确认仅文档，不改变已验收产品。

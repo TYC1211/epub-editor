@@ -6,7 +6,7 @@
 
 ## 当前进展
 
-截至 **2026-10-06**，包版本 `0.3.0`。本批完成 [ZIP名字身份](docs/ZIP-NAME-IDENTITY-ACCEPTANCE.md)、[完整正文接入](docs/PREVIEW-BODY-BATCH-ACCEPTANCE.md)与 [frame身份/位置快照](docs/PREVIEW-FRAME-GENERATION-ACCEPTANCE.md)的完整主线验收：**429项完整单元、271项完整开发Chromium、813次完整生产三引擎及构建首轮全部通过**，原fullyParallel/6 workers/零重试/5秒与90秒断言不改。七类新输出共48份合成导出及48份完整原输入，独立全字节/CRC/DEFLATE与实际显式EPUBCheck 5.4.0零fatal/error/warning/usage、路径/filename/版本/新报告一致；另15份XHTML完整字节、30项Python自测通过。不是96导出/真实书籍，旧779/1、792/3和专项失败均保留，不称所有自然异常/真实IME、Mac或阅读器已验收。完整生产408文件/1,877,924,700bytes已复制及逐文件SHA-256/bytes复核；私有仓库发布正核对，凭据/书籍/导出/trace/会话不上传。
+截至 **2026-10-06**，包版本 `0.3.0`。本批完成 [ZIP名字身份](docs/ZIP-NAME-IDENTITY-ACCEPTANCE.md)、[完整正文接入](docs/PREVIEW-BODY-BATCH-ACCEPTANCE.md)与 [frame身份/位置快照](docs/PREVIEW-FRAME-GENERATION-ACCEPTANCE.md)的完整主线验收：**429项完整单元、271项完整开发Chromium、813次完整生产三引擎及构建首轮全部通过**，原fullyParallel/6 workers/零重试/5秒与90秒断言不改。七类新输出共48份合成导出及48份完整原输入，独立全字节/CRC/DEFLATE与实际显式EPUBCheck 5.4.0零fatal/error/warning/usage、路径/filename/版本/新报告一致；另15份XHTML完整字节、30项Python自测通过。不是96导出/真实书籍，旧779/1、792/3和专项失败均保留，不称所有自然异常/真实IME、Mac或阅读器已验收。完整生产408文件/1,877,924,700bytes已复制及逐文件SHA-256/bytes复核；验收提交`3abdbfc`已实际推送并复核远端SHA、署名及Private，凭据/书籍/导出/trace/会话不上传。
 
 此前 [128 MiB累计实际解压](docs/ZIP-TOTAL-ACCEPTANCE.md) / [64 MiB压缩包](docs/ZIP-ARCHIVE-ACCEPTANCE.md) / [压缩比修复](docs/ZIP-RATIO-ACCEPTANCE.md) / [PC文件筛选](docs/FILE-FILTER-ACCEPTANCE.md) / [ZIP单条目大小](docs/ZIP-SIZE-ACCEPTANCE.md) / [ZIP数量](docs/ZIP-ENTRY-ACCEPTANCE.md) / [搜索扫描](docs/SEARCH-SCAN-ACCEPTANCE.md) / [CSS展开](docs/CSS-EXPANSION-ACCEPTANCE.md) / [资源预算](docs/PREVIEW-RESOURCE-ACCEPTANCE.md) / [单章边界](docs/CHAPTER-LIMIT-ACCEPTANCE.md) / [真实书籍结果](docs/EXTERNAL-EPUB-ACCEPTANCE.md) 分别记录。安全预算不放宽；大PNG未用于预览，峰值内存/大像素、真实配额/长期存储、阅读器/输入法/Mac和自然异常仍待验收。环境重启后的新证据全部只存本机磁盘，独立脚本入Git但书籍/导出/trace/会话不上传，历史不能代替本轮结果。
 

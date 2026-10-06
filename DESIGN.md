@@ -1,12 +1,14 @@
 # EPUB 双视图编辑器设计文档（MVP）
 
-状态（2026-10-06）：MVP编辑闭环及本机草稿/失败提示已落地，继续PC效率与安全增强。路径提示与低优先根元素渲染提示已完整验收及Private交付7893335，新main442完整单元/278完整开发/834完整生产/构建、31Python与本轮108完整EPUB/15XHTML工具及归档通过，原823/2等失败保留。不改文本表示/依赖/数据库/安全预算或删正文资源；默认可选字距/连字可能变化，完整阅读器、真实输入法/Mac、配额/长期存储、低配/峰值内存仍待人工验收，不称所有历史自然异常已解释。启动及限制见 [README.md](./README.md)，完整进展/验证见 [PROJECT-STATUS.md](./docs/PROJECT-STATUS.md)。
+状态（2026-10-06）：MVP编辑闭环及本机草稿/失败提示已落地。当前复制实际路径5ec31a5的451完整单元/287完整开发/861完整生产/构建及32Python首轮全部通过，本轮新120完整EPUB/15XHTML独立工具与115开发/463生产完整归档通过；仅署名Private交付/实际复核收尾，完成后按用户要求暂停、不启动下一功能。原823/2等失败保留，不改文本表示/依赖/数据库/安全预算或删正文资源；默认可选字距/连字可能变化，真实系统剪贴板/权限、完整阅读器、真实输入法/Mac、配额/长期存储、低配/峰值内存仍待人工验收，不称所有历史自然异常已解释。启动及限制见 [README.md](./README.md)，完整进展/验证见 [PROJECT-STATUS.md](./docs/PROJECT-STATUS.md)。
 
 ## 1. 产品目标
 
 默认预览渲染提示：仅在已安全派生内置CSS首个作者级layer `epub-preview-rendering`中声明`:where(html) { text-rendering: optimizeSpeed; }`，零特异性根提示自然继承到body/段落，不在body直接specified值盖过书内html继承。书内universal/普通html与body规则、后续layer、inline/!important明确设置可覆盖；原CSS/资源数据、安全清理与全部处理预算不改，不新增原html inline属性支持或独立XHTML样式权限。仍完整正文一次接入与原首完整native layout/load/init/认证快照，原5秒/90秒/2px/6 workers断言不变；提示可改变默认可选字距/连字，不承诺旧默认像素排版、所有自然异常或低配性能已解决。源/草稿/ZIP不写提示、依赖/数据库/版本不变，见 [渲染契约](docs/PREVIEW-RENDERING-ACCEPTANCE.md)。
 
 PC部分不可见路径提示：`filePathDisplay`仅转义固定22个BMP格式/方向字符为大写`\uXXXX`，原Unicode spelling/真实路径键不规范化。`BookFileList`按spine/manifest元数据缓存派生完整路径、basename与标示数量，使用React普通文本/bdi与当前完整code说明；不读取源/bytes，不把显示串送给onOpenFile/筛选/草稿/ZIP。原title、raw查询trim/toLowerCase/includes、顺序/编号/暂停保护保留，隐藏当前文件仍有说明；不是全Unicode同形检测/所有UI防方向伪装或名字兼容保证，无重命名/迁移/新数据库字段或额外书内权限，见 [路径提示契约](docs/FILE-PATH-VISIBILITY-ACCEPTANCE.md)。
+
+PC显式复制实际书内路径：`BookFileList`仅从已声明spine/manifest元数据确认activePath，`BookPathCopy`仅click调用一次`copyBookPath`及带原receiver的`navigator.clipboard.writeText(rawPath)`；不trim/Unicode规范化/URI编码或复制显示转义，不读取源/bytes/剪贴板，不发源码事务/父回调或抢源码选区。挂起以即时ref拒绝重复调用，只禁用复制按钮；path/disabled变化及卸载在layout effect退休反馈generation，晚成功/拒绝不得覆盖新文件/ABA/同路径新项目或暂停后UI。沿用筛选composition即时ref，仅事件调用isPaused，render不调用守卫或父回调；原App项目key与两侧输入/模态/忙碌保护不变。反馈退休不能取消底层写入，“已复制”仅确认API履行，不保证未来系统剪贴板值；缺API/拒绝/异常不报成功、不自动重试或使用execCommand/隐藏textarea。独立XHTML无按钮，原草稿/导出/schema/依赖/安全预算不改；raw文件名仍是不可信文本，不是命令/本机路径/URI，粘回筛选沿用原trim语义。受控API不称真实系统/权限或IME/Mac验收，见 [复制契约](docs/BOOK-PATH-COPY-ACCEPTANCE.md)。
 
 完整正文预览接入：在createPreviewDocument的已安全派生DOM上，先收集真实节点/书内链接身份Set，再把全部正文子节点移入唯一trusted inert template；同一nonce桥在正文末一次replaceWith(fragment)、保留原body及属性，并在loading期间首layout触发正常资源生命周期，之后仍原load/init/preview-ready/位置握手。不截断/虚拟化/延后省略内容或资源，不将预览DOM/传输壳回源；未知raw data/nonce属性仍不复制，书内template的inert子树若使原严格映射数不一致仍拒绝，不新增书内脚本/同源/CSP权限。ReadingPreview初始无prepared不建空iframe，刷新准备期间保留旧完整srcdoc但隐藏且旧普通认证无效，发布新prepared才加载新完整文档；原去抖/版本/源窗口/origin/channel校验不变，见 [接入契约](docs/PREVIEW-BODY-BATCH-ACCEPTANCE.md)。
 

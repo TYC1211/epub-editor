@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { clearsFileFilter, filterBookFiles } from '../core/fileFilter';
 import { filePathDisplay } from '../core/filePathDisplay';
+import BookPathCopy from './BookPathCopy';
 import type { BookProject, ManifestItem } from '../core/project';
 
 interface Props { book: BookProject; activePath: string; disabled: boolean; onOpenFile: (path: string) => void }
@@ -48,6 +49,7 @@ export default function BookFileList({ book, activePath, disabled, onOpenFile }:
       {currentHidden && <p className="file-filter-note">当前文件不在筛选列表中，仍保持打开；清空可重新显示。</p>}
       {!groups.error && groups.filtered && !groups.shown && <p className="file-filter-note">没有匹配的文件路径；这不是正文搜索结果。</p>}
     </div>
+    <BookPathCopy path={activeDisplay ? activePath : ''} disabled={paused} isPaused={() => disabled || composing.current} />
     <p className="resource-heading">阅读顺序</p>
     {groups.spine.map(({ item, index }) => <button key={`${item.id}-${index}`} type="button"
       className={`file-item ${activePath === item.path ? 'active' : ''}`} title={item.path} disabled={paused}

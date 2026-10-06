@@ -53,6 +53,8 @@ SCENARIOS['zip-names'] = {**SCENARIOS['selection'], 'prefix': 'zipNameIdentity-'
         '<item id="prefix-name" href="../%EF%BB%BFnames.css" media-type="text/css"/></manifest>').encode()}
 SCENARIOS['path-display'] = {**SCENARIOS['zip-names'], 'prefix': 'filePathVisibility-',
     'input': 'path-display-input.epub', 'unchanged': 'path-display-unchanged.epub', 'edited': 'path-display-edited.epub'}
+SCENARIOS['path-copy'] = {**SCENARIOS['zip-names'], 'prefix': 'bookPathCopy-',
+    'input': 'path-copy-input.epub', 'unchanged': 'path-copy-unchanged.epub', 'edited': 'path-copy-edited.epub'}
 BODY_BATCH = '\r\n'.join(['<?xml version="1.0" encoding="UTF-8"?>', '<!DOCTYPE html>',
     '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="zh-CN">',
     '<head><title>批量正文</title><link rel="stylesheet" href="../Styles/book.css" /></head>',

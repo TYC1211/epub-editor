@@ -25,11 +25,12 @@ it('renders flagged raw identities and escaped labels from metadata without book
   expect(open).not.toHaveBeenCalled(); expect(book.manifest[1].path).toBe('\uFEFFnames.css'); expect(book.changes.size).toBe(0);
 });
 
-it('retains disabled controls and full flagged path notes without creating a new action or showing a stale note for a plain active file', () => {
+it('retains disabled controls including the explicit copy action and never shows a stale note for a plain active file', () => {
   const book = metadataBook(), open = vi.fn();
   const paused = renderToStaticMarkup(createElement(BookFileList, { book, activePath: '\uFEFFnames.css', disabled: true, onOpenFile: open }));
   expect(paused).toContain('file-path-note'); expect(paused).toContain('<code dir="ltr">\\uFEFFnames.css</code>');
-  expect((paused.match(/disabled=""/g) ?? []).length).toBe(5);
+  expect((paused.match(/disabled=""/g) ?? []).length).toBe(6);
+  expect(paused).toContain('aria-label="复制当前书内实际路径" disabled=""');
   const plain = renderToStaticMarkup(createElement(BookFileList, { book, activePath: 'names.css', disabled: false, onOpenFile: open }));
   expect(plain).not.toContain('file-path-note'); expect(plain).toContain('file-path-marker'); expect(open).not.toHaveBeenCalled();
 });

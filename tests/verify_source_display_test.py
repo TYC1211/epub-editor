@@ -35,7 +35,7 @@ class SourceDisplayVerifierTests(TestCase):
         self.assertEqual(hashlib.sha256(values['patch']).hexdigest(), '1cf325858dc6aa1af8e29f22a681849b2ee5225c9e5f5b22f60b1581401efe10')
 
     def test_accepts_all_explicit_fixture_states_and_real_deflate_eof(self):
-        for scenario in ['folds', 'selection', 'line-selection', 'bom', 'zip-names', 'path-display', 'body-batch']:
+        for scenario in ['folds', 'selection', 'line-selection', 'bom', 'zip-names', 'path-display', 'path-copy', 'body-batch']:
             for edited in [False, True]:
                 with self.subTest(scenario=scenario, edited=edited):
                     VERIFIER['verify'](self.book(scenario, edited), scenario, edited)
@@ -106,6 +106,29 @@ class SourceDisplayVerifierTests(TestCase):
         entries = VERIFIER['expected_entries']('path-display')
         with self.assertRaises(AssertionError):
             VERIFIER['verify'](self.book('path-display', overrides={'\ufeffnames.css': None, '\\uFEFFnames.css': entries['\ufeffnames.css']}), 'path-display')
+
+    def test_path_copy_requires_complete_new_outputs_and_preserves_raw_names_and_the_unique_css_patch(self):
+        values = VERIFIER['SCENARIOS']['path-copy']
+        for edited in [False, True]:
+            self.assertEqual(VERIFIER['expected_entries']('path-copy', edited), VERIFIER['expected_entries']('zip-names', edited))
+        for engine in ['chromium', 'firefox', 'webkit']:
+            for kind, edited in [('unchanged', False), ('edited', True)]:
+                folder = self.root / f'bookPathCopy-local-{kind}-{engine}'; folder.mkdir()
+                shutil.copyfile(self.book('path-copy'), folder / values['input'])
+                shutil.copyfile(self.book('path-copy', edited), folder / values[kind])
+        command = [sys.executable, str(SCRIPT), str(self.root)]
+        result = subprocess.run([*command, '--scenario=path-copy'], capture_output=True, text=True, timeout=20)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('6 exports', result.stdout); self.assertIn('EPUBCheck not run.', result.stdout)
+        for other in ['path-display', 'zip-names']:
+            self.assertNotEqual(subprocess.run([*command, f'--scenario={other}'], capture_output=True, text=True, timeout=20).returncode, 0)
+        (self.root / 'bookPathCopy-local-edited-firefox' / values['input']).unlink()
+        self.assertNotEqual(subprocess.run([*command, '--scenario=path-copy'], capture_output=True, text=True, timeout=20).returncode, 0)
+        entries = VERIFIER['expected_entries']('path-copy')
+        with self.assertRaises(AssertionError):
+            VERIFIER['verify'](self.book('path-copy', overrides={'\ufeffnames.css': None, '\\uFEFFnames.css': entries['\ufeffnames.css']}), 'path-copy')
+        with self.assertRaises(AssertionError):
+            VERIFIER['verify'](self.book('path-copy', edited=True, overrides={'names.css': b'wrong extra patch'}), 'path-copy', edited=True)
 
     def bom_outputs(self, engines=('chromium', 'firefox', 'webkit')):
         values = VERIFIER['SCENARIOS']['bom']

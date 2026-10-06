@@ -35,7 +35,7 @@ class SourceDisplayVerifierTests(TestCase):
         self.assertEqual(hashlib.sha256(values['patch']).hexdigest(), '1cf325858dc6aa1af8e29f22a681849b2ee5225c9e5f5b22f60b1581401efe10')
 
     def test_accepts_all_explicit_fixture_states_and_real_deflate_eof(self):
-        for scenario in ['folds', 'selection', 'line-selection', 'bom', 'zip-names', 'body-batch']:
+        for scenario in ['folds', 'selection', 'line-selection', 'bom', 'zip-names', 'path-display', 'body-batch']:
             for edited in [False, True]:
                 with self.subTest(scenario=scenario, edited=edited):
                     VERIFIER['verify'](self.book(scenario, edited), scenario, edited)
@@ -83,10 +83,29 @@ class SourceDisplayVerifierTests(TestCase):
         self.assertIn('2 exports', result.stdout); self.assertIn('EPUBCheck not run.', result.stdout)
         result = subprocess.run(command, capture_output=True, text=True, timeout=20)
         self.assertNotEqual(result.returncode, 0)
+
         duplicate = self.root / 'sourceFolds-duplicate-chromium'; duplicate.mkdir()
         shutil.copyfile(self.book(), duplicate / 'folds-unchanged.epub')
         result = subprocess.run([*command, '--engine=chromium'], capture_output=True, text=True, timeout=20)
         self.assertNotEqual(result.returncode, 0)
+
+    def test_path_display_requires_its_new_outputs_and_reuses_exact_raw_names_not_visible_escapes(self):
+        values = VERIFIER['SCENARIOS']['path-display']
+        for edited in [False, True]:
+            self.assertEqual(VERIFIER['expected_entries']('path-display', edited), VERIFIER['expected_entries']('zip-names', edited))
+        for kind, edited in [('unchanged', False), ('edited', True)]:
+            folder = self.root / f'filePathVisibility-local-{kind}-chromium'; folder.mkdir()
+            shutil.copyfile(self.book('path-display'), folder / values['input'])
+            shutil.copyfile(self.book('path-display', edited), folder / values[kind])
+        command = [sys.executable, str(SCRIPT), str(self.root), '--engine=chromium']
+        result = subprocess.run([*command, '--scenario=path-display'], capture_output=True, text=True, timeout=20)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('2 exports', result.stdout); self.assertIn('EPUBCheck not run.', result.stdout)
+        result = subprocess.run([*command, '--scenario=zip-names'], capture_output=True, text=True, timeout=20)
+        self.assertNotEqual(result.returncode, 0)
+        entries = VERIFIER['expected_entries']('path-display')
+        with self.assertRaises(AssertionError):
+            VERIFIER['verify'](self.book('path-display', overrides={'\ufeffnames.css': None, '\\uFEFFnames.css': entries['\ufeffnames.css']}), 'path-display')
 
     def bom_outputs(self, engines=('chromium', 'firefox', 'webkit')):
         values = VERIFIER['SCENARIOS']['bom']

@@ -51,6 +51,8 @@ SCENARIOS['zip-names'] = {**SCENARIOS['selection'], 'prefix': 'zipNameIdentity-'
     'extra_patch': {**NAME_CSS, '\ufeffnames.css': b'.accent { color: rgb(70, 80, 91); }'}, 'count': 11, 'manifest': 8,
     'opf': shared['BASE_OPF'].replace('</manifest>', '<item id="plain-name" href="../names.css" media-type="text/css"/>' +
         '<item id="prefix-name" href="../%EF%BB%BFnames.css" media-type="text/css"/></manifest>').encode()}
+SCENARIOS['path-display'] = {**SCENARIOS['zip-names'], 'prefix': 'filePathVisibility-',
+    'input': 'path-display-input.epub', 'unchanged': 'path-display-unchanged.epub', 'edited': 'path-display-edited.epub'}
 BODY_BATCH = '\r\n'.join(['<?xml version="1.0" encoding="UTF-8"?>', '<!DOCTYPE html>',
     '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="zh-CN">',
     '<head><title>批量正文</title><link rel="stylesheet" href="../Styles/book.css" /></head>',

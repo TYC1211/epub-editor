@@ -68,6 +68,8 @@ export default function App() {
   const [edit, setEdit] = useState<EditSession | null>(null);
   const [composing, setComposing] = useState(false);
   const [readingComposing, setReadingComposing] = useState(false);
+  // Commands may arrive in the same task, before composition state commits.
+  const readingComposingNow = useRef(false);
   const [mobileView, setMobileView] = useState<'code' | 'reading'>('reading');
   const [baseline, setBaseline] = useState(sample);
   const [book, setBook] = useState<BookProject | null>(null);
@@ -177,7 +179,8 @@ export default function App() {
     codeSelection: { anchor: Math.min(codeSelection.anchor, source.length), head: Math.min(codeSelection.head, source.length) }, readingScroll,
     pending: edit ? { id: edit.id, baseSource: edit.chapter.source, baseRevision: edit.chapter.revision, text: edit.text } : null,
   }), [filename, source, book, revision, lastChapter, mobileView, codeSelection, readingScroll, edit]);
-  const persistence = useDraftPersistence(draftSession, draftSnapshot, composing || readingComposing);
+  const persistence = useDraftPersistence(draftSession, draftSnapshot, composing || readingComposing,
+    () => readingComposingNow.current || !!editor.current?.view.compositionStarted);
   const localDrafts = useDraftList();
   const draftStatus = identityError ? 'failed' : draftSession ? persistence.status : dirty || edit || originCandidate || manualSaveRequested ? 'pending' : 'idle';
   const externalUpdate = !!draftSession && persistence.status !== 'saving' && (
@@ -286,7 +289,7 @@ export default function App() {
         return;
       }
       event.preventDefault();
-      if (busy || composing || readingComposing) return;
+      if (busy || composing || readingComposing || readingComposingNow.current) return;
       if (shortcut === 'save') saveDraftNow();
       else if (shortcut === 'goto') openSourceJump();
       else if (shortcut === 'replace') openSourceReplace();
@@ -357,19 +360,21 @@ export default function App() {
   }
 
   function selectNode(id: string, locateCode = true) {
-    if (isCss) { setNotice('当前正在编辑 CSS。请切回章节后定位或修改段落文字。'); return; }
+    if (isCss) { setNotice('当前正在编辑 CSS。请切回章节后定位或修改段落文字。'); return false; }
     if (edit && id !== edit.id) {
       setNotice('请先完成或取消当前文字编辑，再选择其他段落。');
-      return;
+      return false;
     }
+    const node = preview?.chapter.nodes.find(item => item.id === id);
+    if (!node) return false;
     sourceCursorToSync.current = null;
     setSelected(id);
     if (!synced) {
       setNotice('当前显示上一次有效预览。等待同步后才能精确定位到源码。');
-      return;
+      return true;
     }
-    const node = preview?.chapter.nodes.find(item => item.id === id);
-    if (node && locateCode) editor.current?.locate(node.from, node.to);
+    if (locateCode) editor.current?.locate(node.from, node.to);
+    return true;
   }
 
   function openSourceRestore() {
@@ -466,7 +471,7 @@ export default function App() {
   }
 
   function commitEdit() {
-    if (!edit || busy || readingComposing || composing) return;
+    if (!edit || busy || readingComposing || readingComposingNow.current || composing) return;
     try {
       const current = editor.current?.view.state.doc.toString();
       if (current === undefined) throw new Error('代码编辑器尚未就绪。');
@@ -477,6 +482,11 @@ export default function App() {
     } catch (failure) {
       setNotice(failure instanceof Error ? failure.message : '无法提交修改');
     }
+  }
+
+  function cancelEdit() {
+    if (busy || readingComposing || readingComposingNow.current) return;
+    setEdit(null); setNotice('已取消，源码未改变。');
   }
 
   function changeBlockType(target: string) {
@@ -555,7 +565,7 @@ export default function App() {
   }
 
   async function prepareReplace() {
-    if (composing || readingComposing) { setNotice('请先完成输入法输入，再切换项目。'); return false; }
+    if (composing || readingComposing || readingComposingNow.current) { setNotice('请先完成输入法输入，再切换项目。'); return false; }
     const saved = draftSession ? await persistence.flush() : !(dirty || edit || originCandidate);
     if (!saved) return window.confirm('当前草稿尚未保存，切换可能丢失内存中的修改和未提交文字。请先导出或复制需要的内容，仍要继续吗？');
     return !(dirty || edit) || window.confirm('当前修改与未提交文字已保留在本机草稿，可稍后恢复。是否切换项目？');
@@ -570,7 +580,7 @@ export default function App() {
     setBook(null); setBookFileListKey(key => key + 1); sessions.current.clear(); setIssues(null); setFragment('');
     setDraftSession(nextSession); setOriginCandidate(candidate); setIdentityError('');
     setManualSaveRequested(false); setCodeSelection({ anchor: 0, head: 0 }); setReadingScroll(0); readingPositions.current.clear();
-    setReadingComposing(false);
+    readingComposingNow.current = false; setReadingComposing(false);
     setSearchTarget(null); setSearchOpen(false);
     setContentsOpen(false);
     setBookInfoOpen(false);
@@ -607,7 +617,7 @@ export default function App() {
     readingPositions.current.set(project ? saved.lastChapter : saved.activePath, saved.readingScroll);
     setMobileView(saved.pending ? 'reading' : saved.mobileView);
     setEdit(saved.pending && pendingChapter ? { id: saved.pending.id, chapter: pendingChapter, text: saved.pending.text } : null);
-    setComposing(false); setReadingComposing(false); setIssues(null); setEditorKey(key => key + 1);
+    setComposing(false); readingComposingNow.current = false; setReadingComposing(false); setIssues(null); setEditorKey(key => key + 1);
     setDraftSession({ id: record.id, activation, origin, version: record.version, saved });
     setOriginCandidate(null); setIdentityError(''); setManualSaveRequested(false); setDraftPanelOpen(false);
     setNotice('已恢复本机草稿，预览会重新生成。撤销历史仅保留在当前页面会话中。');
@@ -651,7 +661,7 @@ export default function App() {
   }
 
   function saveDraftNow() {
-    if (busy || composing || readingComposing) return;
+    if (busy || composing || readingComposing || readingComposingNow.current) return;
     if (draftSession) void persistence.retry().then(saved => {
       if (saved) { setNotice('草稿已保存到本机，导出文件仍需单独执行。'); if (localDrafts.error) localDrafts.retry(); }
     });
@@ -659,7 +669,7 @@ export default function App() {
   }
 
   function saveDraftCopy() {
-    if (!draftSession || busy || composing || readingComposing) return;
+    if (!draftSession || busy || composing || readingComposing || readingComposingNow.current) return;
     setDraftSession(newDraftSession(draftSession.origin)); setManualSaveRequested(true);
     setNotice('正在另存草稿副本，原草稿不会被覆盖。');
   }
@@ -1000,10 +1010,10 @@ export default function App() {
               <textarea id="paragraph-text" ref={textarea} value={edit.text} rows={3} disabled={busy}
                 aria-describedby={`reading-edit-help${readingProblem ? ' reading-edit-problem' : ''}${readingEditStale ? ' reading-edit-stale' : ''}`} aria-invalid={!!readingProblem}
                 onChange={event => setEdit({ ...edit, text: event.target.value })}
-                onCompositionStart={() => setReadingComposing(true)} onCompositionEnd={() => setReadingComposing(false)}
+                onCompositionStart={() => { readingComposingNow.current = true; setReadingComposing(true); }} onCompositionEnd={() => { readingComposingNow.current = false; setReadingComposing(false); }}
                 onKeyDown={event => {
-                  if (busy || readingComposing || event.nativeEvent.isComposing || event.defaultPrevented || event.repeat) return;
-                  if (event.key === 'Escape') { setEdit(null); setNotice('已取消，源码未改变。'); }
+                  if (busy || readingComposing || readingComposingNow.current || event.nativeEvent.isComposing || event.defaultPrevented || event.repeat) return;
+                  if (event.key === 'Escape') cancelEdit();
                   if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && !event.altKey && !event.shiftKey &&
                     !event.nativeEvent.getModifierState('AltGraph')) { event.preventDefault(); commitEdit(); }
                 }} />
@@ -1011,8 +1021,8 @@ export default function App() {
               <p id="reading-edit-problem" className="reading-edit-problem" aria-live="polite">{readingProblem}</p>
               <p id="reading-edit-stale" className="reading-edit-problem" aria-live="polite">{readingEditStale && '编辑基准已过期：源码版本已改变，这份文字不能提交。请先备份文字，再取消并重新选择段落；撤销回原文也不会重新激活旧编辑。'}</p>
               <div className="edit-actions"><span>Esc 取消 · Ctrl / ⌘ + Enter 完成</span>
-                <button disabled={busy || readingComposing} onClick={() => downloadTextBackup(edit.text, `${filename.split('/').at(-1)}.pending.txt`)}>备份文字</button>
-                <button disabled={busy || readingComposing} onClick={() => { setEdit(null); setNotice('已取消，源码未改变。'); }}>取消</button>
+                <button disabled={busy || readingComposing} onClick={() => { if (!busy && !readingComposing && !readingComposingNow.current) downloadTextBackup(edit.text, `${filename.split('/').at(-1)}.pending.txt`); }}>备份文字</button>
+                <button disabled={busy || readingComposing} onClick={cancelEdit}>取消</button>
                 <button className="primary" disabled={busy || readingComposing || composing} onClick={commitEdit}>完成编辑</button>
               </div>
             </div> : <div className="selection-bar">

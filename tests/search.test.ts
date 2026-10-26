@@ -31,6 +31,25 @@ it('bounds result count and ignores empty queries', () => {
   expect(searchText([], '  ').hits).toEqual([]);
 });
 
+it('source lines retain blank-line offsets, CRLF and final Unicode text without matching across lines', () => {
+  const source = '\n甲😀\r\n\n乙甲😀';
+  const result = searchText([{ path: 'a.xhtml', source }], '甲😀', false, true);
+  expect(result.hits.map(({ from, to, text }) => ({ from, to, text }))).toEqual([
+    { from: 1, to: 5, text: '甲😀\r' }, { from: 7, to: 11, text: '乙甲😀' },
+  ]);
+  expect(searchText([{ path: 'a.xhtml', source }], '甲😀\r\n', false, true).hits).toHaveLength(0);
+  expect(result.truncated).toBe(false);
+});
+
+it('source search caps hits before a million-character empty-line tail without changing original ranges', () => {
+  const source = '命中😀\r\n'.repeat(200) + '\n'.repeat(998_800);
+  expect(source.length).toBe(1_000_000);
+  const result = searchText([{ path: 'a.xhtml', source }], '命中😀', false, true);
+  expect(result.hits).toHaveLength(200); expect(result.truncated).toBe(true);
+  expect(result.hits[0]).toMatchObject({ from: 0, to: 5, text: '命中😀\r', source });
+  expect(result.hits[199]).toMatchObject({ from: 1194, to: 1199, text: '命中😀\r', source });
+});
+
 it('keeps search content identity across rebuilt arrays but rejects content, order, paths and count changes', () => {
   const files = [{ path: 'a.xhtml', source: book('<p>甲😀</p>') }, { path: 'b.xhtml', source: book('<p>乙</p>') }];
   expect(sameSearchFiles(files, files.map(file => ({ ...file })))).toBe(true);

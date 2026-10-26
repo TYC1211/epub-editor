@@ -135,7 +135,7 @@ function runPreviewBridge(resolveAnchor: typeof resolveReadingAnchor, channel: s
       if (document.readyState === 'complete' && pending) initialize(pending);
     } else if (command.type === 'select') {
       if (pending) pending.selected = command.id;
-      if (initialized) { highlight(command.id, true); reportPosition(); }
+      if (initialized) { highlight(command.id, command.locate !== false); reportPosition(); }
     } else if (command.type === 'locate-selection') {
       // Only an explicit parent request may locate an unchanged selection.
       // Never queue it in the bridge across initialization or another load.

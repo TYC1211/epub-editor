@@ -10,19 +10,20 @@ const original = `<html xmlns="http://www.w3.org/1999/xhtml">
 </body>
 </html>`;
 async function selectText(page: Page, line: number, prefix: string, characters: number) {
-  await page.locator('.cm-content').click();
-  await page.keyboard.press('ControlOrMeta+Home');
-  for (let index = 0; index < line; index++) await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('Home');
-  // CodeMirror Home first moves to indentation, then to the actual line start.
-  await page.keyboard.press('Home');
-  for (let index = 0; index < prefix.length; index++) await page.keyboard.press('ArrowRight');
+  // ArrowDown follows visual rows when mobile source lines wrap. Use the public
+  // logical line/UTF-16 column command, then keep native Unicode selection keys.
+  await page.getByRole('button', { name: '跳转行', exact: true }).click();
+  await page.getByLabel('行号或行号:列号').fill(`${line + 1}:${prefix.length + 1}`);
+  await page.getByRole('button', { name: '跳转', exact: true }).click();
+  await expect(page.getByRole('button', { name: '源码光标位置' })).toHaveText(`第 ${line + 1} 行 · 第 ${prefix.length + 1} 列`);
+  await expect(page.locator('.cm-content')).toBeFocused();
   for (let index = 0; index < characters; index++) await page.keyboard.press('Shift+ArrowRight');
 }
 
 test('formats only selected text in the second duplicate paragraph with one undo and exact export', async ({ page }) => {
   await page.goto('/');
   await page.getByLabel('选择 XHTML 文件').setInputFiles({ name: 'format.xhtml', mimeType: 'application/xhtml+xml', buffer: Buffer.from(original) });
+  await expect(page.locator('.cm-content')).toContainText('<title>格式测试</title>');
   await expect(page.getByText('预览已同步', { exact: true })).toBeVisible();
   await selectText(page, 4, '  <p id="second" class="kept">', 2);
   await expect(page.getByRole('button', { name: '加粗', exact: true })).toBeEnabled();
@@ -52,6 +53,7 @@ test('mobile supports emphasis but does not enable wrapping an existing inline s
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   await page.getByLabel('选择 XHTML 文件').setInputFiles({ name: 'format.xhtml', mimeType: 'application/xhtml+xml', buffer: Buffer.from(original) });
+  await expect(page.locator('.cm-content')).toContainText('<title>格式测试</title>');
   await page.getByRole('button', { name: '代码', exact: true }).click();
   await expect(page.getByText('预览已同步', { exact: true })).toBeVisible();
   await selectText(page, 3, '  <p id="first">', 1);
@@ -69,6 +71,7 @@ test('attribute-bearing emphasis cannot be removed from a mobile source selectio
   await page.goto('/');
   const text = '<html xmlns="http://www.w3.org/1999/xhtml">\n<head><title>属性</title></head>\n<body>\n<p><em id="keep">文字</em></p>\n</body></html>';
   await page.getByLabel('选择 XHTML 文件').setInputFiles({ name: 'attributes.xhtml', mimeType: 'application/xhtml+xml', buffer: Buffer.from(text) });
+  await expect(page.locator('.cm-content')).toContainText('<title>属性</title>');
   await page.getByRole('button', { name: '代码', exact: true }).click();
   await expect(page.getByText('预览已同步', { exact: true })).toBeVisible();
   await selectText(page, 3, '<p><em id="keep">', 1);

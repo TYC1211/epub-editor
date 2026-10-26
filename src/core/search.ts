@@ -35,10 +35,14 @@ export function searchText(files: SearchFile[], query: string, caseSensitive = f
       if (sourceMode) {
         // Search line ranges rather than transformed-string offsets (Unicode folding may change length).
         let offset = 0;
-        for (const line of file.source.split('\n')) {
+        while (offset <= file.source.length) {
+          const newline = file.source.indexOf('\n', offset);
+          const end = newline < 0 ? file.source.length : newline;
+          const line = file.source.slice(offset, end);
           if (matches(line)) report.hits.push({ path: file.path, from: offset, to: offset + line.length, text: line, nodeId: null, source: file.source });
-          offset += line.length + 1;
           if (report.hits.length >= 200) { report.truncated = true; break; }
+          if (newline < 0) break;
+          offset = newline + 1;
         }
       } else {
         const chapter = parseChapter(file.source, 0);

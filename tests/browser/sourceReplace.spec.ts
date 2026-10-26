@@ -327,7 +327,21 @@ test('scoped CSS replacement updates preview/export and no other rule or resourc
   await scope(page).check(); await query(page).fill(oldColor); await value(page).fill(newColor); await expect(dialog(page).getByRole('status')).toContainText('第 1 / 1 处 · 第 3 行');
   await preview(page).click(); await confirm(page).click(); const changed = css.replace(`.accent { color: ${oldColor}`, `.accent { color: ${newColor}`);
   expect(await backup(page)).toBe(changed); await expect(page.frameLocator('iframe').locator('.accent')).toHaveCSS('color', newColor);
-  await open(page).click(); await expect(scope(page)).not.toBeChecked(); await page.keyboard.press('Escape'); await save(page);
+  await open(page).click(); await expect(scope(page)).not.toBeChecked(); await expect(query(page)).toHaveValue(newColor);
+  await page.keyboard.press('Escape'); await expect(page.getByLabel('源码选区统计')).toHaveText(`选区 ${newColor.length} UTF-16 · 1 行`); await save(page);
+  const savedSelection = await page.evaluate(async changed => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('page-between-drafts'); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error);
+    });
+    try {
+      return await new Promise<{ anchor: number; head: number }>((resolve, reject) => {
+        const request = db.transaction('drafts').objectStore('drafts').getAll();
+        request.onsuccess = () => resolve(request.result.find(record => record.snapshot.source === changed)?.snapshot.codeSelection);
+        request.onerror = () => reject(request.error);
+      });
+    } finally { db.close(); }
+  }, changed);
+  expect(savedSelection).toEqual({ anchor: changed.indexOf(newColor), head: changed.indexOf(newColor) + newColor.length });
   const pending = page.waitForEvent('download'); await page.getByRole('button', { name: '导出 EPUB', exact: true }).click();
   const exported = await JSZip.loadAsync(await readFile((await (await pending).path())!));
   for (const [path, entry] of Object.entries(original.files)) {
@@ -335,6 +349,7 @@ test('scoped CSS replacement updates preview/export and no other rule or resourc
   }
   await page.reload(); await page.getByRole('dialog', { name: '本地草稿' }).getByRole('button', { name: '恢复草稿', exact: true }).first().click();
   expect(await backup(page)).toBe(changed); await expect(history(page, '撤销')).toHaveText('0');
+  await expect(page.getByLabel('源码选区统计')).toHaveText(`选区 ${newColor.length} UTF-16 · 1 行`);
   await open(page).click(); await expect(scope(page)).not.toBeChecked(); await expect(query(page)).toHaveValue(newColor);
   await page.keyboard.press('Escape');
 });

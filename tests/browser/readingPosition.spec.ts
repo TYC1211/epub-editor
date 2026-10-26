@@ -59,6 +59,7 @@ test('preview retains the visible paragraph when preceding content grows', async
 });
 
 const locateReading = (page: Page) => page.getByRole('button', { name: '定位阅读', exact: true });
+type LocationButton = HTMLButtonElement & { clickFocus?: Element | null };
 async function locateKey(page: Page, change: Record<string, unknown> = {}) {
   return page.evaluate(change => {
     const event = new KeyboardEvent('keydown', { key: 'l', code: 'KeyL', ctrlKey: true, altKey: true, bubbles: true, cancelable: true, ...change });
@@ -72,6 +73,7 @@ async function locateKey(page: Page, change: Record<string, unknown> = {}) {
 
 test('reading location shortcut works repeatedly on PC and Option layouts without changing source history or focus', async ({ page }) => {
   await importLong(page); await reading(page).locator('#first').click(); await page.locator('.cm-content').focus();
+  await expect(locateReading(page)).toBeEnabled();
   await expect(locateReading(page)).toHaveAttribute('aria-keyshortcuts', 'Control+Alt+L Meta+Alt+L');
   const cursor = await page.getByRole('button', { name: '源码光标位置' }).textContent();
   await manualScroll(page); await page.keyboard.press('ControlOrMeta+Alt+l');
@@ -174,13 +176,24 @@ test('explicit reading location repeats for the same source paragraph without ch
   await reading(page).locator('#first').click(); await expect(locateReading(page)).toBeEnabled();
   const cursor = await page.getByRole('button', { name: '源码光标位置' }).textContent();
   for (let index = 0; index < 2; index++) {
-    await manualScroll(page); await locateReading(page).click();
+    await manualScroll(page);
+    // macOS WebKit does not focus buttons on mouse clicks. Record native click
+    // focus before React handles it, then verify async positioning preserves it.
+    await locateReading(page).evaluate((button: LocationButton) => {
+      button.addEventListener('click', () => { button.clickFocus = document.activeElement; }, { capture: true, once: true });
+    });
+    await locateReading(page).click();
     await expect.poll(() => reading(page).locator('body').evaluate(() => window.scrollY)).toBeLessThan(850);
     await expect(reading(page).locator('#first')).toHaveAttribute('data-selected', 'true');
     await expect(page.getByRole('button', { name: '源码光标位置' })).toHaveText(cursor!);
     await expect(page.getByRole('button', { name: '重做', exact: true }).locator('.history-count')).toHaveText('1');
-    await expect(locateReading(page)).toBeFocused();
+    await expect.poll(() => locateReading(page).evaluate((button: LocationButton) => document.activeElement === button.clickFocus)).toBe(true);
   }
+  await manualScroll(page); await locateReading(page).focus(); await locateReading(page).press('Enter');
+  await expect.poll(() => reading(page).locator('body').evaluate(() => window.scrollY)).toBeLessThan(850);
+  await expect(locateReading(page)).toBeFocused();
+  await expect(page.getByRole('button', { name: '源码光标位置' })).toHaveText(cursor!);
+  await expect(page.getByRole('button', { name: '重做', exact: true }).locator('.history-count')).toHaveText('1');
   await page.getByRole('button', { name: '重做', exact: true }).click(); await expect(reading(page).locator('#first')).toHaveText('修改验证文字。');
 });
 
@@ -237,6 +250,44 @@ test('a current source-bound request locates once after preview readiness, witho
 });
 
 const reading = (page: Page) => page.frameLocator('iframe[title="阅读预览"]');
+test('a newly embedded viewport is laid out before its saved reading position is initialized', async ({ page }) => {
+  await page.addInitScript(() => {
+    if (window === parent) {
+      const rectangle = Element.prototype.getBoundingClientRect;
+      Element.prototype.getBoundingClientRect = function(this: Element) {
+        const result = rectangle.call(this);
+        if (this instanceof HTMLIFrameElement) this.contentWindow?.postMessage({ type: 'test-viewport-layout' }, '*');
+        return result;
+      };
+    } else {
+      // Model Firefox's deferred embedded viewport: the first restore clamps
+      // to zero if initialization precedes layout. A later init is idempotent.
+      let measured = false, deferred = false;
+      window.addEventListener('message', event => {
+        if (event.source !== parent) return;
+        if (event.data?.type === 'test-viewport-layout') { measured = true; deferred = false; }
+        if (event.data?.type === 'init' && event.data.settings?.scroll > 0 && !measured) deferred = true;
+      });
+      const rectangles = Element.prototype.getClientRects, scroll = window.scrollTo;
+      Element.prototype.getClientRects = function(this: Element) {
+        return rectangles.call(deferred ? document.createElement('i') : this);
+      };
+      window.scrollTo = function(...args: [number, number] | [ScrollToOptions?]) {
+        if (!deferred) Reflect.apply(scroll, window, args);
+      } as typeof window.scrollTo;
+    }
+  });
+  await importLong(page);
+  await reading(page).locator('#row-30').evaluate(element => window.scrollTo(0, element.getBoundingClientRect().top + window.scrollY + 8));
+  await expect.poll(() => reading(page).locator('#row-30').evaluate(element => Math.abs(element.getBoundingClientRect().top + 8))).toBeLessThan(2);
+  const before = await reading(page).locator('#row-30').evaluate(element => element.getBoundingClientRect().top);
+  await page.locator('.cm-content').focus(); await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.insertText(longSource.replace('<p id="first">', '<p>前文增长。</p>'.repeat(4) + '<p id="first">'));
+  await expect(reading(page).getByText('前文增长。', { exact: true })).toHaveCount(4);
+  await expect(reading(page).locator('html')).toHaveAttribute('data-preview-ready', 'true');
+  await expect.poll(() => reading(page).locator('#row-30').evaluate((element, top) => Math.abs(element.getBoundingClientRect().top - top), before)).toBeLessThan(2);
+});
+
 test('preview document preparation tolerates a reentrant previous-frame message without render-phase updates', async ({ page }) => {
   await page.goto('/'); await expect(reading(page).locator('html')).toHaveAttribute('data-preview-ready', 'true');
   await page.evaluate(() => {
@@ -268,6 +319,62 @@ async function importLong(page: Page) {
   await page.getByLabel('选择 XHTML 文件').setInputFiles({ name: 'position.xhtml', mimeType: 'application/xhtml+xml', buffer: Buffer.from(longSource) });
   await expect(reading(page).locator('p')).toHaveCount(81); await expect(reading(page).locator('html')).toHaveAttribute('data-preview-ready', 'true');
 }
+test('a delayed accepted preview click does not scroll back after the reader has moved', async ({ page }) => {
+  // Register before the application so the native click can be held before
+  // any application listener sees it.
+  await page.addInitScript(() => {
+    if (window !== window.parent) return;
+    const state = window as Window & { holdPreviewClickId?: string; heldPreviewClick?: MessageEvent; releasePreviewClick?: () => unknown };
+    const receive = (event: MessageEvent) => {
+      if (!state.holdPreviewClickId || event.data?.type !== 'select' || event.data.id !== state.holdPreviewClickId) return;
+      const frame = document.querySelector<HTMLIFrameElement>('iframe[title="阅读预览"]');
+      if (!frame || event.source !== frame.contentWindow || event.origin !== 'null') return;
+      const channel = new DOMParser().parseFromString(frame.srcdoc, 'text/html').querySelector('script[data-preview-bridge]')!.getAttribute('nonce');
+      if (event.data.channel !== channel) return;
+      event.stopImmediatePropagation(); state.heldPreviewClick = event;
+    };
+    window.addEventListener('message', receive, true);
+    state.releasePreviewClick = () => {
+      window.removeEventListener('message', receive, true);
+      return state.heldPreviewClick?.data;
+    };
+  });
+  await importLong(page);
+  await jumpToParagraph(page, '阅读位置段落 60');
+  await expect(reading(page).locator('#row-60')).toHaveAttribute('data-selected', 'true');
+  const id = await reading(page).locator('#first').getAttribute('data-source-node');
+  await page.evaluate(id => { (window as Window & { holdPreviewClickId?: string }).holdPreviewClickId = id!; }, id);
+  await reading(page).locator('#first').click();
+  await expect.poll(() => page.evaluate(() => !!(window as Window & { heldPreviewClick?: MessageEvent }).heldPreviewClick)).toBe(true);
+  await expect(reading(page).locator('#row-60')).toHaveAttribute('data-selected', 'true');
+  await manualScroll(page);
+  const held = await page.evaluate(() => (window as Window & { releasePreviewClick?: () => unknown }).releasePreviewClick!());
+  // Replay through the same current frame's native transport, keeping its
+  // opaque origin and WindowProxy instead of synthesizing a MessageEvent.
+  await reading(page).locator('body').evaluate((_, held) => window.parent.postMessage(held, '*'), held);
+  await expect(page.getByRole('button', { name: '源码光标位置' })).toHaveText(`第 1 行 · 第 ${longSource.indexOf('</p>') + 5} 列`);
+  // Wait through an authenticated command and queued frame work, including the
+  // parent's selection echo, rather than passing before that echo arrives.
+  expect(await command(page, { type: 'select', id })).toBe(850);
+  await expect(reading(page).locator('#first')).toHaveAttribute('data-selected', 'true');
+  await expect(page.locator('.modified')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '撤销', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: '重做', exact: true })).toBeDisabled();
+});
+
+test('a preview click refused during pending editing cannot change the highlighted paragraph', async ({ page }) => {
+  await importLong(page); await reading(page).locator('#first').click();
+  await expect(reading(page).locator('#first')).toHaveAttribute('data-selected', 'true');
+  await page.getByRole('button', { name: '编辑文字', exact: true }).click();
+  await page.getByLabel('编辑段落文字').fill('保留未提交的文字😀');
+  await reading(page).locator('#row-30').click();
+  await expect(page.locator('.workspace-footer [role="status"]')).toContainText('请先完成或取消当前文字编辑');
+  await expect(reading(page).locator('#first')).toHaveAttribute('data-selected', 'true');
+  await expect(reading(page).locator('#row-30')).not.toHaveAttribute('data-selected', 'true');
+  await expect(page.getByLabel('编辑段落文字')).toHaveValue('保留未提交的文字😀');
+  await expect(page.locator('.cm-content')).toContainText('第一段可编辑文字。');
+  await expect(page.locator('.modified')).toHaveCount(0);
+});
 async function command(page: Page, command: object) {
   await page.locator('iframe').evaluate(async (element, command) => {
     const iframe = element as HTMLIFrameElement;

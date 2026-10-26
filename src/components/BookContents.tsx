@@ -23,7 +23,8 @@ export function ContentsDialog({ open, onClose, ...props }: Props & { open: bool
     if (open && !dialog.current?.open) dialog.current?.showModal();
     if (!open && dialog.current?.open) dialog.current?.close();
   }, [open]);
-  return <dialog ref={dialog} className="draft-dialog contents-dialog" aria-labelledby="contents-title" onCancel={onClose} onClose={onClose}>
+  return <dialog ref={dialog} className="draft-dialog contents-dialog" aria-labelledby="contents-title" onCancel={onClose}
+    onClose={event => { if (open && !event.currentTarget.open) onClose(); }}>
     <div className="draft-header"><div><h2 id="contents-title">书籍目录</h2><p>目录与阅读顺序分别保留；点击条目定位章节。</p></div><button onClick={onClose}>关闭目录</button></div>
     <BookContents {...props} />
   </dialog>;

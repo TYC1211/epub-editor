@@ -84,6 +84,39 @@ test('composition, modified Enter, modal dialogs and uncommitted reading text ca
   await expect(page.locator('.cm-content')).not.toContainText('搜索不可提交的文字');
 });
 
+for (const action of ['Enter', 'Escape', 'click'] as const) {
+  test(`same-task composition start rejects search ${action} before disabled state commits`, async ({ page }) => {
+    await open(page);
+    await page.locator('.cm-content').focus(); await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.insertText(source.replace('第一处', '输入法保留重做'));
+    await expect(reading(page).locator('#first')).toHaveText('共同 Alpha 输入法保留重做。');
+    await page.getByRole('button', { name: '撤销', exact: true }).click();
+    await expect(reading(page).locator('#first')).toHaveText('共同 Alpha 第一处。');
+    await expect(hits(page)).toHaveCount(2); await expect(counter(page)).toHaveText('0 / 2');
+    const cursor = await page.getByRole('button', { name: '源码光标位置' }).textContent();
+    await query(page).focus();
+    const prevented = await query(page).evaluate((element, action) => {
+      element.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+      if (action === 'click') {
+        document.querySelector<HTMLButtonElement>('.search-navigation button:last-of-type')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        return false;
+      }
+      const event = new KeyboardEvent('keydown', { key: action, bubbles: true, cancelable: true, isComposing: false });
+      element.dispatchEvent(event); return event.defaultPrevented;
+    }, action);
+    expect(prevented).toBe(false);
+    await expect(query(page)).toBeVisible(); await expect(query(page)).toHaveValue('共同');
+    await expect(counter(page)).toHaveText('0 / 2'); await expect(next(page)).toBeDisabled();
+    await expect(page.getByRole('button', { name: '源码光标位置' })).toHaveText(cursor!);
+    await expect(page.getByRole('button', { name: '重做', exact: true }).locator('.history-count')).toHaveText('1');
+    await query(page).dispatchEvent('compositionend'); await expect(next(page)).toBeEnabled();
+    await next(page).click(); await expect(counter(page)).toHaveText('1 / 2');
+    await query(page).press('Escape'); await expect(query(page)).toHaveCount(0);
+    await page.getByRole('button', { name: '重做', exact: true }).click();
+    await expect(reading(page).locator('#first')).toHaveText('共同 Alpha 输入法保留重做。');
+  });
+}
+
 test('bounded search cycles only through the displayed results and source mode still supports invalid XML', async ({ page }) => {
   const long = source.replace('<p id="second">共同 alpha 第二处。</p>', Array.from({ length: 205 }, (_, index) => `<p id="budget-${index}">预算共同 ${index}。</p>`).join('\n'));
   await open(page, long, 200); await expect(hits(page)).toHaveCount(200);

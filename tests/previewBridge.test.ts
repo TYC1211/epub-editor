@@ -75,6 +75,17 @@ it('explicit fragment navigation remains independent of duplicate selection and 
   bridge.send({ type: 'locate', fragment: 'block-0', navigation: '2:block-0' }); expect(bridge.window.scrollY).toBe(0);
 });
 
+it('an accepted preview-click acknowledgement highlights without relocating and makes its later echo idempotent', () => {
+  const bridge = bridgeFixture(); bridge.send({ type: 'init', settings: bridge.settings });
+  bridge.send({ type: 'select', id: 'node-2', locate: false });
+  expect(bridge.elements[2].dataset.selected).toBe('true');
+  expect(bridge.window.scrollY).toBe(850); expect(bridge.located).toEqual([]);
+  bridge.send({ type: 'select', id: 'node-2' });
+  expect(bridge.window.scrollY).toBe(850); expect(bridge.located).toEqual([]);
+  bridge.send({ type: 'locate-selection', id: 'node-2' });
+  expect(bridge.window.scrollY).toBe(3350); expect(bridge.located).toEqual(['node-2']);
+});
+
 it('explicit source-location requests can locate an unchanged selection without weakening automatic deduplication', () => {
   const bridge = bridgeFixture(); bridge.send({ type: 'init', settings: bridge.settings });
   bridge.send({ type: 'locate-selection', id: 'node-0' }); expect(bridge.window.scrollY).toBe(0);

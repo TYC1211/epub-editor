@@ -7,10 +7,14 @@ const source = `<html xmlns="http://www.w3.org/1999/xhtml">
 </body>
 </html>`;
 async function positionCaret(page: Page, line: number, prefix: string, characters: number) {
-  await page.locator('.cm-content').click(); await page.keyboard.press('ControlOrMeta+Home');
-  for (let index = 0; index < line; index++) await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('Home'); await page.keyboard.press('Home');
-  for (let index = 0; index < prefix.length + characters; index++) await page.keyboard.press('ArrowRight');
+  // A source line can span several visual rows on mobile.
+  await expect(page.locator('.cm-content')).toContainText('<title>拆分测试</title>');
+  await page.getByRole('button', { name: '跳转行', exact: true }).click();
+  await page.getByLabel('行号或行号:列号').fill(`${line + 1}:${prefix.length + 1}`);
+  await page.getByRole('button', { name: '跳转', exact: true }).click();
+  await expect(page.getByRole('button', { name: '源码光标位置' })).toHaveText(`第 ${line + 1} 行 · 第 ${prefix.length + 1} 列`);
+  await expect(page.locator('.cm-content')).toBeFocused();
+  for (let index = 0; index < characters; index++) await page.keyboard.press('ArrowRight');
 }
 
 test('splits Unicode paragraph with a single undo and restores the split from a local draft', async ({ page }) => {

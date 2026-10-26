@@ -94,7 +94,7 @@ class EvidenceVerifierTests(TestCase):
         with mock.patch('subprocess.run', side_effect=execute) as run, redirect_stdout(StringIO()):
             VERIFIER['check_epub'](path, self.root / 'epubcheck.jar')
             run.assert_called_once()
-            self.assertEqual(run.call_args.args[0][:3], ['java', '-jar', str(self.root / 'epubcheck.jar')])
+            self.assertEqual(run.call_args.args[0][:3], ['java', '-jar', str((self.root / 'epubcheck.jar').resolve())])
         for field, value in [('checkerVersion', '5.3.0'), ('nFatal', 1), ('nError', 1), ('nWarning', 1), ('nUsage', 1)]:
             original = checker[field]; checker[field] = value
             with self.subTest(field=field), mock.patch('subprocess.run', side_effect=execute), self.assertRaises(AssertionError):

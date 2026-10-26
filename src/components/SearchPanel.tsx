@@ -13,6 +13,7 @@ export default function SearchPanel({ files, focusKey, disabled, onLocate, onClo
   const [sourceMode, setSourceMode] = useState(false);
   const [scope, setScope] = useState('');
   const [composing, setComposing] = useState(false);
+  const composingNow = useRef(false);
   const scopedFiles = useMemo(() => scope ? files.filter(file => file.path === scope) : files, [files, scope]);
   useEffect(() => { if (scope && !files.some(file => file.path === scope)) setScope(''); }, [files, scope]);
   const [results, setResults] = useState<Results | null>(null);
@@ -38,13 +39,14 @@ export default function SearchPanel({ files, focusKey, disabled, onLocate, onClo
     if (current || composing) return;
     let cancelled = false;
     const timer = window.setTimeout(() => {
+      if (composingNow.current) return;
       const next = searchText(scopedFiles, query, caseSensitive, sourceMode);
       if (!cancelled) setResults({ files: scopedFiles, query, scope, caseSensitive, sourceMode, report: next });
     }, 200);
     return () => { cancelled = true; window.clearTimeout(timer); };
   }, [scopedFiles, query, caseSensitive, sourceMode, scope, current, composing]);
   function locate(index: number) {
-    if (blocked || !report.hits[index] || !onLocate(report.hits[index])) return;
+    if (blocked || composingNow.current || !report.hits[index] || !onLocate(report.hits[index])) return;
     setActive({ report, index });
   }
   function step(direction: -1 | 1) {
@@ -53,9 +55,9 @@ export default function SearchPanel({ files, focusKey, disabled, onLocate, onClo
   }
   return <section className="search-panel" aria-label="全书搜索结果">
     <div className="search-controls"><input ref={input} autoFocus aria-label="搜索内容" placeholder="查找章节与目录文字…" maxLength={256} value={query} onChange={event => { setQuery(event.target.value); setActive(null); }}
-      onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)}
+      onCompositionStart={() => { composingNow.current = true; setComposing(true); }} onCompositionEnd={() => { composingNow.current = false; setComposing(false); }}
       onKeyDown={event => {
-        if (event.nativeEvent.isComposing || composing || event.defaultPrevented) return;
+        if (event.nativeEvent.isComposing || composingNow.current || composing || event.defaultPrevented) return;
         if (event.key === 'Escape') { event.preventDefault(); onClose(); }
         else if (event.key === 'Enter' && !event.repeat && !event.altKey && !event.ctrlKey && !event.metaKey && !event.nativeEvent.getModifierState('AltGraph') && !blocked) {
           event.preventDefault(); step(event.shiftKey ? -1 : 1);

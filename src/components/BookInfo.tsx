@@ -16,7 +16,8 @@ export default function BookInfo({ book, open, onClose }: { book: BookProject; o
   const metadata = report.metadata;
   const row = (label: string, value: string | string[]) => <div><dt>{label}</dt><dd>{Array.isArray(value) ? value.length ? value.map((text, index) => <p key={index}>{text}</p>) : '未提供' : value || '未提供'}</dd></div>;
   const count = (type: string) => book.manifest.filter(item => item.mediaType === type).length;
-  return <dialog ref={dialog} className="draft-dialog book-info-dialog" aria-labelledby="book-info-title" onCancel={onClose} onClose={onClose}>
+  return <dialog ref={dialog} className="draft-dialog book-info-dialog" aria-labelledby="book-info-title" onCancel={onClose}
+    onClose={event => { if (open && !event.currentTarget.open) onClose(); }}>
     <div className="draft-header"><div><h2 id="book-info-title">书籍信息</h2><p>只读显示原始 OPF 元数据与当前项目概况，不修改书籍。</p></div><button onClick={onClose}>关闭信息</button></div>
     {report.error && <p className="draft-alert" role="alert">{report.error}</p>}
     <dl className="book-info-list">

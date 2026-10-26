@@ -21,12 +21,15 @@ interface Writer {
   suspended: boolean;
 }
 
-export function useDraftPersistence(session: DraftSession | null, snapshot: DraftSnapshot, paused: boolean) {
+export function useDraftPersistence(session: DraftSession | null, snapshot: DraftSnapshot, paused: boolean, isPausedNow?: () => boolean) {
   const [, redraw] = useReducer(count => count + 1, 0);
   const mounted = useRef(true);
   const writer = useRef<Writer | null>(null);
-  const pausedRef = useRef(paused);
-  pausedRef.current = paused;
+  const pausedRef = useRef({ paused, isPausedNow });
+  pausedRef.current = { paused, isPausedNow };
+  // Native visibility events can follow compositionstart before React commits
+  // its paused state. Check the live input state at the actual write boundary.
+  const pausedNow = () => pausedRef.current.paused || !!pausedRef.current.isPausedNow?.();
   if (writer.current?.session.activation !== session?.activation) {
     writer.current = session ? { session, latest: snapshot, saved: session.saved, version: session.version,
       updatedAt: null, error: null, inFlight: null, suspended: false } : null;
@@ -39,7 +42,7 @@ export function useDraftPersistence(session: DraftSession | null, snapshot: Draf
   async function flush(retry = false): Promise<boolean> {
     const current = writer.current;
     if (!current) return true;
-    if (pausedRef.current || current.suspended) return false;
+    if (pausedNow() || current.suspended) return false;
     if (current.error && !retry) return false;
     if (retry) current.error = null;
     while (writer.current === current) {
@@ -48,7 +51,7 @@ export function useDraftPersistence(session: DraftSession | null, snapshot: Draf
         continue;
       }
       if (sameSnapshot(current.saved, current.latest)) { notify(current); return true; }
-      if (pausedRef.current || current.suspended) return false;
+      if (pausedNow() || current.suspended) return false;
       const saving = current.latest;
       current.inFlight = (async () => {
         try {

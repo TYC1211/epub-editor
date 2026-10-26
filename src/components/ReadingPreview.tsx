@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReadingAnchor } from '../core/readingPosition';
 import { createPreviewDocument, readCapturedPreviewPosition, readPreviewEvent, type PreviewDocument, type PreviewSettings } from '../core/previewBridge';
 
-interface Props { html: string; selected: string | null; onSelect: (id: string) => void;
+interface Props { html: string; selected: string | null; onSelect: (id: string) => boolean;
   onNavigate?: (href: string) => void; fragment?: string; navigationKey?: number;
   initialScroll?: number; onScroll?: (position: number) => void; zoom?: number;
   locateRequest?: { key: number; id: string } | null }
@@ -63,6 +63,9 @@ export default function ReadingPreview({ html, selected, onSelect, onNavigate, f
     if (document) frame.current?.contentWindow?.postMessage({ ...command, channel: document.channel }, '*');
   }
   function initialize() {
+    // Resolve the embedding frame's layout before the child restores scroll.
+    // Firefox can deliver its ready message before the new frame has a viewport.
+    frame.current?.getBoundingClientRect();
     const current = callbacks.current;
     const settings: PreviewSettings = { selected: current.selected, scroll: scroll.current, anchor: anchor.current,
       zoom: current.zoom, fragment: current.fragment, navigation: `${current.navigationKey ?? 0}:${current.fragment ?? ''}`,
@@ -87,7 +90,10 @@ export default function ReadingPreview({ html, selected, onSelect, onNavigate, f
           if (message.navigation !== `${current.navigationKey ?? 0}:${current.fragment ?? ''}`) return;
           appliedNavigation.current = message.navigation;
         }
-        callbacks.current.onSelect(message.id);
+        // The user already chose a visible block in this frame. A delayed
+        // acceptance must not locate it again after subsequent manual scrolling.
+        // Rejected clicks (for example during pending editing) stay unchanged.
+        if (callbacks.current.onSelect(message.id)) send({ type: 'select', id: message.id, locate: false });
       } else if (message.type === 'navigate') callbacks.current.onNavigate?.(message.href);
     };
     window.addEventListener('message', receive);

@@ -1,6 +1,6 @@
 # 阅读原生点击确认与 Mac 测试前提
 
-日期：2026-10-27。第五轮本地修改，尚未提交／推送。历史基线仍为 [a3752dd](https://github.com/TYC1211/epub-editor/commit/a3752dd199f6238406aca1bf47be99692657a020)。本轮不称完整验收通过。
+日期：2026-10-27。第五轮修改已包含于 [5156fc3](https://github.com/TYC1211/epub-editor/commit/5156fc385ff2f9fc3b9cada30ea1bbc1be2344c4) 并推送。历史基线为 [a3752dd](https://github.com/TYC1211/epub-editor/commit/a3752dd199f6238406aca1bf47be99692657a020)。本轮不称完整验收通过。
 
 ## 可复现的问题与修复
 
@@ -37,4 +37,4 @@
 
 真实输入法、触摸与快速手动滚动、原生 Safari、系统剪贴板、阅读器、自然发生的 Firefox 恢复波动／React 警告、长期存储和更大资源规模仍待人工验收。单 Chromium 顺序诊断不证明三浏览器并发稳定，也不解释所有历史失败。本轮没有 schema、依赖、锁文件、版本或输入／资源预算变化。
 
-基线来源：[App](https://github.com/TYC1211/epub-editor/blob/a3752dd199f6238406aca1bf47be99692657a020/src/App.tsx)、[ReadingPreview](https://github.com/TYC1211/epub-editor/blob/a3752dd199f6238406aca1bf47be99692657a020/src/components/ReadingPreview.tsx)、[预览桥接](https://github.com/TYC1211/epub-editor/blob/a3752dd199f6238406aca1bf47be99692657a020/src/core/previewBridge.ts)、[原定位回归](https://github.com/TYC1211/epub-editor/blob/a3752dd199f6238406aca1bf47be99692657a020/tests/browser/readingPosition.spec.ts)。以上 GitHub 链接指已存在的历史基线，修复仅在本地 [App](../src/App.tsx)、[组件](../src/components/ReadingPreview.tsx)、[桥接](../src/core/previewBridge.ts) 与测试中，不虚构远端修复提交。
+基线来源：[App](https://github.com/TYC1211/epub-editor/blob/a3752dd199f6238406aca1bf47be99692657a020/src/App.tsx)、[ReadingPreview](https://github.com/TYC1211/epub-editor/blob/a3752dd199f6238406aca1bf47be99692657a020/src/components/ReadingPreview.tsx)、[预览桥接](https://github.com/TYC1211/epub-editor/blob/a3752dd199f6238406aca1bf47be99692657a020/src/core/previewBridge.ts)、[原定位回归](https://github.com/TYC1211/epub-editor/blob/a3752dd199f6238406aca1bf47be99692657a020/tests/browser/readingPosition.spec.ts)。修复代码已在 [5156fc3](https://github.com/TYC1211/epub-editor/commit/5156fc385ff2f9fc3b9cada30ea1bbc1be2344c4)，工作区对应 [App](../src/App.tsx)、[组件](../src/components/ReadingPreview.tsx)、[桥接](../src/core/previewBridge.ts) 与测试。

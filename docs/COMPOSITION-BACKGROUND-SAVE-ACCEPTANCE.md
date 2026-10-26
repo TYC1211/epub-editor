@@ -24,7 +24,7 @@
 
 日志：`/private/tmp/epub-composition-hidden-before-20261027.log`、`epub-composition-hidden-database-before-20261027.log`、`epub-composition-hidden-build-20261027.log`、`epub-composition-hidden-fixed-serial-diagnostic-20261027.log`、`epub-composition-hidden-other-engines-serial-diagnostic-20261027.log`。浏览器输出在对应的 `test-results/composition-hidden-*`，旧失败不覆盖。本机临时证据未独立长期归档或上传。曾尝试停止后段 WebKit 诊断，但自动审批服务报告使用额度到限，停止动作未执行；检查随后自行结束，以上为实际最终结果。
 
-当前本地执行 blob：hook `1283c5b5e9e2423c9f7823c257a69473eca567dc`、App `fa697caba4f0f348f08d10ff1edd799f958e15be`、回归 `e74e8e46ae0c73659dea02ccca3823b8c634e098`。这些是本地文件身份，不是已发布 GitHub commit。
+执行 blob：hook `1283c5b5e9e2423c9f7823c257a69473eca567dc`、App `fa697caba4f0f348f08d10ff1edd799f958e15be`、回归 `e74e8e46ae0c73659dea02ccca3823b8c634e098`。这些是文件身份，已包含于实际推送的开发提交 [5156fc3](https://github.com/TYC1211/epub-editor/commit/5156fc385ff2f9fc3b9cada30ea1bbc1be2344c4)。
 
 ## 边界与来源
 

@@ -132,3 +132,64 @@ test('desktop jump scrolls a long source into view and pre-fills the current lin
   await expect(page.locator('.cm-content')).toBeFocused();
   await expect(page.locator('.modified')).toHaveCount(0);
 });
+
+for (const action of ['submit', 'submit-button', 'enter', 'cancel-button', 'escape', 'invalid-submit'] as const) {
+  test(`same-task line-jump composition blocks ${action} and preserves cursor, source and redo`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('console', message => { if (/Cannot update a component|update listener:/.test(message.text())) errors.push(message.text()); });
+    const history = (name: string) => page.getByRole('button', { name, exact: true }).locator('.history-count');
+    const position = page.getByRole('button', { name: '源码光标位置' });
+    await importSource(page); await expect(page.frameLocator('iframe').locator('#target')).toHaveText('甲😀乙');
+    await page.locator('.cm-content').focus(); await page.keyboard.press('ControlOrMeta+End'); await page.keyboard.insertText(' ');
+    await expect(history('撤销')).toHaveText('1'); await page.getByRole('button', { name: '撤销', exact: true }).click();
+    await expect(history('重做')).toHaveText('1'); await expect(page.getByText('预览已同步', { exact: true })).toBeVisible();
+    const before = await position.textContent(), selection = await page.getByLabel('源码选区统计').textContent();
+    await page.getByRole('button', { name: '跳转行', exact: true }).click();
+    const field = dialog(page).getByLabel('行号或行号:列号');
+    const target = `4:${prefix.length + (action === 'invalid-submit' ? 3 : 2)}`;
+    await field.fill(target);
+    const prevented = await field.evaluate((element, action) => {
+      const modal = element.closest('dialog')!;
+      element.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+      if (action === 'escape') {
+        const event = new Event('cancel', { cancelable: true }); modal.dispatchEvent(event); return event.defaultPrevented;
+      }
+      if (action === 'enter') {
+        const event = new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', isComposing: false, bubbles: true, cancelable: true });
+        element.dispatchEvent(event); return event.defaultPrevented;
+      }
+      if (action === 'cancel-button') modal.querySelector<HTMLButtonElement>('.draft-header button')!.click();
+      else if (action === 'submit-button') modal.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+      else modal.querySelector('form')!.requestSubmit();
+      return false;
+    }, action);
+    expect(prevented).toBe(action === 'enter' || action === 'escape');
+    await expect(field).toHaveValue(target); await expect(dialog(page).getByRole('alert')).toHaveCount(0);
+    await expect(position).toHaveText(before!); await expect(page.getByLabel('源码选区统计')).toHaveText(selection!);
+    await expect(history('撤销')).toHaveText('0'); await expect(history('重做')).toHaveText('1');
+    await expect(page.locator('.modified')).toHaveCount(0);
+    await field.dispatchEvent('compositionend'); await expect(dialog(page).getByRole('button', { name: '跳转', exact: true })).toBeEnabled();
+    if (action === 'cancel-button' || action === 'escape') {
+      if (action === 'cancel-button') await dialog(page).getByRole('button', { name: '取消跳转', exact: true }).click();
+      else await field.press('Escape');
+      await expect(position).toHaveText(before!);
+    } else {
+      if (action === 'invalid-submit') {
+        await field.press('Enter'); await expect(dialog(page).getByRole('alert')).toContainText('Unicode 字符内部');
+        await expect(position).toHaveText(before!); await field.fill(`4:${prefix.length + 2}`);
+      }
+      if (action === 'submit-button') await dialog(page).getByRole('button', { name: '跳转', exact: true }).click();
+      else await field.press('Enter');
+      await expect(position).toHaveText(`第 4 行 · 第 ${prefix.length + 2} 列`);
+    }
+    await expect(dialog(page)).toHaveCount(0); await expect(page.locator('.cm-content')).toBeFocused();
+    await expect(history('重做')).toHaveText('1'); await expect(history('撤销')).toHaveText('0');
+    for (const [name, expected] of [['重做', source + ' '], ['撤销', source]]) {
+      await page.getByRole('button', { name, exact: true }).click();
+      const download = page.waitForEvent('download'); await page.getByRole('button', { name: '源码备份', exact: true }).click();
+      expect(await readFile((await (await download).path())!, 'utf8')).toBe(expected);
+    }
+    expect(errors).toEqual([]);
+  });
+}

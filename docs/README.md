@@ -1,6 +1,6 @@
 # 文档索引
 
-首次使用从 [项目 README](../README.md) 开始。当前已完成 [第七轮源码替换输入保护](SOURCE-REPLACE-COMPOSITION-ACCEPTANCE.md)，整个项目生产验收仍待复验；最新结论以 [项目进展](PROJECT-STATUS.md) 为入口。
+首次使用从 [项目 README](../README.md) 开始。当前已完成 [第八轮源码跳转输入保护](SOURCE-JUMP-COMPOSITION-ACCEPTANCE.md)，整个项目生产验收仍待复验；最新结论以 [项目进展](PROJECT-STATUS.md) 为入口。
 
 ## 使用与开发
 
@@ -30,7 +30,7 @@
 | 5 | [阅读原生点击确认](PREVIEW-CLICK-ACCEPTANCE.md) |
 | 6 | [组合输入与后台保存](COMPOSITION-BACKGROUND-SAVE-ACCEPTANCE.md) |
 
-后续单轮记录：[第七轮：源码替换即时组合输入](SOURCE-REPLACE-COMPOSITION-ACCEPTANCE.md)。
+后续单轮记录：[第七轮：源码替换即时组合输入](SOURCE-REPLACE-COMPOSITION-ACCEPTANCE.md)、[第八轮：源码跳转即时组合输入](SOURCE-JUMP-COMPOSITION-ACCEPTANCE.md)。
 
 ## 按主题查验收记录
 

@@ -1,6 +1,6 @@
 # 文档索引
 
-首次使用从 [项目 README](../README.md) 开始。当前已完成 [第八轮源码跳转输入保护](SOURCE-JUMP-COMPOSITION-ACCEPTANCE.md)，整个项目生产验收仍待复验；最新结论以 [项目进展](PROJECT-STATUS.md) 为入口。
+首次使用从 [项目 README](../README.md) 开始。当前已完成 [第九轮源码另存保护](SOURCE-COPY-COMPOSITION-ACCEPTANCE.md)，完整单元 454 项及生产三引擎 966 次通过；独立导出检查和人工验收仍分开记录，最新结论见 [项目进展](PROJECT-STATUS.md)。
 
 ## 使用与开发
 
@@ -17,7 +17,8 @@
 
 - [项目进展与优先事项](PROJECT-STATUS.md)：已提交能力、按阶段区分的验证结果、P0／P1／P2。
 - [2026-10-27 开发检查点](DEVELOPMENT-CHECKPOINT-20261027.md)：六轮改动、实际代码提交及发布核对。
-- [Mac 完整回归记录](MAC-REGRESSION-20261027.md)：环境身份、完整首轮失败、后续诊断及证据位置。
+- [2026-10-27 Mac 历史回归](MAC-REGRESSION-20261027.md)：环境身份、旧完整首轮失败与后续诊断。
+- [2026-10-28 完整生产通过](SOURCE-COPY-COMPOSITION-ACCEPTANCE.md)：本轮源码另存修复、完整生产及单元结果。
 
 ### 2026-10-26—27 六轮记录
 
@@ -31,6 +32,8 @@
 | 6 | [组合输入与后台保存](COMPOSITION-BACKGROUND-SAVE-ACCEPTANCE.md) |
 
 后续单轮记录：[第七轮：源码替换即时组合输入](SOURCE-REPLACE-COMPOSITION-ACCEPTANCE.md)、[第八轮：源码跳转即时组合输入](SOURCE-JUMP-COMPOSITION-ACCEPTANCE.md)。
+
+2026-10-28：[第九轮：源码另存即时输入与完整生产回归](SOURCE-COPY-COMPOSITION-ACCEPTANCE.md)。
 
 ## 按主题查验收记录
 

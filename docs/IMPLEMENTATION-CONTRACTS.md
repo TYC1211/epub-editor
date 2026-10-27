@@ -100,6 +100,8 @@ CSS展开及导入二次解析：sanitizeCss累计处理次数/源码字符超64
 
 ## 草稿存储与恢复
 
+源码组合输入的副本身份保护（2026-10-28）：saveDraftCopy 在 newDraftSession 与 manualSaveRequested 变更之前核对当前 CodeMirror 的 compositionStarted。写入 hook 的暂停只能阻止当时的事务，不能替代身份变更前的拒绝，否则请求会在输入结束后创建多余副本。原 ID／版本、明确另存后新副本及完整生产结果见 [第九轮记录](SOURCE-COPY-COMPOSITION-ACCEPTANCE.md)。
+
 草稿迟发写入失败验收：浏览器测试仅在目标 heads.put 返回处注入，先实际写入摘要、在同一个原生事务读取 origins/drafts/heads 确认尝试值，再用重复 add 产生真实异步 ConstraintError，将该请求公开的 error 分类映射为 QuotaExceededError。IndexedDB 数据库、请求队列和 abort 均真实运行，不替换数据库或伪造回滚，也不宣称真实磁盘空间耗尽。覆盖首次保存无残留、更新失败保留旧快照/摘要/版本、失败后最新源码和 pending 的实际下载/重试/刷新恢复，以及其他页面获胜后重试拒绝覆盖和另存副本。核心补充 heads 更新失败单测；产品事务及 writer 的仅成功后推进版本规则保持不变。
 
 草稿存储状态生命周期：每次面板 open 在 layout effect 建立独立 StorageSession，关闭/重开/卸载时同步失效并清除旧容量/许可/消息，不在 render 中更新状态。estimate 与 persisted 独立异步读取，各自校验当前会话与 effect 取消标志；容量只接受有限非负 usage/quota，失败时不沿用旧警告。用户 persist 申请同步标记请求中并递增 permissionVersion，旧 persisted 结果不能覆盖新申请；请求期间不启动额外许可读取，不阻止面板关闭。旧申请的成功/失败/finally 均不能写入重开的会话；关闭不取消浏览器底层请求。许可状态与容量分开保存，容量不可用时仍可报告实际许可，失败不伪装拒绝。只影响 UI，IndexedDB 数据格式/事务、源码、历史和备份规则均不变，许可不等于保存成功或独立备份。

@@ -669,7 +669,7 @@ export default function App() {
   }
 
   function saveDraftCopy() {
-    if (!draftSession || busy || composing || readingComposing || readingComposingNow.current) return;
+    if (!draftSession || busy || composing || readingComposing || readingComposingNow.current || editor.current?.view.compositionStarted) return;
     setDraftSession(newDraftSession(draftSession.origin)); setManualSaveRequested(true);
     setNotice('正在另存草稿副本，原草稿不会被覆盖。');
   }

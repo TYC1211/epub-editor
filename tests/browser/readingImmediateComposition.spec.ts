@@ -85,15 +85,15 @@ for (const action of ['Escape', 'ControlEnter', 'MetaEnter', 'cancel', 'commit',
   });
 }
 
-for (const action of ['save-button', 'save-shortcut', 'copy', 'visibility-hidden', 'source-visibility-hidden'] as const) {
-  test(`same-task reading composition pauses ${action} without writing a pending snapshot or creating a copy`, async ({ page }) => {
+for (const action of ['save-button', 'save-shortcut', 'copy', 'visibility-hidden', 'source-visibility-hidden', 'source-copy'] as const) {
+  test(`same-task ${action === 'source-copy' ? 'source' : 'reading'} composition pauses ${action} without writing a pending snapshot or creating a copy`, async ({ page }) => {
     await open(page, '已保存的文字');
     await page.getByRole('button', { name: '保存草稿', exact: true }).click();
     await expect(page.locator('.draft-status-bar .draft-status')).toHaveText('草稿已保存到本机');
     const before = await records(page); expect(before).toHaveLength(1);
     await page.clock.install(); await page.clock.pauseAt(new Date(Date.now() + 1000));
     await input(page).fill(pending);
-    const target = action === 'source-visibility-hidden' ? page.locator('.cm-content') : input(page);
+    const target = action === 'source-visibility-hidden' || action === 'source-copy' ? page.locator('.cm-content') : input(page);
     await target.focus();
     await target.evaluate((element, action) => {
       element.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
@@ -108,7 +108,7 @@ for (const action of ['save-button', 'save-shortcut', 'copy', 'visibility-hidden
         }
       } else if (action === 'save-shortcut') element.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, isComposing: false, bubbles: true, cancelable: true }));
       else {
-        const label = action === 'copy' ? '另存草稿副本' : '保存草稿';
+        const label = action === 'copy' || action === 'source-copy' ? '另存草稿副本' : '保存草稿';
         [...document.querySelectorAll<HTMLButtonElement>('.draft-status-bar button')].find(button => button.textContent === label)!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
       }
     }, action);
@@ -120,10 +120,13 @@ for (const action of ['save-button', 'save-shortcut', 'copy', 'visibility-hidden
     await expect(page.locator('.draft-status-bar .draft-status')).toHaveText('草稿已保存到本机');
     const after = await records(page); expect(after).toHaveLength(1);
     expect(after[0]).toMatchObject({ id: before[0].id, version: before[0].version + 1, snapshot: { source: sample, pending: { text: pending } } });
-    if (action === 'copy') {
+    if (action === 'copy' || action === 'source-copy') {
       await page.getByRole('button', { name: '另存草稿副本', exact: true }).click();
       await expect(page.locator('.draft-status-bar .draft-status')).toHaveText('草稿已保存到本机');
       await expect.poll(async () => (await records(page)).length).toBe(2);
+      const copies = await records(page);
+      expect(copies.find(record => record.id === before[0].id)).toEqual(after[0]);
+      expect(copies.find(record => record.id !== before[0].id)).toMatchObject({ version: 1, snapshot: { source: sample, pending: { text: pending } } });
     }
   });
 }

@@ -414,6 +414,64 @@ test('replacement shortcut leaves pending reading text and other modal dialogs u
   expect(await backup(page)).toBe(source);
 });
 
+for (const action of ['preview', 'next', 'locate', 'scope', 'cancel', 'escape'] as const) {
+  test(`same-task replacement composition blocks ${action} and resumes without losing source, selection or redo`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('console', message => { if (/Cannot update a component|update listener:/.test(message.text())) errors.push(message.text()); });
+    await importSource(page); await expect(page.frameLocator('iframe').locator('#one')).toContainText(marker);
+    await page.locator('.cm-content').focus(); await page.keyboard.press('ControlOrMeta+End'); await page.keyboard.insertText(' ');
+    await expect(history(page, '撤销')).toHaveText('1'); await page.getByRole('button', { name: '撤销', exact: true }).click();
+    await expect(history(page, '重做')).toHaveText('1');
+    await expect(page.getByText('预览已同步', { exact: true })).toBeVisible();
+    await page.frameLocator('iframe').locator('#one').click();
+    await expect(page.getByLabel('源码选区统计')).toHaveText(`选区 ${source.split('\r\n')[3].length} UTF-16 · 1 行`);
+    const cursor = await page.getByRole('button', { name: '源码光标位置' }).textContent();
+    await open(page).click(); await query(page).fill(marker); await value(page).fill(replacement);
+    await expect(dialog(page).getByRole('status')).toContainText('第 1 / 2 处');
+    const compositionTarget = action === 'preview' || action === 'scope' || action === 'cancel' ? value(page) : query(page);
+    await compositionTarget.focus();
+    const prevented = await compositionTarget.evaluate((element, action) => {
+      const modal = element.closest('dialog')!;
+      element.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+      if (action === 'escape') {
+        const event = new Event('cancel', { cancelable: true }); modal.dispatchEvent(event); return event.defaultPrevented;
+      }
+      if (action === 'scope') modal.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click();
+      else {
+        const label = action === 'preview' ? '预览此处替换' : action === 'next' ? '下一处匹配' : action === 'locate' ? '定位此处（不替换）' : '取消替换';
+        [...modal.querySelectorAll('button')].find(button => button.textContent === label)!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      }
+      return false;
+    }, action);
+    expect(prevented).toBe(action === 'escape');
+    await expect(query(page)).toHaveValue(marker); await expect(value(page)).toHaveValue(replacement);
+    await expect(dialog(page).getByRole('status')).toContainText('第 1 / 2 处');
+    await expect(scope(page)).not.toBeChecked(); await expect(confirm(page)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '源码光标位置' })).toHaveText(cursor!);
+    await expect(history(page, '撤销')).toHaveText('0'); await expect(history(page, '重做')).toHaveText('1');
+    await compositionTarget.dispatchEvent('compositionend'); await expect(preview(page)).toBeEnabled();
+    if (action === 'preview' || action === 'next' || action === 'scope') {
+      if (action === 'next') { await dialog(page).getByRole('button', { name: '下一处匹配', exact: true }).click(); await expect(dialog(page).getByRole('status')).toContainText('第 2 / 2 处'); }
+      if (action === 'scope') { await scope(page).check(); await expect(dialog(page).getByRole('status')).toContainText('第 1 / 1 处'); }
+      await preview(page).click(); await confirm(page).click();
+      const expected = action === 'next' ? source.replace(`<p id="two">${marker}`, `<p id="two">${replacement}`) : source.replace(marker, replacement);
+      expect(await backup(page)).toBe(expected); await expect(history(page, '撤销')).toHaveText('1');
+      await page.getByRole('button', { name: '撤销', exact: true }).click(); expect(await backup(page)).toBe(source);
+      await page.getByRole('button', { name: '重做', exact: true }).click(); expect(await backup(page)).toBe(expected);
+    } else {
+      if (action === 'locate') {
+        await dialog(page).getByRole('button', { name: '定位此处（不替换）', exact: true }).click();
+        await expect(page.getByRole('button', { name: '源码光标位置' })).toHaveText(`第 4 行 · 第 ${source.split('\r\n')[3].indexOf(marker) + marker.length + 1} 列`);
+      } else if (action === 'cancel') await dialog(page).getByRole('button', { name: '取消替换', exact: true }).click();
+      else await page.keyboard.press('Escape');
+      await expect(dialog(page)).toHaveCount(0); expect(await backup(page)).toBe(source);
+      await page.getByRole('button', { name: '重做', exact: true }).click(); expect(await backup(page)).toBe(source + ' ');
+    }
+    expect(errors).toEqual([]);
+  });
+}
+
 test('replacement shortcut is blocked during project loading and works for invalid XHTML and CSS', async ({ page }) => {
   await importSource(page, '<broken'); await page.locator('.cm-content').focus(); await page.keyboard.press('ControlOrMeta+Alt+h');
   await query(page).fill('broken'); await value(page).fill('fixed'); await preview(page).click(); await confirm(page).click();

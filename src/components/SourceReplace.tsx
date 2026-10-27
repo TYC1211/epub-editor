@@ -15,6 +15,7 @@ export default function SourceReplace({ filename, source, initialQuery, initialO
   const [navigation, setNavigation] = useState({ query: '', index: 0 });
   const [review, setReview] = useState<SourceReplacement | null>(null);
   const [error, setError] = useState(''), [composing, setComposing] = useState(false);
+  const composingNow = useRef(false);
   const [selectionOnly, setSelectionOnly] = useState(false);
   const scope = useMemo(() => selectionOnly ? selection ?? { from: 0, to: 0 } : undefined, [selectionOnly, selection]);
   const doc = useMemo(() => Text.of(source.split('\n')), [source]);
@@ -34,20 +35,20 @@ export default function SourceReplace({ filename, source, initialQuery, initialO
   useEffect(() => { dialog.current?.showModal(); }, []);
   useEffect(() => { if (review) cancelConfirmation.current?.focus(); else { input.current?.focus(); input.current?.select(); } }, [!!review]);
   function act(action: () => void) {
-    if (locked) return;
+    if (locked || composingNow.current) return;
     try { action(); setError(''); } catch (failure) { setError(failure instanceof Error ? failure.message : '无法执行，源码未改变。'); }
   }
   return <dialog ref={dialog} className="draft-dialog source-replace-dialog" aria-labelledby="source-replace-title" aria-describedby="source-replace-help"
-    onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)}
-    onCancel={event => { if (disabled || composing) event.preventDefault(); else onClose(); }} onClose={onClose}>
+    onCompositionStart={() => { composingNow.current = true; setComposing(true); }} onCompositionEnd={() => { composingNow.current = false; setComposing(false); }}
+    onCancel={event => { if (disabled || composing || composingNow.current) event.preventDefault(); else onClose(); }} onClose={onClose}>
     <div className="draft-header"><div><h2 id="source-replace-title">当前文件源码替换</h2><p>{filename}</p></div>
-      <button disabled={disabled || composing} onClick={() => { if (!disabled && !composing) onClose(); }}>取消替换</button></div>
+      <button disabled={disabled || composing} onClick={() => { if (!disabled && !composing && !composingNow.current) onClose(); }}>取消替换</button></div>
     <div className="source-replace-body"><p id="source-replace-help">仅当前文件、区分大小写、单行字面匹配；可能匹配标签、属性或实体。不会转义、修复语法或修改其他文件，不支持正则或替换全部。</p>
       {stale && <p className="source-replace-error" role="alert">当前文件或源码版本已变化，请取消后重新打开；旧替换不会执行。</p>}
       {!review ? <>
         <label className="source-replace-scope"><input type="checkbox" checked={selectionOnly} disabled={locked || !selection}
           aria-describedby="source-replace-scope-help" onChange={event => {
-            if (locked || !selection) return;
+            if (locked || composingNow.current || !selection) return;
             setSelectionOnly(event.target.checked); setNavigation({ query: '', index: 0 }); setError('');
           }} />仅在打开窗口时的源码选区内查找</label>
         <p id="source-replace-scope-help" className="source-replace-scope-info">{selection ? describeScope(selection) : '没有可用的单一非空源码选区；不能启用选区范围。'}
@@ -77,7 +78,7 @@ export default function SourceReplace({ filename, source, initialQuery, initialO
         <div className="source-replace-preview"><div><strong>原源码片段</strong><pre aria-label="替换前源码"><code>{review.query}</code></pre></div>
           <div><strong>替换后源码片段</strong><pre aria-label="替换后源码"><code>{review.replacement || '（删除此片段）'}</code></pre></div></div>
         <p>确认后选中替换后的源码（删除时折叠为光标），可独立一次撤销；照常保存草稿。替换可以使 XHTML/CSS 暂时无效，请手动检查。</p>
-        <div className="source-replace-actions"><button ref={cancelConfirmation} disabled={disabled || composing} onClick={() => { if (!disabled && !composing) { setReview(null); setError(''); } }}>返回查找</button>
+        <div className="source-replace-actions"><button ref={cancelConfirmation} disabled={disabled || composing} onClick={() => { if (!disabled && !composing && !composingNow.current) { setReview(null); setError(''); } }}>返回查找</button>
           <button disabled={locked} onClick={() => act(() => onReplace(review))}>确认替换此处</button></div>
       </>}
       {error && <p className="source-replace-error" role="alert">{error}</p>}

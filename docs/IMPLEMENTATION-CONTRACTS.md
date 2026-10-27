@@ -82,6 +82,8 @@ CSS展开及导入二次解析：sanitizeCss累计处理次数/源码字符超64
 
 ## 搜索与阅读编辑状态
 
+源码替换即时输入（2026-10-27）：对话框组合起止事件同步维护 ref，统一命令入口及范围／关闭／返回处理器在执行前额外检查。React state 继续控制界面，输入框不因组合输入本身被禁用；保留 stale、父 disabled、冻结文档／选区与补丁复验规则。六个同任务场景及正常恢复见 [第七轮记录](SOURCE-REPLACE-COMPOSITION-ACCEPTANCE.md)。
+
 搜索结果可视性：结果列表以 140px 最大高度独立滚动，外层面板上限 320px。接受显式定位后，layout effect 核对 active.report 与当前报告，读取受控列表的当前条目范围，只调整列表 scrollTop 使其可见；超高条目对齐顶部。不使用会联动父页面的 scrollIntoView，不转移焦点，不触发源码或预览滚动补偿。effect 只绑定活动请求和报告对象，无关显示设置或普通 render 不重新跟随，不改变预算、草稿或替换规则。
 
 阅读编辑过期反馈：render 以 edit.chapter.revision/source 对照当前 revision/source，任一不同即显示基准过期说明，不依赖 250ms 预览解析。即使 undo 恢复相同源码，版本已变仍过期；文本格式提示与过期说明独立，可同时显示并由 aria-describedby 关联。过期说明不修改编辑会话、源码、历史或按钮行为，applyTextEdit 仍是提交时的最终校验，不自动重绑定版本、猜测范围或合并文字。

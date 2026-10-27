@@ -1,5 +1,7 @@
 # 2026-10-27 开发提交检查点
 
+本页固定记录执行代码 `5156fc3` 的提交与验证事实。后续文档整理不改变这些结果；当前接续计划见 [项目进展](PROJECT-STATUS.md)，全体记录入口见 [文档索引](README.md)。
+
 按用户要求，六轮新开发内容已通过原生 Git 推送到私有仓库 `main`，执行提交为 **[5156fc385ff2f9fc3b9cada30ea1bbc1be2344c4](https://github.com/TYC1211/epub-editor/commit/5156fc385ff2f9fc3b9cada30ea1bbc1be2344c4)**，父提交为 `a3752dd199f6238406aca1bf47be99692657a020`。共 31 文件、889 行新增／60 行删除；包版本保持 0.3.0，保留完整回归失败与人工验收边界。
 
 推送后 GitHub REST 已独立核对 main 完整 SHA、父提交、31 文件和 author／committer 均为 `yingcheng tong <tyc1211@qq.com>`；本地 HEAD 与 origin/main 一致且工作区干净。其后的发布说明只更新文档，执行代码保持上述提交。推送日志留本机 `/private/tmp/epub-development-push-20261027.log`。各轮旧 HEAD、未提交状态和 blob 为执行当时的记录；代码推送不改变临时测试证据尚未长期归档和完整验收未通过的事实。
@@ -37,4 +39,4 @@
 
 优先确认本机可稳定执行标准并发检查，逐项排查完整回归失败，再对最终新导出运行独立字节／EPUBCheck 检查。真实中文输入法、Mac／原生 Safari、系统剪贴板及权限、真实阅读器、自然 React 警告／Firefox 恢复波动、大资源规模／低配峰值内存、配额和长期存储仍待人工验收，不以自动化或合成样本替代。
 
-历史 GitHub 来源：[执行前基线提交](https://github.com/TYC1211/epub-editor/commit/a3752dd199f6238406aca1bf47be99692657a020)、[原 README](https://github.com/TYC1211/epub-editor/blob/a3752dd199f6238406aca1bf47be99692657a020/README.md)、[原项目进展](https://github.com/TYC1211/epub-editor/blob/a3752dd199f6238406aca1bf47be99692657a020/docs/PROJECT-STATUS.md)。各轮文档区分历史 GitHub 基线与本地修复身份；新提交推送后以实际远端提交链接为准。
+GitHub 来源：[本次执行代码](https://github.com/TYC1211/epub-editor/commit/5156fc385ff2f9fc3b9cada30ea1bbc1be2344c4)、[发布说明](https://github.com/TYC1211/epub-editor/commit/7f21fb753083830acd9868db87b566406b98180b)、[执行前基线提交](https://github.com/TYC1211/epub-editor/commit/a3752dd199f6238406aca1bf47be99692657a020)、[原 README](https://github.com/TYC1211/epub-editor/blob/a3752dd199f6238406aca1bf47be99692657a020/README.md)、[原项目进展](https://github.com/TYC1211/epub-editor/blob/a3752dd199f6238406aca1bf47be99692657a020/docs/PROJECT-STATUS.md)。各轮旧 HEAD、blob 与本地状态均对应当时验证时点。

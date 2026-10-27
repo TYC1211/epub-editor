@@ -1,0 +1,79 @@
+# 文档索引
+
+首次使用从 [项目 README](../README.md) 开始。当前执行代码为 [5156fc3](https://github.com/TYC1211/epub-editor/commit/5156fc385ff2f9fc3b9cada30ea1bbc1be2344c4)，完整验收仍有失败；最新结论以 [项目进展](PROJECT-STATUS.md) 为入口。
+
+## 使用与开发
+
+| 资料 | 内容 |
+| --- | --- |
+| [功能与使用说明](FEATURES.md) | 按界面、源码、阅读编辑、导航、搜索、草稿与导出查阅操作细节 |
+| [限制、预算与数据安全](LIMITS.md) | 格式支持、ZIP／预览／搜索预算、保存与兼容性边界 |
+| [测试与验证](TESTING.md) | 开发／生产／专项命令、EPUBCheck、独立工具及证据记录规则 |
+| [架构设计](../DESIGN.md) | 数据模型、源码映射、局部修改、预览隔离、草稿与导出 |
+| [实现契约补充](IMPLEMENTATION-CONTRACTS.md) | 按主题整理的具体实现约束，修改相关代码前查阅 |
+| [EPUB 人工清单](../tests/MANUAL-EPUB.md)／[XHTML 人工清单](../tests/MANUAL-XHTML.md) | 人工操作步骤与结果记录要求；不代表已经验收 |
+
+## 当前检查点与接续
+
+- [项目进展与优先事项](PROJECT-STATUS.md)：已提交能力、按阶段区分的验证结果、P0／P1／P2。
+- [2026-10-27 开发检查点](DEVELOPMENT-CHECKPOINT-20261027.md)：六轮改动、实际代码提交及发布核对。
+- [Mac 完整回归记录](MAC-REGRESSION-20261027.md)：环境身份、完整首轮失败、后续诊断及证据位置。
+
+### 2026-10-26—27 六轮记录
+
+| 轮次 | 记录 |
+| --- | --- |
+| 1 | [预览视口初始化](PREVIEW-VIEWPORT-ACCEPTANCE.md) |
+| 2 | [书籍弹窗生命周期](BOOK-DIALOG-LIFECYCLE-ACCEPTANCE.md) |
+| 3 | [搜索即时输入与逐行扫描](SEARCH-INPUT-ACCEPTANCE.md) |
+| 4 | [阅读即时组合输入](READING-IMMEDIATE-COMPOSITION-ACCEPTANCE.md) |
+| 5 | [阅读原生点击确认](PREVIEW-CLICK-ACCEPTANCE.md) |
+| 6 | [组合输入与后台保存](COMPOSITION-BACKGROUND-SAVE-ACCEPTANCE.md) |
+
+## 按主题查验收记录
+
+以下文件固定记录各自日期、提交和检查范围。标题中的“通过”或文内的“最新”不能解释为当前完整套件通过；历史失败和待人工项仍保留。
+
+### 源码与书内路径
+
+- [源码折叠展开](SOURCE-FOLDS-ACCEPTANCE.md)
+- [只读选区统计](SOURCE-SELECTION-ACCEPTANCE.md)
+- [选中当前源码行](SOURCE-LINE-SELECTION-ACCEPTANCE.md)
+- [原 UTF-8 BOM 保真](SOURCE-BOM-ACCEPTANCE.md)
+- [文件路径筛选](FILE-FILTER-ACCEPTANCE.md)
+- [不可见／方向字符提示](FILE-PATH-VISIBILITY-ACCEPTANCE.md)
+- [复制实际书内路径](BOOK-PATH-COPY-ACCEPTANCE.md)
+
+### 预览与处理预算
+
+- [完整正文接入](PREVIEW-BODY-BATCH-ACCEPTANCE.md)
+- [frame 身份与位置快照](PREVIEW-FRAME-GENERATION-ACCEPTANCE.md)
+- [根元素渲染提示](PREVIEW-RENDERING-ACCEPTANCE.md)
+- [预览资源预算](PREVIEW-RESOURCE-ACCEPTANCE.md)
+- [单章字符与结构边界](CHAPTER-LIMIT-ACCEPTANCE.md)
+- [CSS 展开与导入](CSS-EXPANSION-ACCEPTANCE.md)
+- [全书搜索扫描边界](SEARCH-SCAN-ACCEPTANCE.md)
+
+### ZIP 与导出
+
+- [压缩包大小](ZIP-ARCHIVE-ACCEPTANCE.md)
+- [单条目实际解压大小](ZIP-SIZE-ACCEPTANCE.md)
+- [累计实际解压大小](ZIP-TOTAL-ACCEPTANCE.md)
+- [压缩比与 STORE 回退](ZIP-RATIO-ACCEPTANCE.md)
+- [物理条目数量](ZIP-ENTRY-ACCEPTANCE.md)
+- [UTF-8 文件名身份](ZIP-NAME-IDENTITY-ACCEPTANCE.md)
+- [大资源导出压缩权衡](EXPORT-COMPRESSION-ACCEPTANCE.md)
+
+### 外部书籍、阅读器与工具
+
+- [真实 EPUB 外部验收](EXTERNAL-EPUB-ACCEPTANCE.md)
+- [独立 EPUB.js 渲染引擎](INDEPENDENT-READER-ACCEPTANCE.md)
+- [EPUBCheck 调用目录与报告身份](EPUBCHECK-INVOCATION-ACCEPTANCE.md)
+
+## 历史资料与文档维护
+
+- [原始项目进展归档](archive/PROJECT-STATUS-20261027.md)：重整前完整长记录，所有数字、失败、提交和暂停事实保留。
+- [整理前 README](https://github.com/TYC1211/epub-editor/blob/7f21fb753083830acd9868db87b566406b98180b/README.md)：对应 GitHub 历史来源。
+- [历史会话迁移资料](OPENCODE-SESSION-MIGRATION.md)：保留旧环境资料，不列入当前 ChatGPT 开发计划。
+
+后续维护按以下分工更新：README 负责启动与概览；功能／限制文档负责稳定用法；项目进展只保留当前结论与优先事项；日期／主题记录保留执行过程和证据。检查结果需注明代码时点、完整或专项、并行度及跳过／失败，避免把历史通过当作当前完成。

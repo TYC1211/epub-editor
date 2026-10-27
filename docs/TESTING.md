@@ -1,0 +1,64 @@
+# 测试与验证
+
+下列命令均在仓库根目录运行。先确认所验证的执行代码和范围。当前完整回归仍有失败，结果见 [项目进展](PROJECT-STATUS.md)；执行命令本身不代表通过。完整、专项、开发、生产、顺序诊断和人工验收分别记录，不叠加为覆盖数量。
+
+## 常用命令
+
+```bash
+npm run build
+npm test
+npx playwright install chromium
+npm run test:e2e
+npx playwright install firefox
+npm run test:e2e:firefox
+npx playwright install webkit
+npm run test:e2e:webkit
+# 同时运行已配置的 Chromium、Firefox 与 WebKit
+npm run test:e2e:all
+# 先构建，再独立启动生产预览，完整运行三引擎（默认 6 workers，无自动重试）
+npm run test:e2e:production
+# 也可仅验证关键文件，或追加 --project=chromium
+npm run test:e2e:production -- tests/browser/previewBridge.spec.ts tests/browser/readingPosition.spec.ts
+# 查看最近一次未覆盖 reporter 的生产 HTML 报告
+npx playwright show-report playwright-report-production
+npm run check:epub -- public/demo.epub
+```
+
+浏览器测试需要 Playwright 对应的浏览器；Linux 还需相应系统运行库。浏览器缓存与安装用户有关；换用户首次运行时可能需再次执行安装命令。输入法测试目前是事件级自动化，真实中文输入法与触屏体验仍需实际设备验证。
+
+默认 `test:e2e` 仍只运行 Chromium，Firefox 与 WebKit 各有独立命令，`test:e2e:all` 运行三个引擎。WebKit 回归有助于发现 Safari 相关差异，但 Playwright WebKit 不等同于真实 Safari；窄屏测试仅验证布局与交互，不代替真实 Android/iPhone/iPad 验证。
+
+`test:e2e:production` 使用 [playwright.production.config.ts](../playwright.production.config.ts)，继承开发套件和三个浏览器项目，但只启动 `127.0.0.1:4173` 的生产预览；每次先重新构建，不复用已有服务，端口被占用会失败，请自行关闭占用服务，不要让测试误连开发包。生产结果写入 `test-results-production/`、HTML 报告写入 `playwright-report-production/`，均被 Git 忽略，开发测试不会清掉这些目录；下一次生产测试会更新它们。覆盖 `--reporter` 时以指定 reporter 为准，可能不生成 HTML。生产/开发大套件应分开运行，避免并发负载干扰；不同端口也属于不同草稿源站，草稿不会自动共享。生产验证尤其用于检查编译后自包含消息桥的 `toString()` 注入，不能只靠开发包通过。
+
+示例 PNG 有独立的 PNG 块 CRC 和 zlib 解压校验，不能依赖某个浏览器容忍损坏图片。输入法自动化用显式的组合事件与中间输入验证提交锁定；不以 `fill()` 代替未结束的组合输入，因为不同引擎可能自动产生 `compositionend`。
+
+EPUBCheck 集成需要 Java 与 EPUBCheck 5.4.0。`check:epub` 使用 PATH 中的 Java 与默认的 `~/.local/opt/epubcheck-5.4.0/epubcheck.jar`；也可通过 `JAVA_HOME` / `EPUBCHECK_JAR` 指定安装路径。Vitest 在找到该 JAR 时还会检查未修改和修改后的导出样本；没有安装时集成测试跳过。2026-10-27 本机已安装并实际核对 Java 21 / EPUBCheck 5.4.0，当时第四轮后的完整单元 453 项通过、零跳过；后续第五轮完整单元未通过，早批 3 项跳过的历史记录亦保留，见 [Mac 检查记录](MAC-REGRESSION-20261027.md)。
+
+示例导出经过 EPUBCheck 验证；任意实际书籍仍需独立校验和阅读器检查。本地 CLI 校验不会上传书籍，网页内也没有新增后端服务。
+
+源码位置方案：`saxes` 检查 XML/命名空间，`@lezer/xml` 提供 UTF-16 源码范围，并逐节点核对两种解析结果。具体规则见 [DESIGN.md](../DESIGN.md)。
+
+## 外部 EPUB 与独立工具
+
+- 可选外部书籍验收：指定本机文件及源码查询运行 `npm run test:e2e:external`，独立三引擎生产服务，比对原书/未修改导出/单处源码替换导出的资源字节和 EPUBCheck，并重新导入。默认拒绝原书已有错误；样本/导出/trace 不入仓库。用法、公开样本结果及限制见 [外部 EPUB 验收](EXTERNAL-EPUB-ACCEPTANCE.md)。
+
+- 可选 `EPUB_ACCEPTANCE_WORKFLOW=1` 增加全书源码搜索跨文件往返、真实草稿保存/刷新恢复，再从恢复后的书籍导出；可用 `EPUB_ACCEPTANCE_SEARCH_QUERY` 单独指定至少匹配两个文件的查询。汇总记录阶段耗时，不扩大产品预算，不等于极限性能或长期存储合格。
+
+- EPUBCheck 结果须绑定检查器版本：5.4.0 存在已确认的导航 ARIA 误报回归，本机默认仍保持该版本和严格拒绝策略，不自动过滤错误或切换版本。可通过 `EPUBCHECK_JAR` 明确指定另一版本作交叉核对；工具通过不等于完整显示或独立阅读器验收完成。
+
+Python 独立校验工具先运行自测，再对同一轮新导出执行字节与 EPUBCheck 检查：
+
+```bash
+python3 -m unittest discover -s tests -p '*_test.py'
+python3 scripts/verify-source-display.py /path/to/this-run --scenario=path-copy --epubcheck-jar="$HOME/.local/opt/epubcheck-5.4.0/epubcheck.jar"
+python3 scripts/verify-zip-total.py /path/to/this-run --epubcheck-jar="$HOME/.local/opt/epubcheck-5.4.0/epubcheck.jar"
+```
+
+上面两条验证命令分别要求目录中有对应场景的完整输出，不能直接对缺少场景的任意目录运行。可用 `--engine` 指定单一引擎；省略时要求三个引擎。未提供实际 JAR 时，字节检查不代表 EPUBCheck 通过；mock 自测也不代表 Java 实际执行通过。工具严格核对新报告、版本、输入文件身份与诊断，不用旧报告顶替。
+
+## 输出与证据记录
+
+- 开发、生产、外部验收输出分属 `test-results/`、`test-results-production/`、`test-results-external/`；重复检查使用新的 `--output` 子目录，保留旧失败与 trace。
+- 记录执行提交、命令、引擎、并行度、重试数、通过／失败／跳过／中断数量，以及是否覆盖完整套件。顺序诊断不替代默认六并发生产验收。
+- 原书、导出、trace、日志和本机草稿不入 Git。长期归档须另外复制并核对清单；GitHub 上有源码不等于测试证据已归档。
+- EPUB.js 独立引擎检查与完整桌面阅读器人工操作分别记录，见 [独立阅读器边界](INDEPENDENT-READER-ACCEPTANCE.md)。真实 IME、Safari、剪贴板权限、存储配额与长期使用按 [人工清单](../tests/MANUAL-EPUB.md) 验证。

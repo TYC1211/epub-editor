@@ -89,6 +89,29 @@ class SourceDisplayVerifierTests(TestCase):
         result = subprocess.run([*command, '--engine=chromium'], capture_output=True, text=True, timeout=20)
         self.assertNotEqual(result.returncode, 0)
 
+    def test_cli_engine_selection_ignores_other_engines_but_rejects_bad_or_duplicate_target_outputs(self):
+        values = VERIFIER['SCENARIOS']['folds']
+        for engine in ['chromium', 'firefox', 'webkit']:
+            for kind, edited in [('unchanged', False), ('edited', True)]:
+                folder = self.root / f'sourceFolds-local-{kind}-{engine}'; folder.mkdir()
+                shutil.copyfile(self.book(), folder / values['input'])
+                shutil.copyfile(self.book(edited=edited), folder / values[kind])
+        (self.root / 'sourceFolds-local-edited-firefox' / values['edited']).write_bytes(b'bad non-target export')
+        (self.root / 'sourceFolds-local-unchanged-webkit' / values['input']).write_bytes(b'bad non-target input')
+        command = [sys.executable, str(SCRIPT), str(self.root), '--scenario=folds', '--engine=chromium']
+        result = subprocess.run(command, capture_output=True, text=True, timeout=20)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('2 exports', result.stdout)
+        self.assertNotIn('firefox', result.stdout); self.assertNotIn('webkit', result.stdout)
+
+        target = self.root / 'sourceFolds-local-edited-chromium' / values['edited']
+        original = target.read_bytes(); target.write_bytes(b'bad target export')
+        self.assertNotEqual(subprocess.run(command, capture_output=True, text=True, timeout=20).returncode, 0)
+        target.write_bytes(original)
+        duplicate = self.root / 'sourceFolds-duplicate-chromium'; duplicate.mkdir()
+        shutil.copyfile(target, duplicate / values['edited'])
+        self.assertNotEqual(subprocess.run(command, capture_output=True, text=True, timeout=20).returncode, 0)
+
     def test_path_display_requires_its_new_outputs_and_reuses_exact_raw_names_not_visible_escapes(self):
         values = VERIFIER['SCENARIOS']['path-display']
         for edited in [False, True]:
@@ -184,6 +207,30 @@ class SourceDisplayVerifierTests(TestCase):
         path.write_bytes(path.read_bytes()[3:])
         with self.assertRaises(AssertionError):
             VERIFIER['verify_bom_source_files'](self.root, ['chromium'])
+
+    def test_bom_engine_selection_filters_epubs_and_source_files_but_keeps_target_backup_checks(self):
+        self.bom_outputs()
+        (self.root / 'sourceBom-local-standalone-firefox' / 'bom-standalone-backup.xhtml').write_bytes(b'bad non-target backup')
+        (self.root / 'sourceBom-local-invalid-webkit' / 'bom-invalid-backup.xhtml').write_bytes(b'bad non-target backup')
+        VERIFIER['verify_bom_source_files'](self.root, ['chromium'])
+        command = [sys.executable, str(SCRIPT), str(self.root), '--scenario=bom', '--engine=chromium']
+        result = subprocess.run(command, capture_output=True, text=True, timeout=20)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('3 exports', result.stdout); self.assertIn('source backups', result.stdout)
+        self.assertNotIn('firefox', result.stdout); self.assertNotIn('webkit', result.stdout)
+
+        target = self.root / 'sourceBom-local-standalone-chromium' / 'bom-standalone-backup.xhtml'
+        original = target.read_bytes(); target.write_bytes(original[3:])
+        with self.assertRaises(AssertionError):
+            VERIFIER['verify_bom_source_files'](self.root, ['chromium'])
+        self.assertNotEqual(subprocess.run(command, capture_output=True, text=True, timeout=20).returncode, 0)
+        target.write_bytes(original)
+        duplicate = self.root / 'sourceBom-duplicate-chromium'; duplicate.mkdir()
+        shutil.copyfile(target, duplicate / 'bom-standalone-edited.xhtml')
+        with self.assertRaises(AssertionError):
+            VERIFIER['verify_bom_source_files'](self.root, ['chromium'])
+        self.assertNotEqual(subprocess.run(command, capture_output=True, text=True, timeout=20).returncode, 0)
+
     def test_line_profile_pins_selection_bytes_and_requires_its_own_new_output_names(self):
         import hashlib
         values = VERIFIER['SCENARIOS']['line-selection']

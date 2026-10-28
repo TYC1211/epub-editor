@@ -39,19 +39,22 @@ npm run dev
 
 ## 当前进展
 
-第九轮（2026-10-28）修复源码组合输入期间另存操作在输入结束后延迟创建多余草稿的问题。完整单元 454 项、完整生产三引擎 966 次首轮全部通过，开发专项 39 次另通过；本轮验证后收尾，详见 [本轮记录](docs/SOURCE-COPY-COMPOSITION-ACCEPTANCE.md)。
+第十轮（2026-10-28）修复独立验证工具在混合目录中选择单一浏览器时的误报，35 项 Python 自测通过。对第九轮输出中工具支持的九类固定合成场景，120 个完整 EPUB（60 导出＋60 原输入）及 15 个 XHTML 独立复验通过，详见 [本轮记录](docs/EXPORT-VERIFICATION-20261028.md)。
+
+第九轮源码另存保护及当轮完整 454 单元／966 次生产三引擎通过记录见 [第九轮](docs/SOURCE-COPY-COMPOSITION-ACCEPTANCE.md)，本轮未重跑这些套件。
 
 此前六轮改进已由 [5156fc3](https://github.com/TYC1211/epub-editor/commit/5156fc385ff2f9fc3b9cada30ea1bbc1be2344c4) 推送，第七轮源码替换保护为 [d6f2199](https://github.com/TYC1211/epub-editor/commit/d6f2199f0f0538a24120775eae30a2cf005ece6b)，第八轮源码跳转保护为 [0ad9bf8](https://github.com/TYC1211/epub-editor/commit/0ad9bf8aa0f7853b49f70f6f717672a17d6f4375)。2026-10-06 的交付与暂停属于历史，当前按一次一轮推进。
 
 | 检查时点与范围 | 记录结果 |
 | --- | --- |
+| 第十轮：独立工具与九类固定输出 | 35 项 Python 自测、120 完整 EPUB 字节／实际 EPUBCheck 5.4.0、15 XHTML 字节通过 |
 | 第九轮：完整单元／完整生产三引擎 | 454 单元、966 次生产检查全部通过，零跳过；6 workers／零重试 |
 | 六轮改进提交前：构建／相关单元 | 构建通过；26 项相关单元通过，属于专项 |
 | 第五轮：完整单元 | 419 通过／5 失败／30 跳过，完整未通过 |
 | 第四轮后：完整生产三引擎 | 769 通过／146 失败，完整未通过 |
 | 第六轮：顺序诊断 | Chromium 12、Firefox 12 通过；WebKit 1 通过／11 失败 |
 
-这些范围和时点不同，不能累计覆盖数量。历史失败不因本轮通过而改写；完整开发套件、本轮新导出的独立工具检查、证据归档和人工验收仍分开推进，见 [项目进展](docs/PROJECT-STATUS.md)。前六轮证据见 [开发检查点](docs/DEVELOPMENT-CHECKPOINT-20261027.md)，后续各轮单独记录。
+这些范围和时点不同，不能累计覆盖数量。上述 120 份 EPUBCheck 结论不覆盖目录内其他 144 个 EPUB。历史失败不因后续通过而改写；完整开发套件、长期证据归档和人工验收仍待完成，见 [项目进展](docs/PROJECT-STATUS.md)。前六轮证据见 [开发检查点](docs/DEVELOPMENT-CHECKPOINT-20261027.md)，后续各轮单独记录。
 
 ## 使用边界
 

@@ -171,6 +171,55 @@ class EvidenceVerifierTests(TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('validation checks must not be disabled', result.stderr)
 
+    def test_engine_selection_ignores_other_engines_but_keeps_target_integrity_and_duplicate_checks(self):
+        # Exercise discovery/summary/checker routing without constructing the 128 MiB assets.
+        png = lambda size: str(size).encode()
+        for engine in ['chromium', 'firefox', 'webkit']:
+            for kind in ['unchanged', 'edited', 'rejected']:
+                folder = self.root / f'zipTotalLimits-local-{kind}-{engine}'; folder.mkdir()
+                input_name = {'unchanged': 'total-original-input.epub', 'edited': 'total-edited-input.epub',
+                              'rejected': 'total-over-input.epub'}[kind]
+                (folder / input_name).write_bytes(VERIFIER['SOURCE'])
+                output_name = {'unchanged': 'total-unchanged.epub', 'edited': 'total-restored-edited.epub',
+                               'rejected': 'retained-total-current-edited.epub'}[kind]
+                (folder / output_name).write_bytes(VERIFIER['SOURCE' if kind == 'unchanged' else 'EDITED'])
+                sizes = [23_068_672] * 5 + [18_871_161 + int(kind == 'rejected')]
+                summary = {'kind': kind, 'zipTotalByteLimit': VERIFIER['TOTAL'], 'totalAssetPaths': VERIFIER['ASSETS'],
+                           'otherBytes': 3207, 'imageBytes': sizes, 'imageSha256': [VERIFIER['digest'](png(size)) for size in sizes],
+                           'originalSourceSha256': VERIFIER['digest'](VERIFIER['SOURCE']),
+                           'editedSourceSha256': VERIFIER['digest'](VERIFIER['EDITED']),
+                           'inputBytes': len(VERIFIER['SOURCE']), 'inputSha256': VERIFIER['digest'](VERIFIER['SOURCE'])}
+                if kind == 'rejected':
+                    (folder / 'total-understated-input.epub').write_bytes(b'malformed negative')
+                    summary['understatedInputSha256'] = VERIFIER['digest'](b'malformed negative')
+                (folder / 'zip-total-summary.json').write_text(json.dumps(summary))
+        (self.root / 'zipTotalLimits-local-edited-firefox' / 'zip-total-summary.json').write_text('not JSON')
+        (self.root / 'zipTotalLimits-local-unchanged-webkit' / 'total-original-input.epub').write_bytes(b'bad non-target input')
+        jar = self.root / 'explicit.jar'; jar.touch()
+        command = ['verify-zip-total.py', str(self.root), '--engine=chromium', '--epubcheck-jar', str(jar)]
+        def validate_selected(path, source, extra=None):
+            self.assertTrue(path.parent.name.endswith('-chromium'))
+            self.assertEqual(path.read_bytes(), source)
+        checker = mock.Mock()
+        with mock.patch.dict(VERIFIER['main'].__globals__, {'png': png, 'validate': validate_selected,
+                             'verify_understated': mock.Mock(), 'check_epub': checker}), \
+             mock.patch.object(sys, 'argv', command), redirect_stdout(StringIO()) as output:
+            VERIFIER['main']()
+            self.assertIn('3 summaries / 3 exports', output.getvalue())
+            self.assertEqual(checker.call_count, 6)
+            self.assertTrue(all(call.args[0].parent.name.endswith('-chromium') for call in checker.call_args_list))
+
+            target = self.root / 'zipTotalLimits-local-edited-chromium' / 'total-restored-edited.epub'
+            original = target.read_bytes(); target.write_bytes(b'bad target export')
+            with self.assertRaises(AssertionError):
+                VERIFIER['main']()
+            target.write_bytes(original)
+            duplicate = self.root / 'zipTotalLimits-duplicate-chromium'; duplicate.mkdir()
+            summary = self.root / 'zipTotalLimits-local-edited-chromium' / 'zip-total-summary.json'
+            (duplicate / summary.name).write_bytes(summary.read_bytes())
+            with self.assertRaises(AssertionError):
+                VERIFIER['main']()
+
 
 if __name__ == '__main__':
     main()

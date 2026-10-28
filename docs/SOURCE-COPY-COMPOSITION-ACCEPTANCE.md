@@ -41,3 +41,7 @@
 真实源码中文输入法、Mac／原生 Safari、候选状态与物理点击仍待人工验收。本轮未执行完整开发套件，也未对这轮完整新导出集合运行独立 bytes／EPUBCheck 工具或长期证据归档；单元中的实际 EPUBCheck 样本不能代替该完整集合。生产浏览器通过不等于真实阅读器和长期存储验收完成，历史失败及自然恢复／React 警告边界继续保留。
 
 历史来源：[执行前 App](https://github.com/TYC1211/epub-editor/blob/0ad9bf8aa0f7853b49f70f6f717672a17d6f4375/src/App.tsx)、[执行前回归](https://github.com/TYC1211/epub-editor/blob/0ad9bf8aa0f7853b49f70f6f717672a17d6f4375/tests/browser/readingImmediateComposition.spec.ts)。本轮代码见 [App](../src/App.tsx) 与 [回归](../tests/browser/readingImmediateComposition.spec.ts)，当前结论见 [项目进展](PROJECT-STATUS.md)。
+
+## 后续独立复验
+
+2026-10-28 [第十轮](EXPORT-VERIFICATION-20261028.md) 使用本轮新输出，完成工具支持的九类固定合成场景：120 完整 EPUB（60 导出＋60 原输入）字节与实际 EPUBCheck 5.4.0 新报告、15 XHTML 字节通过。此为后续独立执行，不改写上文第九轮结束时尚未执行的事实，也不扩大为目录全部导出通过。完整开发、长期归档及人工验收仍待完成。

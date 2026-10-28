@@ -193,7 +193,8 @@ def main():
     parser.add_argument('--epubcheck-jar', type=Path, help='Explicit EPUBCheck 5.4.0 JAR; omit for byte verification only (no checker claim).')
     args = parser.parse_args()
     engines = [args.engine] if args.engine else ['chromium', 'firefox', 'webkit']
-    reports = sorted(args.directory.glob('zipTotalLimits-*/zip-total-summary.json'))
+    suffix = f'-{args.engine}' if args.engine else ''
+    reports = sorted(args.directory.glob(f'zipTotalLimits-*{suffix}/zip-total-summary.json'))
     assert len(reports) == 3 * len(engines), len(reports)
     seen, complete_files = set(), []
     for report in reports:

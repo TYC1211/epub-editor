@@ -1,6 +1,6 @@
 # 文档索引
 
-首次使用从 [项目 README](../README.md) 开始。当前已完成 [第九轮源码另存保护](SOURCE-COPY-COMPOSITION-ACCEPTANCE.md)，完整单元 454 项及生产三引擎 966 次通过；独立导出检查和人工验收仍分开记录，最新结论见 [项目进展](PROJECT-STATUS.md)。
+首次使用从 [项目 README](../README.md) 开始。当前已完成 [第十轮工具筛选与九类输出复验](EXPORT-VERIFICATION-20261028.md)，35 项 Python 自测、120 完整 EPUB 与 15 XHTML 独立检查通过；第九轮 454 单元／966 次生产结果与人工待办分开记录，最新结论见 [项目进展](PROJECT-STATUS.md)。
 
 ## 使用与开发
 
@@ -18,7 +18,8 @@
 - [项目进展与优先事项](PROJECT-STATUS.md)：已提交能力、按阶段区分的验证结果、P0／P1／P2。
 - [2026-10-27 开发检查点](DEVELOPMENT-CHECKPOINT-20261027.md)：六轮改动、实际代码提交及发布核对。
 - [2026-10-27 Mac 历史回归](MAC-REGRESSION-20261027.md)：环境身份、旧完整首轮失败与后续诊断。
-- [2026-10-28 完整生产通过](SOURCE-COPY-COMPOSITION-ACCEPTANCE.md)：本轮源码另存修复、完整生产及单元结果。
+- [2026-10-28 完整生产通过](SOURCE-COPY-COMPOSITION-ACCEPTANCE.md)：第九轮源码另存修复、完整生产及单元结果。
+- [2026-10-28 独立工具与导出复验](EXPORT-VERIFICATION-20261028.md)：第十轮单引擎筛选修复、九类输出新报告与范围边界。
 
 ### 2026-10-26—27 六轮记录
 

@@ -119,8 +119,9 @@ def verify(path, scenario, edited=False, css_edited=False):
 
 def verify_bom_source_files(directory, engines):
     values = SCENARIOS['bom']
+    suffix = f'-{engines[0]}' if len(engines) == 1 else ''
     for name, expected in [('bom-standalone-edited.xhtml', values['patch']), ('bom-invalid-backup.xhtml', values['source'].replace(b'</html>', b'', 1))]:
-        paths = sorted(directory.glob(f"{values['prefix']}*/{name}"))
+        paths = sorted(directory.glob(f"{values['prefix']}*{suffix}/{name}"))
         assert len(paths) == len(engines) and {path.parent.name.rsplit('-', 1)[-1] for path in paths} == set(engines)
         for path in paths:
             assert path.read_bytes() == expected, path
@@ -140,10 +141,11 @@ def main():
     parser.add_argument('--epubcheck-jar', type=Path, help='Explicit 5.4.0 JAR; absent means no EPUBCheck pass claim.')
     args = parser.parse_args()
     engines = [args.engine] if args.engine else ['chromium', 'firefox', 'webkit']
+    suffix = f'-{args.engine}' if args.engine else ''
     values, complete = SCENARIOS[args.scenario], []
     kinds = ['unchanged', 'edited'] + (['css-edited'] if 'css-edited' in values else [])
     for kind in kinds:
-        paths = sorted(args.directory.glob(f"{values['prefix']}*/{values[kind]}"))
+        paths = sorted(args.directory.glob(f"{values['prefix']}*{suffix}/{values[kind]}"))
         assert len(paths) == len(engines) and {path.parent.name.rsplit('-', 1)[-1] for path in paths} == set(engines)
         for path in paths:
             original = path.parent / values['input']

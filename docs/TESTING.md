@@ -1,6 +1,6 @@
 # 测试与验证
 
-下列命令均在仓库根目录运行。先确认所验证的执行代码和范围。第九轮完整单元 454 项、完整生产三引擎 966 次通过，历史失败仍保留，结果见 [项目进展](PROJECT-STATUS.md)；执行命令本身不代表通过。完整、专项、开发、生产、顺序诊断和人工验收分别记录，不叠加为覆盖数量。
+下列命令均在仓库根目录运行。先确认所验证的执行代码和范围。第九轮完整单元 454 项、完整生产三引擎 966 次通过；第十轮 35 项 Python 自测及九类固定输出的独立复验通过，范围见 [第十轮记录](EXPORT-VERIFICATION-20261028.md)，历史失败仍保留，结果见 [项目进展](PROJECT-STATUS.md)；执行命令本身不代表通过。完整、专项、开发、生产、顺序诊断和人工验收分别记录，不叠加为覆盖数量。
 
 ## 常用命令
 
@@ -54,7 +54,11 @@ python3 scripts/verify-source-display.py /path/to/this-run --scenario=path-copy 
 python3 scripts/verify-zip-total.py /path/to/this-run --epubcheck-jar="$HOME/.local/opt/epubcheck-5.4.0/epubcheck.jar"
 ```
 
-上面两条验证命令分别要求目录中有对应场景的完整输出，不能直接对缺少场景的任意目录运行。可用 `--engine` 指定单一引擎；省略时要求三个引擎。未提供实际 JAR 时，字节检查不代表 EPUBCheck 通过；mock 自测也不代表 Java 实际执行通过。工具严格核对新报告、版本、输入文件身份与诊断，不用旧报告顶替。
+上面两条验证命令分别要求目录中有对应场景的完整输出，不能直接对缺少场景的任意目录运行。`verify-source-display.py` 支持 `folds`、`selection`、`line-selection`、`bom`、`zip-names`、`path-display`、`path-copy`、`body-batch` 八类固定合成场景；加上累计 ZIP 工具共九类，不是通用的全目录 EPUB 校验器。逐类执行，不与大型浏览器／单元套件并行。
+
+两个工具都可用 `--engine=chromium`、`--engine=firefox` 或 `--engine=webkit` 从混合目录中只检查所选引擎，按测试目录末尾的完整引擎名称匹配。BOM 的独立 XHTML／备份也使用相同筛选。所选引擎缺文件、重复或内容损坏仍拒绝；其余引擎不属于这次单引擎结论。省略参数时继续严格要求三个引擎，不能用单引擎通过代替完整范围。
+
+未提供实际 JAR 时，字节检查不代表 EPUBCheck 通过；mock 自测也不代表 Java 实际执行通过。工具严格核对新报告、版本、输入文件身份与诊断，不用旧报告顶替。
 
 ## 输出与证据记录
 

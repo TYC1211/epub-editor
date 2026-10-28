@@ -1,4 +1,13 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { captureRenderWarnings } from './renderWarnings';
+
+const renderWarnings = new WeakMap<Page, string[]>();
+test.beforeEach(async ({ page }) => { renderWarnings.set(page, await captureRenderWarnings(page)); });
+test.afterEach(async ({ page }, testInfo) => {
+  const warnings = renderWarnings.get(page)!;
+  if (warnings.length) await testInfo.attach('preview-render-warnings', { body: warnings.join('\n'), contentType: 'text/plain' });
+  expect(warnings, 'Book information workflows must not cause render-phase state updates').toEqual([]);
+});
 
 test('read-only book information shows metadata and counts, and Escape returns to editing', async ({ page }) => {
   await page.goto('/');

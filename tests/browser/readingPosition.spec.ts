@@ -1,21 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
 import { sample } from '../../src/sample';
 import { createFixture, paths } from '../fixtures/book';
+import { captureRenderWarnings } from './renderWarnings';
 
 const previewWarnings = new WeakMap<Page, string[]>();
 test.beforeEach(async ({ page }) => {
-  const warnings: string[] = [];
-  page.on('console', message => {
-    if (/Cannot update a component|preview-render-stack/.test(message.text())) warnings.push(message.text());
-  });
-  await page.addInitScript(() => {
-    const original = console.error;
-    console.error = (...args: unknown[]) => {
-      original(...args);
-      if (args.some(arg => typeof arg === 'string' && arg.includes('Cannot update a component'))) original(new Error('preview-render-stack').stack);
-    };
-  });
-  previewWarnings.set(page, warnings);
+  previewWarnings.set(page, await captureRenderWarnings(page));
 });
 test.afterEach(async ({ page }, testInfo) => {
   const warnings = previewWarnings.get(page)!;

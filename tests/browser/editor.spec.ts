@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { sample } from '../../src/sample';
 import { createFixture, paths } from '../fixtures/book';
+import { captureRenderWarnings } from './renderWarnings';
 
 const paragraphText = '一本书的修改，可以从一个词开始。';
 const frame = (page: Page) => page.frameLocator('iframe[title="阅读预览"]');
@@ -14,7 +15,16 @@ async function setSource(page: Page, text: string) {
   await page.keyboard.insertText(text);
 }
 
-test.beforeEach(async ({ page }) => { await page.goto('/'); });
+const previewWarnings = new WeakMap<Page, string[]>();
+test.beforeEach(async ({ page }) => {
+  previewWarnings.set(page, await captureRenderWarnings(page));
+  await page.goto('/');
+});
+test.afterEach(async ({ page }, testInfo) => {
+  const warnings = previewWarnings.get(page)!;
+  if (warnings.length) await testInfo.attach('preview-render-warnings', { body: warnings.join('\n'), contentType: 'text/plain' });
+  expect(warnings, 'Editor workflows must not cause render-phase state updates').toEqual([]);
+});
 
 test('reading submission rejects extra modifiers and AltGraph while plain Enter remains text input', async ({ page }) => {
   await frame(page).getByText(paragraphText, { exact: true }).click();

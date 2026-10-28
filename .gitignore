@@ -5,6 +5,7 @@ test-results-production/
 test-results-external/
 playwright-report/
 playwright-report-production/
+local-evidence/
 .DS_Store
 .env
 .env.*

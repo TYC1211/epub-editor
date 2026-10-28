@@ -1,14 +1,16 @@
 # 项目进展与优先事项
 
-更新日期：**2026-10-28**。版本：**0.3.0**。开发重点为 PC 桌面编辑、可靠导入导出与稳定性；已有窄屏回归继续保留。
+更新日期：**2026-10-29**。版本：**0.3.0**。开发重点为 PC 桌面编辑、可靠导入导出与稳定性；已有窄屏回归继续保留。
 
 ## 当前结论
 
-第十轮修复两个独立工具在混合目录中选择单一引擎时的误报，完整 Python 自测 35 项通过；对第九轮生产输出中工具支持的九类固定合成场景，120 个完整 EPUB（60 导出＋60 原输入）字节与实际 EPUBCheck 5.4.0 新报告、15 个 XHTML 字节全部通过。范围与证据见 [第十轮记录](EXPORT-VERIFICATION-20261028.md)。
+第十一轮增加 `check:browsers` 启动预检。补齐本机浏览器运行文件后，完整开发三引擎 966 次自动断言通过（每引擎 322，约 12.5 分钟），原 966 次启动失败另留。指定第九至十一轮的 2,807 份证据文件已另行复制、核对源与副本散列并独立读回复核，属于同盘本机留存。结果与归档边界见 [第十一轮记录](DEVELOPMENT-ACCEPTANCE-20261028.md)。
 
-产品代码保持 [49aeec6](https://github.com/TYC1211/epub-editor/commit/49aeec6904d5ace2fe06f37acef7c9baceb27be9)。第九轮完整单元 49 文件／454 项、完整生产三引擎 966 次首轮全部通过，零失败／零跳过；开发受影响专项 39 次通过，见 [第九轮记录](SOURCE-COPY-COMPOSITION-ACCEPTANCE.md)。本轮没有重复运行这些套件。
+同次日志仍实际出现 1 条 App／ReadingPreview 渲染期更新警告与 3 条 Dexie 重新打开数据库提示。自动断言通过不代表警告已解决；React 警告具体触发及调用栈列为下一轮 P0，Dexie 提示本身不证明保存失败。
 
-前六轮改进见 [5156fc3](https://github.com/TYC1211/epub-editor/commit/5156fc385ff2f9fc3b9cada30ea1bbc1be2344c4)，第七轮为 [d6f2199](https://github.com/TYC1211/epub-editor/commit/d6f2199f0f0538a24120775eae30a2cf005ece6b)，第八轮为 [0ad9bf8](https://github.com/TYC1211/epub-editor/commit/0ad9bf8aa0f7853b49f70f6f717672a17d6f4375)，均已推送私有 `main`。**最近一次完整单元与生产回归通过；九类固定输出的独立复验已完成。完整开发、长期归档和人工验收仍待完成。**
+产品代码保持 [49aeec6](https://github.com/TYC1211/epub-editor/commit/49aeec6904d5ace2fe06f37acef7c9baceb27be9)。第九轮完整单元 49 文件／454 项、完整生产三引擎 966 次首轮全部通过，零失败／零跳过；开发受影响专项 39 次通过，见 [第九轮记录](SOURCE-COPY-COMPOSITION-ACCEPTANCE.md)。第十轮 35 项 Python 自测及九类生产输出独立复验见 [第十轮](EXPORT-VERIFICATION-20261028.md)。第十一轮没有重复运行完整单元、生产或独立导出检查；本轮开发新输出没有新的独立 EPUBCheck 结论。
+
+前六轮改进见 [5156fc3](https://github.com/TYC1211/epub-editor/commit/5156fc385ff2f9fc3b9cada30ea1bbc1be2344c4)，第七轮为 [d6f2199](https://github.com/TYC1211/epub-editor/commit/d6f2199f0f0538a24120775eae30a2cf005ece6b)，第八轮为 [0ad9bf8](https://github.com/TYC1211/epub-editor/commit/0ad9bf8aa0f7853b49f70f6f717672a17d6f4375)，均已推送私有 `main`。**完整开发自动断言已通过，指定证据本机副本已核对；最近一次完整单元、生产及九类独立复验按各自时点保留。渲染警告定位和人工验收仍未完成。**
 
 开发已于 2026-10-26 获明确授权恢复。2026-10-06 的“已交付并暂停”属于历史状态，不再作为当前开发禁令。开发过程中曾实际遇到自动审批服务额度限制，相关代码和结果已保留。本轮结束后等待下一次安排，后续接续点见下方 P0。
 
@@ -31,6 +33,9 @@
 
 | 执行阶段 | 检查范围 | 实际结果 |
 | --- | --- | --- |
+| 第十一轮：补齐运行文件前 | 完整开发启动 | 966 失败（59.268 秒），三个引擎均为可执行文件不存在；没有执行产品断言，结果保留 |
+| 第十一轮：补齐运行文件后 | 完整开发三引擎 | 966 自动断言全部通过（命令 752.006 秒），每引擎 322、6 workers／fullyParallel／零重试；日志有 1 条 React 警告和 3 条 Dexie 提示，触发未定位 |
+| 第十一轮 | 指定证据本机副本 | 2,807 文件／3,793,828,857 bytes，逐文件大小与 SHA-256 前后及副本二次读回、另行独立复核通过；不是异地备份或全部历史归档 |
 | 第十轮 | 独立工具／九类固定生产输出 | 35 项 Python 自测通过（4.666 秒）；120 完整 EPUB 字节与实际 5.4.0 新报告通过，15 XHTML 字节另通过；上述 120 项 EPUBCheck 结论不覆盖目录内其他 144 EPUB |
 | 第九轮 | 完整生产／完整单元 | 966 次完整生产全部通过（8.8 分钟），6 workers／fullyParallel／零重试；49 文件／454 单元通过（35.80 秒），零跳过，两个大套件分开运行 |
 | 第九轮 | 开发受影响专项 | readingImmediateComposition 全文件 39 次通过（23.0 秒），含新增源码另存及正常副本断言；与生产覆盖重叠 |
@@ -47,16 +52,15 @@
 
 各检查有重叠，不能累计为新增完整覆盖，也不能用专项或顺序诊断抵销完整套件失败。第九轮完整生产通过独立记录，历史失败保持原样，尚未把全部原因归为环境。CSS 保存／恢复选区在第九轮完整套件三引擎通过，但不据此宣称原失败的自然成因已全部解释。
 
-历史日志、失败原因和环境身份见 [Mac 检查记录](MAC-REGRESSION-20261027.md)，完整生产日志和执行身份见 [第九轮](SOURCE-COPY-COMPOSITION-ACCEPTANCE.md)。第九轮新输出在 `test-results-production/round9-full-first/`；[第十轮](EXPORT-VERIFICATION-20261028.md) 已完成工具支持的九类固定输出独立 bytes／EPUBCheck 复验，尚未长期归档。目录其余 144 EPUB 不属于上述 120 项 Java 通过范围，其中 3 个畸形负例另有字节校验。
+历史日志、失败原因和环境身份见 [Mac 检查记录](MAC-REGRESSION-20261027.md)，完整生产日志和执行身份见 [第九轮](SOURCE-COPY-COMPOSITION-ACCEPTANCE.md)。第九轮新输出在 `test-results-production/round9-full-first/`；[第十轮](EXPORT-VERIFICATION-20261028.md) 已完成工具支持的九类固定输出独立 bytes／EPUBCheck 复验；[第十一轮](DEVELOPMENT-ACCEPTANCE-20261028.md) 已另行复制这些输出和报告并核对本机副本。目录其余 144 EPUB 不属于上述 120 项 Java 通过范围，其中 3 个畸形负例另有字节校验。
 
 ## P0：下一轮先解决
 
 | 优先事项 | 完成标准 |
 | --- | --- |
-| 补齐完整开发回归 | 第九轮完整单元与生产已通过，完整开发仍未执行；开发与生产范围分开记录，不借专项替代 |
-| 长期归档完整证据 | 对第九轮输出及第十轮日志和报告另行复制并核对散列清单；源码已推送不等于测试证据已归档 |
+| 定位本次开发日志的渲染警告 | 取得具体用例、触发步骤与调用栈，形成最小复现，再决定修复及回归；秒级时间交叉得到的 9 个 Firefox editor 候选不作为归因证据 |
 
-执行方式见 [测试与验证](TESTING.md)。以上为后续工作，不在本轮继续展开；专项通过不自动将完整验收或人工待办改为完成。
+完整开发执行与指定证据本机副本核对已完成；新开发输出未另做独立 EPUBCheck，不借既有生产报告替代。执行方式见 [测试与验证](TESTING.md)。警告定位为后续工作，不在本轮继续展开；专项通过不自动将完整验收或人工待办改为完成。
 
 ## P1：仍待人工验收
 
@@ -65,7 +69,7 @@
 | 真实书籍与桌面阅读器 | 完整显示、复杂样式、字体、链接与版式；EPUB.js 自动检查不等于 Apple Books／Calibre／Thorium 人工操作 | [真实书籍](EXTERNAL-EPUB-ACCEPTANCE.md)、[独立阅读器](INDEPENDENT-READER-ACCEPTANCE.md) |
 | 中文输入法与 Mac／Safari | 真实候选窗口、Esc／提交／取消、即时保存、切章及转后台；事件模拟与 Playwright WebKit 不能替代 | [XHTML 人工清单](../tests/MANUAL-XHTML.md) |
 | 系统剪贴板与权限 | 原始路径含空白／不可见字符时是否保真，授权拒绝与写入失败是否明确反馈 | [路径复制](BOOK-PATH-COPY-ACCEPTANCE.md)、[EPUB 人工清单](../tests/MANUAL-EPUB.md) |
-| 自然 React 警告与 Firefox 恢复波动 | 记录真实触发上下文，区分已修复的具体竞态；不能因暂未再现就认定全部解决 | [Mac 检查](MAC-REGRESSION-20261027.md)、[原始排查历史](archive/PROJECT-STATUS-20261027.md) |
+| 真实场景 React 警告与 Firefox 恢复波动 | 本轮开发日志再次出现渲染警告，自动定位见 P0；真实操作上下文与恢复波动仍需继续记录，不能据局部修复认定全部解决 | [Mac 检查](MAC-REGRESSION-20261027.md)、[原始排查历史](archive/PROJECT-STATUS-20261027.md) |
 | 更大资源规模与低配机器 | 大像素图片、字体、复杂样式、峰值内存、持续重排与长期阅读；有限大小边界不等于这些能力已合格 | [预览资源](PREVIEW-RESOURCE-ACCEPTANCE.md)、[限制说明](LIMITS.md) |
 | 长期存储、配额与回收 | 真实配额不足、清理／回收、多页面冲突与长期恢复；持久存储许可不是备份承诺 | [EPUB 人工清单](../tests/MANUAL-EPUB.md)、[限制说明](LIMITS.md) |
 

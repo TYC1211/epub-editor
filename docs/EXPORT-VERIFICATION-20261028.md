@@ -59,3 +59,7 @@ python3 scripts/verify-zip-total.py test-results-production/round9-full-first --
 ```
 
 单引擎使用说明见 [测试与验证](TESTING.md)。旧工具来源：[源码工具](https://github.com/TYC1211/epub-editor/blob/49aeec6904d5ace2fe06f37acef7c9baceb27be9/scripts/verify-source-display.py)、[累计 ZIP 工具](https://github.com/TYC1211/epub-editor/blob/49aeec6904d5ace2fe06f37acef7c9baceb27be9/scripts/verify-zip-total.py)。当前修复见 [源码工具](../scripts/verify-source-display.py)、[累计 ZIP 工具](../scripts/verify-zip-total.py)、[源码工具回归](../tests/verify_source_display_test.py) 与 [累计 ZIP 回归](../tests/verify_zip_total_test.py)。输出生成阶段见 [第九轮记录](SOURCE-COPY-COMPOSITION-ACCEPTANCE.md)，当前优先事项见 [项目进展](PROJECT-STATUS.md)。
+
+## 后续本机副本核对
+
+2026-10-28 [第十一轮](DEVELOPMENT-ACCEPTANCE-20261028.md) 已将本页所述生产输出、120 份报告和完整工具执行目录另行复制，逐文件大小／SHA-256 与独立读回复核通过。此为后续完成的同盘本机留存，不改写本轮结束时尚未归档的事实，也不增加 EPUBCheck 覆盖范围。

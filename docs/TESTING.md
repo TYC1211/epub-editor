@@ -1,6 +1,6 @@
 # 测试与验证
 
-下列命令均在仓库根目录运行。先确认所验证的执行代码和范围。第九轮完整单元 454 项、完整生产三引擎 966 次通过；第十轮 35 项 Python 自测及九类固定输出的独立复验通过，范围见 [第十轮记录](EXPORT-VERIFICATION-20261028.md)，历史失败仍保留，结果见 [项目进展](PROJECT-STATUS.md)；执行命令本身不代表通过。完整、专项、开发、生产、顺序诊断和人工验收分别记录，不叠加为覆盖数量。
+下列命令均在仓库根目录运行。先确认所验证的执行代码和范围。第十一轮补齐浏览器后完整开发三引擎 966 次自动断言通过，日志仍有待定位的渲染警告，见 [本轮记录](DEVELOPMENT-ACCEPTANCE-20261028.md)。第九轮完整单元 454 项、完整生产三引擎 966 次通过；第十轮 35 项 Python 自测及九类固定输出的独立复验通过，范围见 [第十轮记录](EXPORT-VERIFICATION-20261028.md)，历史失败仍保留，结果见 [项目进展](PROJECT-STATUS.md)；执行命令本身不代表通过。完整、专项、开发、生产、顺序诊断和人工验收分别记录，不叠加为覆盖数量。
 
 ## 常用命令
 
@@ -14,6 +14,7 @@ npm run test:e2e:firefox
 npx playwright install webkit
 npm run test:e2e:webkit
 # 同时运行已配置的 Chromium、Firefox 与 WebKit
+npm run check:browsers
 npm run test:e2e:all
 # 先构建，再独立启动生产预览，完整运行三引擎（默认 6 workers，无自动重试）
 npm run test:e2e:production
@@ -25,6 +26,8 @@ npm run check:epub -- public/demo.epub
 ```
 
 浏览器测试需要 Playwright 对应的浏览器；Linux 还需相应系统运行库。浏览器缓存与安装用户有关；换用户首次运行时可能需再次执行安装命令。输入法测试目前是事件级自动化，真实中文输入法与触屏体验仍需实际设备验证。
+
+运行三引擎套件前可执行 `npm run check:browsers`：它依次实际启动并关闭 Chromium、Firefox、WebKit，输出版本；任一启动或关闭失败时返回非零，并提示缺少运行文件时的安装命令。它不访问项目页面、不检查导出或保存，也不代替浏览器回归。该命令面向三引擎准备检查，单独运行 Chromium 套件不要求安装另外两个引擎。
 
 默认 `test:e2e` 仍只运行 Chromium，Firefox 与 WebKit 各有独立命令，`test:e2e:all` 运行三个引擎。WebKit 回归有助于发现 Safari 相关差异，但 Playwright WebKit 不等同于真实 Safari；窄屏测试仅验证布局与交互，不代替真实 Android/iPhone/iPad 验证。
 
@@ -65,4 +68,5 @@ python3 scripts/verify-zip-total.py /path/to/this-run --epubcheck-jar="$HOME/.lo
 - 开发、生产、外部验收输出分属 `test-results/`、`test-results-production/`、`test-results-external/`；重复检查使用新的 `--output` 子目录，保留旧失败与 trace。
 - 记录执行提交、命令、引擎、并行度、重试数、通过／失败／跳过／中断数量，以及是否覆盖完整套件。顺序诊断不替代默认六并发生产验收。
 - 原书、导出、trace、日志和本机草稿不入 Git。长期归档须另外复制并核对清单；GitHub 上有源码不等于测试证据已归档。
+- 本机证据副本可放在已忽略的 `local-evidence/`，与会被测试清理的输出目录分开。归档需保留原通过／失败状态，核对源文件复制前后与副本的大小、SHA-256，再独立读回复核副本；清单自身散列另记。此为同盘本机留存，不等于异地备份或永久保存承诺。
 - EPUB.js 独立引擎检查与完整桌面阅读器人工操作分别记录，见 [独立阅读器边界](INDEPENDENT-READER-ACCEPTANCE.md)。真实 IME、Safari、剪贴板权限、存储配额与长期使用按 [人工清单](../tests/MANUAL-EPUB.md) 验证。

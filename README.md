@@ -39,14 +39,16 @@ npm run dev
 
 ## 当前进展
 
-第十轮（2026-10-28）修复独立验证工具在混合目录中选择单一浏览器时的误报，35 项 Python 自测通过。对第九轮输出中工具支持的九类固定合成场景，120 个完整 EPUB（60 导出＋60 原输入）及 15 个 XHTML 独立复验通过，详见 [本轮记录](docs/EXPORT-VERIFICATION-20261028.md)。
+第十一轮（2026-10-28）增加浏览器启动预检，补齐完整开发三引擎回归：966 次自动断言通过，并完成指定第九至十一轮证据的本机副本核对。同次日志仍有 React 渲染警告，列为下一轮定位事项；详情见 [本轮记录](docs/DEVELOPMENT-ACCEPTANCE-20261028.md)。
 
-第九轮源码另存保护及当轮完整 454 单元／966 次生产三引擎通过记录见 [第九轮](docs/SOURCE-COPY-COMPOSITION-ACCEPTANCE.md)，本轮未重跑这些套件。
+第九轮完整 454 单元／966 次生产结果见 [第九轮](docs/SOURCE-COPY-COMPOSITION-ACCEPTANCE.md)，第十轮 35 项工具自测及九类输出独立检查见 [第十轮](docs/EXPORT-VERIFICATION-20261028.md)；本轮未重跑这些检查。
 
 此前六轮改进已由 [5156fc3](https://github.com/TYC1211/epub-editor/commit/5156fc385ff2f9fc3b9cada30ea1bbc1be2344c4) 推送，第七轮源码替换保护为 [d6f2199](https://github.com/TYC1211/epub-editor/commit/d6f2199f0f0538a24120775eae30a2cf005ece6b)，第八轮源码跳转保护为 [0ad9bf8](https://github.com/TYC1211/epub-editor/commit/0ad9bf8aa0f7853b49f70f6f717672a17d6f4375)。2026-10-06 的交付与暂停属于历史，当前按一次一轮推进。
 
 | 检查时点与范围 | 记录结果 |
 | --- | --- |
+| 第十一轮：完整开发三引擎 | 补齐浏览器后 966 次自动断言通过，原 966 次启动失败另留；日志仍有 1 条 React 警告和 3 条数据库重新打开提示 |
+| 第十一轮：指定证据本机副本 | 2,807 份文件的大小与散列一致，另行独立读回复核通过；同盘留存，不是异地备份 |
 | 第十轮：独立工具与九类固定输出 | 35 项 Python 自测、120 完整 EPUB 字节／实际 EPUBCheck 5.4.0、15 XHTML 字节通过 |
 | 第九轮：完整单元／完整生产三引擎 | 454 单元、966 次生产检查全部通过，零跳过；6 workers／零重试 |
 | 六轮改进提交前：构建／相关单元 | 构建通过；26 项相关单元通过，属于专项 |
@@ -54,7 +56,7 @@ npm run dev
 | 第四轮后：完整生产三引擎 | 769 通过／146 失败，完整未通过 |
 | 第六轮：顺序诊断 | Chromium 12、Firefox 12 通过；WebKit 1 通过／11 失败 |
 
-这些范围和时点不同，不能累计覆盖数量。上述 120 份 EPUBCheck 结论不覆盖目录内其他 144 个 EPUB。历史失败不因后续通过而改写；完整开发套件、长期证据归档和人工验收仍待完成，见 [项目进展](docs/PROJECT-STATUS.md)。前六轮证据见 [开发检查点](docs/DEVELOPMENT-CHECKPOINT-20261027.md)，后续各轮单独记录。
+这些范围和时点不同，不能累计覆盖数量。第十轮的 120 份 EPUBCheck 结论不覆盖其生产目录内其他 144 个 EPUB。历史失败不因后续通过而改写；本轮新开发输出未另跑独立 EPUBCheck，渲染警告定位和人工验收仍待完成，见 [项目进展](docs/PROJECT-STATUS.md)。前六轮证据见 [开发检查点](docs/DEVELOPMENT-CHECKPOINT-20261027.md)，后续各轮单独记录。
 
 ## 使用边界
 
@@ -73,11 +75,12 @@ npm run dev
 npm run build
 npm test
 npx playwright install chromium firefox webkit
+npm run check:browsers
 npm run test:e2e
 npm run test:e2e:production
 ```
 
-`test:e2e` 默认只运行 Chromium；生产命令重新构建后在独立 4173 服务运行三引擎，默认 6 workers、零重试。大套件分开运行，保留每次失败输出。EPUBCheck 集成另需 Java 和实际 JAR，缺少 JAR 时会跳过相应测试。
+`check:browsers` 依次确认三种浏览器能启动；`test:e2e` 默认只运行 Chromium。生产命令重新构建后在独立 4173 服务运行三引擎，默认 6 workers、零重试。大套件分开运行，保留每次失败输出。EPUBCheck 集成另需 Java 和实际 JAR，缺少 JAR 时会跳过相应测试。
 
 分引擎、专项、独立字节工具和 EPUBCheck 的用法，以及结果记录要求见 [测试与验证](docs/TESTING.md)。
 

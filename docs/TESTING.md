@@ -6,6 +6,8 @@
 
 目标渲染警告可主动使用 `npm run dev:diagnostics -- --port 5175 --strictPort`，终端给出本机日志路径；工具自身的三引擎自检为 `npm run test:diagnostics`。它不代替应用回归，操作与观测缺口见 [第十三轮本机探针](RENDER-WARNING-LOCAL-PROBE-20261029.md)。
 
+第十四轮的就绪缩放修改只运行 22 相关单元和 60 次正式包专项，见 [范围与结果](PREVIEW-ZOOM-READINESS-ACCEPTANCE.md)。对应生产筛选可用 `npm run test:e2e:production -- tests/browser/previewZoomReadiness.spec.ts tests/browser/zoom.spec.ts tests/browser/readingPosition.spec.ts`；再次运行须用新输出目录保留旧结果。
+
 下列命令均在仓库根目录运行。先确认所验证的执行代码和范围。第十二轮监测与 120 次专项通过，但全量轨迹诊断 959 通过／7 超时、自然警告仍待定位，见 [第十二轮记录](RENDER-WARNING-DIAGNOSTICS-20261029.md)。第十一轮补齐浏览器后完整开发三引擎 966 次自动断言通过，日志仍有待定位的渲染警告，见 [第十一轮记录](DEVELOPMENT-ACCEPTANCE-20261028.md)。第九轮完整单元 454 项、完整生产三引擎 966 次通过；第十轮 35 项 Python 自测及九类固定输出的独立复验通过，范围见 [第十轮记录](EXPORT-VERIFICATION-20261028.md)，历史失败仍保留，结果见 [项目进展](PROJECT-STATUS.md)；执行命令本身不代表通过。完整、专项、开发、生产、顺序诊断和人工验收分别记录，不叠加为覆盖数量。
 
 ## 常用命令
@@ -81,4 +83,6 @@ python3 scripts/verify-zip-total.py /path/to/this-run --epubcheck-jar="$HOME/.lo
 
 编辑、阅读位置与书籍信息测试共用 `tests/browser/renderWarnings.ts`，导航前注册监听，警告附加用例诊断并使测试失败。Firefox 堆栈可能不含错误消息，标记必须单独输出。受控警告只验证监测，不是自然问题复现。
 
-普通回归继续使用 `retain-on-failure`。全量 `trace: on` 的结果须标明诊断配置；本轮存在 7 次超时及残缺 ZIP，不能宣称轨迹完整。扫描只统计真实 console 事件，不从脚本文本匹配；缺少附件映射或文件损坏应明确 incomplete。终端日志与页面／轨迹记录的差异继续保留，不单凭秒级时间归因。
+普通回归继续使用 `retain-on-failure`。全量 `trace: on` 的结果须标明诊断配置；第十二轮存在 7 次超时及残缺 ZIP，不能宣称轨迹完整。扫描只统计真实 console 事件，不从脚本文本匹配；缺少附件映射或文件损坏应明确 incomplete。终端日志与页面／轨迹记录的差异继续保留，不单凭秒级时间归因。
+
+第十四轮只读分析将上述七次失败收窄到最终轨迹打包／合并的独立 30 秒时限；test.slow 的 90 秒用例时限仍生效，两者不可混写。合并为何未完成尚未确定，原完整诊断仍失败；证据与框架身份边界见 [阶段分析](PREVIEW-ZOOM-READINESS-ACCEPTANCE.md)。没有因此延长时限、缩小资源或更改默认轨迹配置。

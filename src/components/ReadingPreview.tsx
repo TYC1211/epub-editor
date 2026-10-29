@@ -108,7 +108,8 @@ export default function ReadingPreview({ html, selected, onSelect, onNavigate, f
   }, [locateRequest, readyChannel, document]);
   useEffect(() => { send({ type: 'locate', fragment, navigation: `${navigationKey ?? 0}:${fragment ?? ''}` }); }, [fragment, navigationKey]);
   useLayoutEffect(() => {
-    if (!loading.current) send({ type: 'zoom', zoom });
+    // The bridge can apply zoom before its first position report reaches us.
+    send({ type: 'zoom', zoom });
   }, [zoom]);
   // Retire authentication while preparing, without an intermediate blank navigation.
   // A new complete document gets a new browsing context; selection/zoom keep it.

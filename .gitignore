@@ -3,6 +3,7 @@ dist/
 test-results/
 test-results-production/
 test-results-external/
+test-results-diagnostics/
 playwright-report/
 playwright-report-production/
 local-evidence/

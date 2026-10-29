@@ -128,7 +128,7 @@ async function replaceSource(page: Page, source: string) {
 async function replayCapture(page: Page) {
   await page.evaluate(async () => {
     const event = (window as ProbeWindow).heldCapture!;
-    event.data.position = { scroll: 10_000_000, anchor: null };
+    event.data.position = { scroll: 10_000_000, anchor: null, appliedNavigation: null };
     window.dispatchEvent(event);
     await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
   });

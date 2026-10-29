@@ -46,7 +46,14 @@ export default function ReadingPreview({ html, selected, onSelect, onNavigate, f
         if (!active || settled) return;
         const position = readCapturedPreviewPosition(event, target, previous, request);
         if (position === undefined) return;
-        if (position) { scroll.current = position.scroll; anchor.current = position.anchor; }
+        if (position) {
+          scroll.current = position.scroll; anchor.current = position.anchor;
+          const current = callbacks.current;
+          // The old frame may have navigated before its selection acknowledgement
+          // arrived. Do not replay that navigation over the captured manual scroll.
+          if (position.appliedNavigation === `${current.navigationKey ?? 0}:${current.fragment ?? ''}`)
+            appliedNavigation.current = position.appliedNavigation;
+        }
         prepare();
       };
       window.addEventListener('message', receive);

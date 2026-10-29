@@ -1,6 +1,6 @@
 # 文档索引
 
-首次使用从 [项目 README](../README.md) 开始。当前已完成 [第十七轮阅读选中输入保护](READING-SELECTION-COMPOSITION-ACCEPTANCE.md)：源码组合输入期间保留光标、选区和视图，正式包三引擎筛选专项 27 次及构建通过。自然警告根因与轨迹保存耗时原因仍未确定；最新结论见 [项目进展](PROJECT-STATUS.md)。
+首次使用从 [项目 README](../README.md) 开始。当前已完成 [第十八轮片段确认与位置保持](FRAGMENT-POSITION-CAPTURE-ACCEPTANCE.md)：31 项相关单元、36 次正式包三引擎筛选专项及构建通过。自然警告根因与轨迹保存耗时原因仍未确定；最新结论见 [项目进展](PROJECT-STATUS.md)。
 
 ## 使用与开发
 
@@ -27,6 +27,7 @@
 - [2026-10-29 源码结构工具输入保护](SOURCE-STRUCTURE-COMPOSITION-ACCEPTANCE.md)：第十五轮同任务反证、八动作实时保护与正式包专项。
 - [2026-10-29 阅读提交输入保护](READING-SOURCE-COMPOSITION-ACCEPTANCE.md)：第十六轮源码组合输入与三种阅读提交入口、有变化／无变化及历史保护。
 - [2026-10-29 阅读选中输入保护](READING-SELECTION-COMPOSITION-ACCEPTANCE.md)：第十七轮大纲／阅读回调即时保护、窄屏和筛选专项。
+- [2026-10-29 片段确认与位置保持](FRAGMENT-POSITION-CAPTURE-ACCEPTANCE.md)：第十八轮前置监听反证、捕获导航身份与旧帧生命周期专项。
 
 ### 2026-10-26—27 六轮记录
 

@@ -14,6 +14,8 @@
 
 第十七轮只运行构建和 27 次正式包筛选专项：readingSelectionComposition 三场景，outline 全两项、editor 两项、readingPosition 两项，每引擎 9 项；不是四文件全跑。受控消息时序与窄屏边界见 [第十七轮记录](READING-SELECTION-COMPOSITION-ACCEPTANCE.md)。
 
+第十八轮运行 31 项相关单元、构建和 36 次正式包筛选专项：fragmentPositionCapture 全一项、previewFrameGeneration 全六项、navigation 全两项、readingPosition 三项，每引擎 12 项。前两次后注册探针通过只作为准备记录，前置监听后才取得有效反证，范围与源码身份见 [第十八轮记录](FRAGMENT-POSITION-CAPTURE-ACCEPTANCE.md)。
+
 下列命令均在仓库根目录运行。先确认所验证的执行代码和范围。第十二轮监测与 120 次专项通过，但全量轨迹诊断 959 通过／7 超时、自然警告仍待定位，见 [第十二轮记录](RENDER-WARNING-DIAGNOSTICS-20261029.md)。第十一轮补齐浏览器后完整开发三引擎 966 次自动断言通过，日志仍有待定位的渲染警告，见 [第十一轮记录](DEVELOPMENT-ACCEPTANCE-20261028.md)。第九轮完整单元 454 项、完整生产三引擎 966 次通过；第十轮 35 项 Python 自测及九类固定输出的独立复验通过，范围见 [第十轮记录](EXPORT-VERIFICATION-20261028.md)，历史失败仍保留，结果见 [项目进展](PROJECT-STATUS.md)；执行命令本身不代表通过。完整、专项、开发、生产、顺序诊断和人工验收分别记录，不叠加为覆盖数量。
 
 ## 常用命令

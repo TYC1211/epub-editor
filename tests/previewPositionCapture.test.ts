@@ -4,7 +4,7 @@ import { previewBridgeScript, readCapturedPreviewPosition, readPreviewEvent, typ
 
 const target = {} as Window;
 const document: PreviewDocument = { html: '', channel: 'old-load', nodes: new Set(), links: new Set() };
-const position = { scroll: 420, anchor: { block: { id: 'paragraph', text: '中文😀' }, previous: '前', next: '后', index: 0, count: 1, fraction: 0.25 } };
+const position = { scroll: 420, anchor: { block: { id: 'paragraph', text: '中文😀' }, previous: '前', next: '后', index: 0, count: 1, fraction: 0.25 }, appliedNavigation: null };
 const reply = { type: 'captured-position', channel: document.channel, request: 'request-2', position };
 const event = (data: unknown) => ({ data, source: target, origin: 'null' });
 const read = (data: unknown) => readCapturedPreviewPosition(event(data), target, document, 'request-2');
@@ -32,6 +32,17 @@ it('rejects incomplete, out-of-budget or invalid scroll and reading anchor metad
     { ...position, anchor: undefined }, { ...position, anchor: { ...position.anchor, count: 0 } },
     { ...position, anchor: { ...position.anchor, fraction: Infinity } },
     { ...position, anchor: { ...position.anchor, block: { id: 'p', text: 'x'.repeat(2_000_001) } } }]) expect(read({ ...reply, position: value })).toBeUndefined();
+});
+
+it('accepts a bounded navigation identity only as authenticated capture metadata', () => {
+  const captured = { ...position, appliedNavigation: '2:start' };
+  expect(read({ ...reply, position: captured })).toEqual(captured);
+  expect(readPreviewEvent(event({ ...reply, position: captured }), target, document)).toBeNull();
+});
+
+it('rejects missing, non-string or oversized captured navigation identities', () => {
+  for (const appliedNavigation of [undefined, 2, {}, 'x'.repeat(8193)])
+    expect(read({ ...reply, position: { ...position, appliedNavigation } })).toBeUndefined();
 });
 
 function bridge() {
@@ -63,5 +74,5 @@ it('captures the actual current scroll immediately rather than replaying a previ
   fixture.window.scrollY = 420;
   fixture.command({ type: 'capture-position', channel: 'old-load', request: 'request-2' });
   expect(fixture.messages).toEqual([{ type: 'ready', channel: 'old-load' }, { type: 'position', channel: 'old-load', scroll: 20, anchor: null },
-    { ...reply, position: { scroll: 420, anchor: null } }]);
+    { ...reply, position: { scroll: 420, anchor: null, appliedNavigation: null } }]);
 });

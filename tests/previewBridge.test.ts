@@ -75,6 +75,15 @@ it('explicit fragment navigation remains independent of duplicate selection and 
   bridge.send({ type: 'locate', fragment: 'block-0', navigation: '2:block-0' }); expect(bridge.window.scrollY).toBe(0);
 });
 
+it('captures an executed fragment navigation together with the subsequent manual reading position', () => {
+  const bridge = bridgeFixture(); bridge.send({ type: 'init', settings: bridge.settings });
+  bridge.send({ type: 'locate', fragment: 'block-0', navigation: '1:block-0' });
+  bridge.window.scrollTo(0, 850);
+  bridge.send({ type: 'capture-position', request: 'retire-1' });
+  expect(bridge.messages.at(-1)).toMatchObject({ type: 'captured-position', request: 'retire-1',
+    position: { scroll: 850, appliedNavigation: '1:block-0' } });
+});
+
 it('an accepted preview-click acknowledgement highlights without relocating and makes its later echo idempotent', () => {
   const bridge = bridgeFixture(); bridge.send({ type: 'init', settings: bridge.settings });
   bridge.send({ type: 'select', id: 'node-2', locate: false });

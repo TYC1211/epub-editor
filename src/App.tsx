@@ -471,7 +471,7 @@ export default function App() {
   }
 
   function commitEdit() {
-    if (!edit || busy || readingComposing || readingComposingNow.current || composing) return;
+    if (!edit || busy || readingComposing || readingComposingNow.current || composing || editor.current?.view.compositionStarted) return;
     try {
       const current = editor.current?.view.state.doc.toString();
       if (current === undefined) throw new Error('代码编辑器尚未就绪。');

@@ -1,6 +1,6 @@
 # 文档索引
 
-首次使用从 [项目 README](../README.md) 开始。当前已完成 [第十五轮源码结构工具输入保护](SOURCE-STRUCTURE-COMPOSITION-ACCEPTANCE.md)：八个动作及既有正常行为的正式包三引擎专项 63 次与构建通过。自然警告根因与轨迹保存耗时原因仍未确定；最新结论见 [项目进展](PROJECT-STATUS.md)。
+首次使用从 [项目 README](../README.md) 开始。当前已完成 [第十六轮阅读提交输入保护](READING-SOURCE-COMPOSITION-ACCEPTANCE.md)：源码组合输入期间保留待提交文字与历史，正式包三引擎筛选专项 39 次及构建通过。自然警告根因与轨迹保存耗时原因仍未确定；最新结论见 [项目进展](PROJECT-STATUS.md)。
 
 ## 使用与开发
 
@@ -25,6 +25,7 @@
 - [2026-10-29 本机诊断入口](RENDER-WARNING-LOCAL-PROBE-20261029.md)：第十三轮显式启动、按会话记录、受控自检与有限自然调查。
 - [2026-10-29 就绪前缩放修复](PREVIEW-ZOOM-READINESS-ACCEPTANCE.md)：第十四轮真实反证、最小修复、快速专项及旧轨迹超时阶段分析。
 - [2026-10-29 源码结构工具输入保护](SOURCE-STRUCTURE-COMPOSITION-ACCEPTANCE.md)：第十五轮同任务反证、八动作实时保护与正式包专项。
+- [2026-10-29 阅读提交输入保护](READING-SOURCE-COMPOSITION-ACCEPTANCE.md)：第十六轮源码组合输入与三种阅读提交入口、有变化／无变化及历史保护。
 
 ### 2026-10-26—27 六轮记录
 

@@ -490,7 +490,7 @@ export default function App() {
   }
 
   function changeBlockType(target: string) {
-    if (!synced || !preview || !selectedNode || isCss || busy || edit || composing || readingComposing) return;
+    if (!synced || !preview || !selectedNode || isCss || busy || edit || composing || readingComposing || editor.current?.view.compositionStarted) return;
     try {
       const current = editor.current?.view.state.doc.toString();
       if (current === undefined) throw new Error('代码编辑器尚未就绪。');
@@ -503,7 +503,7 @@ export default function App() {
   }
 
   function formatSelectedText(target: 'strong' | 'em') {
-    if (!synced || !preview || isCss || busy || edit || composing || readingComposing || !editor.current) return;
+    if (!synced || !preview || isCss || busy || edit || composing || readingComposing || !editor.current || editor.current.view.compositionStarted) return;
     try {
       const state = editor.current.view.state;
       if (state.selection.ranges.length !== 1) throw new Error('请只保留一个文字选区后再添加格式。');
@@ -516,7 +516,7 @@ export default function App() {
   }
 
   function removeTextFormat() {
-    if (!synced || !preview || isCss || busy || edit || composing || readingComposing || !editor.current) return;
+    if (!synced || !preview || isCss || busy || edit || composing || readingComposing || !editor.current || editor.current.view.compositionStarted) return;
     try {
       const state = editor.current.view.state;
       if (state.selection.ranges.length !== 1) throw new Error('请只保留一个文字选区后再移除格式。');
@@ -528,7 +528,7 @@ export default function App() {
   }
 
   function splitSelectedParagraph() {
-    if (!synced || !preview || isCss || busy || edit || composing || readingComposing || !editor.current) return;
+    if (!synced || !preview || isCss || busy || edit || composing || readingComposing || !editor.current || editor.current.view.compositionStarted) return;
     try {
       const state = editor.current.view.state;
       if (state.selection.ranges.length !== 1) throw new Error('请只保留一个光标后再拆分段落。');
@@ -540,7 +540,7 @@ export default function App() {
   }
 
   function mergeSelectedParagraph() {
-    if (!synced || !preview || isCss || busy || edit || composing || readingComposing || !editor.current) return;
+    if (!synced || !preview || isCss || busy || edit || composing || readingComposing || !editor.current || editor.current.view.compositionStarted) return;
     try {
       const state = editor.current.view.state;
       if (state.selection.ranges.length !== 1) throw new Error('请只保留一个光标后再合并段落。');
@@ -552,7 +552,7 @@ export default function App() {
   }
 
   function moveSelectedParagraph(direction: ParagraphDirection) {
-    if (!synced || !preview || isCss || busy || edit || composing || readingComposing || !editor.current) return;
+    if (!synced || !preview || isCss || busy || edit || composing || readingComposing || !editor.current || editor.current.view.compositionStarted) return;
     try {
       const state = editor.current.view.state;
       if (state.selection.ranges.length !== 1) throw new Error('请只保留一个光标后再移动段落。');

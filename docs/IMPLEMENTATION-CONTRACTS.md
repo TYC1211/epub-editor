@@ -26,6 +26,8 @@
 
 源码组合期间的阅读选中（2026-10-29）：locateHeading 在清除导航状态及切换视图前检查实时 compositionStarted；selectNode 在选中或定位前返回 false。拒绝的阅读点击沿用原接受确认规则，不确认高亮或自动重放；原窗口／频道认证保持不变。大纲、延迟阅读消息和窄屏验证见 [第十七轮记录](READING-SELECTION-COMPOSITION-ACCEPTANCE.md)。
 
+书内切换与初始选区（2026-10-29）：switchFile 在替换编辑器前检查实时 compositionStarted；stepChapter／navigateContents 在清状态、切视图或关闭目录前也拒绝。初始选区仅由文档激活、缓存文件切换或草稿恢复设置，不从持续更新的实时选区初始化另一个文档；新文档用零位置，缓存 EditorState 与保存选区沿用原语义。相关失败、修复及范围见 [第十九轮记录](FILE-SWITCH-COMPOSITION-ACCEPTANCE.md)。
+
 默认预览渲染提示：仅在已安全派生内置CSS首个作者级layer `epub-preview-rendering`中声明`:where(html) { text-rendering: optimizeSpeed; }`，零特异性根提示自然继承到body/段落，不在body直接specified值盖过书内html继承。书内universal/普通html与body规则、后续layer、inline/!important明确设置可覆盖；原CSS/资源数据、安全清理与全部处理预算不改，不新增原html inline属性支持或独立XHTML样式权限。仍完整正文一次接入与原首完整native layout/load/init/认证快照，原5秒/90秒/2px/6 workers断言不变；提示可改变默认可选字距/连字，不承诺旧默认像素排版、所有自然异常或低配性能已解决。源/草稿/ZIP不写提示、依赖/数据库/版本不变，见 [渲染契约](PREVIEW-RENDERING-ACCEPTANCE.md)。
 
 完整正文预览接入：在createPreviewDocument的已安全派生DOM上，先收集真实节点/书内链接身份Set，再把全部正文子节点移入唯一trusted inert template；同一nonce桥在正文末一次replaceWith(fragment)、保留原body及属性，并在loading期间首layout触发正常资源生命周期，之后仍原load/init/preview-ready/位置握手。不截断/虚拟化/延后省略内容或资源，不将预览DOM/传输壳回源；未知raw data/nonce属性仍不复制，书内template的inert子树若使原严格映射数不一致仍拒绝，不新增书内脚本/同源/CSP权限。ReadingPreview初始无prepared不建空iframe，刷新准备期间保留旧完整srcdoc但隐藏且旧普通认证无效，发布新prepared才加载新完整文档；原去抖/版本/源窗口/origin/channel校验不变，见 [接入契约](PREVIEW-BODY-BATCH-ACCEPTANCE.md)。

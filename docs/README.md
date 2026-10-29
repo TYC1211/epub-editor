@@ -1,6 +1,6 @@
 # 文档索引
 
-首次使用从 [项目 README](../README.md) 开始。当前已完成 [第十八轮片段确认与位置保持](FRAGMENT-POSITION-CAPTURE-ACCEPTANCE.md)：31 项相关单元、36 次正式包三引擎筛选专项及构建通过。自然警告根因与轨迹保存耗时原因仍未确定；最新结论见 [项目进展](PROJECT-STATUS.md)。
+首次使用从 [项目 README](../README.md) 开始。当前已完成 [第十九轮书内切换与初始选区保护](FILE-SWITCH-COMPOSITION-ACCEPTANCE.md)：最终正式包三引擎筛选专项 51 次及构建通过，首轮失败及各阶段源码身份分别保留。自然警告根因与轨迹保存耗时原因仍未确定；最新结论见 [项目进展](PROJECT-STATUS.md)。
 
 ## 使用与开发
 
@@ -28,6 +28,7 @@
 - [2026-10-29 阅读提交输入保护](READING-SOURCE-COMPOSITION-ACCEPTANCE.md)：第十六轮源码组合输入与三种阅读提交入口、有变化／无变化及历史保护。
 - [2026-10-29 阅读选中输入保护](READING-SELECTION-COMPOSITION-ACCEPTANCE.md)：第十七轮大纲／阅读回调即时保护、窄屏和筛选专项。
 - [2026-10-29 片段确认与位置保持](FRAGMENT-POSITION-CAPTURE-ACCEPTANCE.md)：第十八轮前置监听反证、捕获导航身份与旧帧生命周期专项。
+- [2026-10-29 书内切换与初始选区](FILE-SWITCH-COMPOSITION-ACCEPTANCE.md)：第十九轮即时输入保护、链接选区越界、可见操作与最终筛选专项。
 
 ### 2026-10-26—27 六轮记录
 

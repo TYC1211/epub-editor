@@ -106,6 +106,9 @@ export default function App() {
   const contents = useMemo(() => book ? readNavigation(book) : null, [book?.originalEntries, navigationSource]);
   const searchableFiles = useMemo(() => searchOpen ? searchFiles(book, filename, source) : [], [searchOpen, book, filename, source]);
   const [codeSelection, setCodeSelection] = useState({ anchor: 0, head: 0 });
+  // A retiring editor can still report its live selection. Only activation may
+  // seed the next editor's initial selection.
+  const [initialCodeSelection, setInitialCodeSelection] = useState({ anchor: 0, head: 0 });
   const [codeRangeCount, setCodeRangeCount] = useState(1);
   const [historyDepths, setHistoryDepths] = useState({ editorKey: 0, undo: 0, redo: 0 });
   const history = historyDepths.editorKey === editorKey ? historyDepths : { undo: 0, redo: 0 };
@@ -581,6 +584,7 @@ export default function App() {
     setBook(null); setBookFileListKey(key => key + 1); sessions.current.clear(); setIssues(null); setFragment('');
     setDraftSession(nextSession); setOriginCandidate(candidate); setIdentityError('');
     setManualSaveRequested(false); setCodeSelection({ anchor: 0, head: 0 }); setReadingScroll(0); readingPositions.current.clear();
+    setInitialCodeSelection({ anchor: 0, head: 0 });
     readingComposingNow.current = false; setReadingComposing(false);
     setSearchTarget(null); setSearchOpen(false);
     setContentsOpen(false);
@@ -615,6 +619,7 @@ export default function App() {
     setSource(saved.source); setBaseline(original); setFilename(saved.activePath); setRevision(saved.revision);
     setBook(project); setBookFileListKey(key => key + 1); setLastChapter(saved.lastChapter); setPreview(null); setError(''); setSyntaxDiagnostic(null); setFragment('');
     setSelected(saved.pending?.id ?? null); setCodeSelection(saved.codeSelection); setReadingScroll(saved.readingScroll);
+    setInitialCodeSelection(saved.codeSelection);
     readingPositions.current.set(project ? saved.lastChapter : saved.activePath, saved.readingScroll);
     setMobileView(saved.pending ? 'reading' : saved.mobileView);
     setEdit(saved.pending && pendingChapter ? { id: saved.pending.id, chapter: pendingChapter, text: saved.pending.text } : null);
@@ -683,7 +688,7 @@ export default function App() {
   }
 
   function switchFile(path: string, targetFragment = '') {
-    if (!book || busy || composing) return;
+    if (!book || busy || composing || editor.current?.view.compositionStarted) return;
     if (edit) { setNotice('请先完成或取消当前文字编辑，再切换文件。'); return; }
     if (path === filename) { setFragment(targetFragment); setNavigationKey(key => key + 1); return; }
     try {
@@ -693,7 +698,8 @@ export default function App() {
       setSourceJump(null);
       setSelected(null); setFragment(targetFragment); setComposing(false); setNotice('');
       const selection = sessions.current.get(path)?.selection.main;
-      setCodeSelection(selection ? { anchor: selection.anchor, head: selection.head } : { anchor: 0, head: 0 });
+      const initial = selection ? { anchor: selection.anchor, head: selection.head } : { anchor: 0, head: 0 };
+      setCodeSelection(initial); setInitialCodeSelection(initial);
       const readingPath = book.manifest.find(item => item.path === path)?.mediaType === 'text/css' ? lastChapter : path;
       setReadingScroll(readingPositions.current.get(readingPath) ?? 0);
       setEditorKey(key => key + 1);
@@ -702,7 +708,7 @@ export default function App() {
   }
 
   function stepChapter(direction: -1 | 1) {
-    if (!book || spineIndex < 0 || busy || composing || readingComposing || edit) return;
+    if (!book || spineIndex < 0 || busy || composing || readingComposing || edit || editor.current?.view.compositionStarted) return;
     const target = book.spine[spineIndex + direction];
     if (!target) return;
     setSearchTarget(null); switchFile(target.path); setMobileView('reading');
@@ -729,7 +735,7 @@ export default function App() {
   }
 
   function navigateContents(target: BookReference) {
-    if (busy || composing || readingComposing) return;
+    if (busy || composing || readingComposing || editor.current?.view.compositionStarted) return;
     if (edit) { setNotice('请先完成或取消文字编辑，再使用目录跳转。'); return; }
     setSearchTarget(null); switchFile(target.path, target.fragment); setMobileView('reading'); setContentsOpen(false);
   }
@@ -948,7 +954,7 @@ export default function App() {
                <button title="与下一段紧邻的无属性同前缀纯文本 p 交换，不跨注释或其他结构" disabled={!synced || busy || !!edit || composing || readingComposing || !moveDownNodes} onClick={() => moveSelectedParagraph('down')}>段落下移</button>
                <span>选中文字加格式；单一光标操作纯文本段落</span></div>}
             <CodeEditor key={editorKey} initialSource={source} initialState={sessions.current.get(filename)}
-              initialSelection={codeSelection} language={isCss ? 'css' : 'xml'} lineWrapping={sourceWrapping} showWhitespace={sourceWhitespace} fontZoom={sourceZoom} disabled={busy} onState={state => {
+              initialSelection={initialCodeSelection} language={isCss ? 'css' : 'xml'} lineWrapping={sourceWrapping} showWhitespace={sourceWhitespace} fontZoom={sourceZoom} disabled={busy} onState={state => {
                 sessions.current.set(filename, state);
                 const undoSteps = undoDepth(state), redoSteps = redoDepth(state);
                 const folded = sourceFoldCount(state);

@@ -39,6 +39,7 @@ test('search navigation wraps across chapters, follows clicked results and prese
 
 test('query, options, scope and source changes invalidate old navigation before the delayed search runs', async ({ page }) => {
   await open(page); await next(page).click(); await expect(counter(page)).toHaveText('1 / 2');
+  await expect(reading(page).locator('#first')).toHaveAttribute('data-selected', 'true');
   await page.clock.install(); await page.clock.pauseAt(new Date(Date.now() + 1000));
   const cursor = await page.getByRole('button', { name: '源码光标位置' }).textContent();
   await query(page).fill('共同!'); await expect(next(page)).toBeDisabled();

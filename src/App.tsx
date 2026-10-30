@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { EditorState } from '@codemirror/state';
 import { redo, redoDepth, undo, undoDepth } from '@codemirror/commands';
 import CodeEditor, { type EditorHandle } from './components/CodeEditor';
@@ -82,6 +82,11 @@ export default function App() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchTarget, setSearchTarget] = useState<SearchHit | null>(null);
   const [searchFocusKey, setSearchFocusKey] = useState(0);
+  const [searchComposing, setSearchComposing] = useState(false);
+  const searchComposingNow = useRef(false);
+  const updateSearchComposition = useCallback((active: boolean) => {
+    searchComposingNow.current = active; setSearchComposing(active);
+  }, []);
   const [contentsOpen, setContentsOpen] = useState(false);
   const [bookInfoOpen, setBookInfoOpen] = useState(false);
   const [changesOpen, setChangesOpen] = useState(false);
@@ -286,7 +291,7 @@ export default function App() {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const shortcut = editorShortcut(event);
-      if (!shortcut || event.defaultPrevented || draftPanelOpen || contentsOpen || bookInfoOpen || comparisonOpen || sourceJump || sourceRestore || sourceReplace) return;
+      if (!shortcut || event.defaultPrevented || searchComposingNow.current || draftPanelOpen || contentsOpen || bookInfoOpen || comparisonOpen || sourceJump || sourceRestore || sourceReplace) return;
       if (shortcut === 'locate-reading') {
         if (sourceReadingNode && locateReadingFromSource()) event.preventDefault();
         return;
@@ -303,7 +308,7 @@ export default function App() {
   });
 
   function toggleSearch() {
-    if (busy || composing || readingComposing || readingComposingNow.current || editor.current?.view.compositionStarted) return;
+    if (busy || composing || readingComposing || readingComposingNow.current || searchComposingNow.current || editor.current?.view.compositionStarted) return;
     setSearchOpen(open => !open);
   }
 
@@ -850,7 +855,7 @@ export default function App() {
       </div>
       <div className="header-actions">
         <span className="prototype-label">{busy ? '正在处理文件…' : '阶段 C · 本地草稿'}</span>
-        <button disabled={busy || composing || readingComposing} title="全书搜索（Ctrl / ⌘ + Shift + F）" aria-keyshortcuts="Control+Shift+F Meta+Shift+F" onClick={toggleSearch}>全书搜索</button>
+        <button disabled={busy || composing || readingComposing || searchComposing} title="全书搜索（Ctrl / ⌘ + Shift + F）" aria-keyshortcuts="Control+Shift+F Meta+Shift+F" onClick={toggleSearch}>全书搜索</button>
         {book && <button disabled={busy} onClick={() => setContentsOpen(true)}>书籍目录</button>}
         {book && <button disabled={busy || composing || readingComposing} onClick={() => setBookInfoOpen(true)}>书籍信息</button>}
         <button disabled={busy || composing || readingComposing} onClick={() => setDraftPanelOpen(true)}>本地草稿</button>
@@ -889,7 +894,8 @@ export default function App() {
       </aside>
 
       <main className="main-workspace">
-        {searchOpen && <SearchPanel files={searchableFiles} focusKey={searchFocusKey} disabled={busy || composing || readingComposing || !!edit || modalOpen} onLocate={locateSearchHit} onClose={() => setSearchOpen(false)} />}
+        {searchOpen && <SearchPanel files={searchableFiles} focusKey={searchFocusKey} disabled={busy || composing || readingComposing || !!edit || modalOpen}
+          onComposition={updateSearchComposition} onLocate={locateSearchHit} onClose={() => setSearchOpen(false)} />}
         <div className="document-bar">
           <div className="breadcrumbs">{book ? book.title : '文档'} <span>/</span> <strong>{filename}</strong>{dirty && <span className="modified">{book ? `${book.changes.size} 个文件已修改` : '已修改'}</span>}</div>
           {book && <div className="book-controls"><select aria-label="选择书内文件" value={filename} disabled={busy} onChange={event => switchFile(event.target.value)}>

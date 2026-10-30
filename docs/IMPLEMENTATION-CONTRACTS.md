@@ -36,6 +36,8 @@
 
 顶栏搜索与快捷键（2026-10-30）：toggleSearch 在显隐切换前检查实时源码与阅读组合状态；共享快捷键门禁补查源码 compositionStarted。组合结束不自动打开、关闭或重新聚焦搜索，普通切换与查询重新聚焦语义保留，范围见 [第二十三轮记录](SEARCH-VISIBILITY-COMPOSITION-ACCEPTANCE.md)。
 
+搜索框自身输入（2026-10-30）：稳定回调将查询组合状态同步给 App，面板／顶栏关闭和应用快捷键先检查即时状态，结束后不重放；面板卸载释放门禁，明确项目替换仍沿用清空查询规则。首次专项与旧测试等待修正的结果分开保留，见 [第二十四轮记录](SEARCH-QUERY-COMPOSITION-ACCEPTANCE.md)。
+
 默认预览渲染提示：仅在已安全派生内置CSS首个作者级layer `epub-preview-rendering`中声明`:where(html) { text-rendering: optimizeSpeed; }`，零特异性根提示自然继承到body/段落，不在body直接specified值盖过书内html继承。书内universal/普通html与body规则、后续layer、inline/!important明确设置可覆盖；原CSS/资源数据、安全清理与全部处理预算不改，不新增原html inline属性支持或独立XHTML样式权限。仍完整正文一次接入与原首完整native layout/load/init/认证快照，原5秒/90秒/2px/6 workers断言不变；提示可改变默认可选字距/连字，不承诺旧默认像素排版、所有自然异常或低配性能已解决。源/草稿/ZIP不写提示、依赖/数据库/版本不变，见 [渲染契约](PREVIEW-RENDERING-ACCEPTANCE.md)。
 
 完整正文预览接入：在createPreviewDocument的已安全派生DOM上，先收集真实节点/书内链接身份Set，再把全部正文子节点移入唯一trusted inert template；同一nonce桥在正文末一次replaceWith(fragment)、保留原body及属性，并在loading期间首layout触发正常资源生命周期，之后仍原load/init/preview-ready/位置握手。不截断/虚拟化/延后省略内容或资源，不将预览DOM/传输壳回源；未知raw data/nonce属性仍不复制，书内template的inert子树若使原严格映射数不一致仍拒绝，不新增书内脚本/同源/CSP权限。ReadingPreview初始无prepared不建空iframe，刷新准备期间保留旧完整srcdoc但隐藏且旧普通认证无效，发布新prepared才加载新完整文档；原去抖/版本/源窗口/origin/channel校验不变，见 [接入契约](PREVIEW-BODY-BATCH-ACCEPTANCE.md)。

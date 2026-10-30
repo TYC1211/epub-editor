@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { sameSearchFiles, searchText, type SearchFile, type SearchHit, type SearchReport } from '../core/search';
 
-interface Props { files: SearchFile[]; focusKey: number; disabled: boolean; onLocate: (hit: SearchHit) => boolean; onClose: () => void }
+interface Props { files: SearchFile[]; focusKey: number; disabled: boolean; onComposition: (active: boolean) => void;
+  onLocate: (hit: SearchHit) => boolean; onClose: () => void }
 interface Results { files: SearchFile[]; query: string; scope: string; caseSensitive: boolean; sourceMode: boolean; report: SearchReport }
 const emptyReport: SearchReport = { hits: [], skipped: [], truncated: false };
-export default function SearchPanel({ files, focusKey, disabled, onLocate, onClose }: Props) {
+export default function SearchPanel({ files, focusKey, disabled, onComposition, onLocate, onClose }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const resultList = useRef<HTMLDivElement>(null);
   useEffect(() => { input.current?.focus(); }, [focusKey]);
@@ -14,6 +15,8 @@ export default function SearchPanel({ files, focusKey, disabled, onLocate, onClo
   const [scope, setScope] = useState('');
   const [composing, setComposing] = useState(false);
   const composingNow = useRef(false);
+  // The parent callback is stable; retiring this panel must release its input gate.
+  useEffect(() => () => onComposition(false), [onComposition]);
   const scopedFiles = useMemo(() => scope ? files.filter(file => file.path === scope) : files, [files, scope]);
   useEffect(() => { if (scope && !files.some(file => file.path === scope)) setScope(''); }, [files, scope]);
   const [results, setResults] = useState<Results | null>(null);
@@ -55,7 +58,7 @@ export default function SearchPanel({ files, focusKey, disabled, onLocate, onClo
   }
   return <section className="search-panel" aria-label="全书搜索结果">
     <div className="search-controls"><input ref={input} autoFocus aria-label="搜索内容" placeholder="查找章节与目录文字…" maxLength={256} value={query} onChange={event => { setQuery(event.target.value); setActive(null); }}
-      onCompositionStart={() => { composingNow.current = true; setComposing(true); }} onCompositionEnd={() => { composingNow.current = false; setComposing(false); }}
+      onCompositionStart={() => { composingNow.current = true; setComposing(true); onComposition(true); }} onCompositionEnd={() => { composingNow.current = false; setComposing(false); onComposition(false); }}
       onKeyDown={event => {
         if (event.nativeEvent.isComposing || composingNow.current || composing || event.defaultPrevented) return;
         if (event.key === 'Escape') { event.preventDefault(); onClose(); }
@@ -69,7 +72,7 @@ export default function SearchPanel({ files, focusKey, disabled, onLocate, onClo
       </select>
       <label><input type="checkbox" checked={caseSensitive} onChange={event => { setCaseSensitive(event.target.checked); setActive(null); }} />区分大小写</label>
       <label><input type="checkbox" checked={sourceMode} onChange={event => { setSourceMode(event.target.checked); setActive(null); }} />源码模式</label>
-      <button onClick={onClose}>关闭搜索</button></div>
+      <button disabled={composing} onClick={() => { if (!composingNow.current) onClose(); }}>关闭搜索</button></div>
     <p role="status">{pending ? '正在查找…' : !query.trim() ? '文字模式匹配段落，源码模式匹配整行；点击结果定位，不修改文件。' : `${report.hits.length} 个匹配${sourceMode ? '行' : '段落'}`} {report.truncated && '（结果/扫描大小达到限制，请缩小查询或选择单个文件）'}</p>
     <div className="search-navigation"><button disabled={blocked} onClick={() => step(-1)} title="搜索框内 Shift+Enter">上一结果</button>
       <span aria-live="polite">{activeIndex < 0 ? 0 : activeIndex + 1} / {report.hits.length}</span>

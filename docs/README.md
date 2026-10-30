@@ -1,6 +1,6 @@
 # 文档索引
 
-首次使用从 [项目 README](../README.md) 开始。最新为 [第三十一轮原资源取证](RESOURCE-MERGE-OBSERVATION-20261031.md)：一个场景三引擎 3 次通过，取得完整合并阶段与字节数据；未复现旧超时或自然警告，P0 仍见 [项目进展](PROJECT-STATUS.md)。
+首次使用从 [项目 README](../README.md) 开始。当前完成 [第三十二轮项目替换准备保护](PROJECT-REPLACE-COMPOSITION-ACCEPTANCE.md)：首次 30／3 保留，修正测试门控后仅迟发三引擎 3 次复验通过，产品未再改且最终构建通过。P0 与人工边界见 [项目进展](PROJECT-STATUS.md)。
 
 ## 使用与开发
 
@@ -43,6 +43,8 @@
 - [2026-10-31 ZIP 进度观察器](TRACE-ZIP-PROGRESS-20261031.md)：第三十轮显式 preload、实际读写字节与阶段记录、API 自检及真实 worker 集成。
 
 - [2026-10-31 原资源取证](RESOURCE-MERGE-OBSERVATION-20261031.md)：第三十一轮实际合并耗时、trace 条目规模、完整 ZIP 与非等价负载边界。
+
+- [2026-10-31 项目替换准备保护](PROJECT-REPLACE-COMPOSITION-ACCEPTANCE.md)：第三十二轮初始／flush 后双入口、原生事务完成门控与分阶段结果。
 
 ### 2026-10-26—27 六轮记录
 

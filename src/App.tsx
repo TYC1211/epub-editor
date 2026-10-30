@@ -597,8 +597,9 @@ export default function App() {
   }
 
   async function prepareReplace() {
-    if (composing || readingComposing || readingComposingNow.current) { setNotice('请先完成输入法输入，再切换项目。'); return false; }
+    if (composing || readingComposing || readingComposingNow.current || editor.current?.view.compositionStarted) { setNotice('请先完成输入法输入，再切换项目。'); return false; }
     const saved = draftSession ? await persistence.flush() : !(dirty || edit || originCandidate);
+    if (readingComposingNow.current || editor.current?.view.compositionStarted) { setNotice('请先完成输入法输入，再切换项目。'); return false; }
     if (!saved) return window.confirm('当前草稿尚未保存，切换可能丢失内存中的修改和未提交文字。请先导出或复制需要的内容，仍要继续吗？');
     return !(dirty || edit) || window.confirm('当前修改与未提交文字已保留在本机草稿，可稍后恢复。是否切换项目？');
   }

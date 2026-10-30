@@ -159,6 +159,7 @@ export default function App() {
   const selectedNode = preview?.chapter.nodes.find(node => node.id === selected);
   const readingProblem = edit && !readingComposing ? readingTextProblem(edit.text) : null;
   const readingEditStale = !!edit && (edit.chapter.revision !== revision || edit.chapter.source !== source);
+  const dialogOpeningBlocked = busy || composing || readingComposing || searchComposing;
   const modalOpen = draftPanelOpen || contentsOpen || bookInfoOpen || comparisonOpen || !!sourceJump || !!sourceRestore || !!sourceReplace;
   const sourceReadingNode = useMemo(() => synced && !isCss && preview && codeRangeCount === 1
     ? sourceBlockAtOffset(preview.chapter, codeSelection.head) : undefined, [synced, isCss, preview, codeRangeCount, codeSelection.head]);
@@ -310,6 +311,14 @@ export default function App() {
   function toggleSearch() {
     if (busy || composing || readingComposing || readingComposingNow.current || searchComposingNow.current || editor.current?.view.compositionStarted) return;
     setSearchOpen(open => !open);
+  }
+
+  function openDialog(target: 'contents' | 'info' | 'drafts' | 'comparison') {
+    if (dialogOpeningBlocked || readingComposingNow.current || searchComposingNow.current || editor.current?.view.compositionStarted) return;
+    if (target === 'contents') setContentsOpen(true);
+    else if (target === 'info') setBookInfoOpen(true);
+    else if (target === 'drafts') setDraftPanelOpen(true);
+    else setComparisonOpen(true);
   }
 
   function openSourceJump() {
@@ -856,9 +865,9 @@ export default function App() {
       <div className="header-actions">
         <span className="prototype-label">{busy ? '正在处理文件…' : '阶段 C · 本地草稿'}</span>
         <button disabled={busy || composing || readingComposing || searchComposing} title="全书搜索（Ctrl / ⌘ + Shift + F）" aria-keyshortcuts="Control+Shift+F Meta+Shift+F" onClick={toggleSearch}>全书搜索</button>
-        {book && <button disabled={busy} onClick={() => setContentsOpen(true)}>书籍目录</button>}
-        {book && <button disabled={busy || composing || readingComposing} onClick={() => setBookInfoOpen(true)}>书籍信息</button>}
-        <button disabled={busy || composing || readingComposing} onClick={() => setDraftPanelOpen(true)}>本地草稿</button>
+        {book && <button disabled={dialogOpeningBlocked} onClick={() => openDialog('contents')}>书籍目录</button>}
+        {book && <button disabled={dialogOpeningBlocked} onClick={() => openDialog('info')}>书籍信息</button>}
+        <button disabled={dialogOpeningBlocked} onClick={() => openDialog('drafts')}>本地草稿</button>
         <button disabled={busy} onClick={() => epubInput.current?.click()}>打开 EPUB</button>
         <button disabled={busy} onClick={() => fileInput.current?.click()}>打开 XHTML</button>
         <button className="primary" disabled={!synced || !!edit || busy} onClick={() => void download()}>{book ? '导出 EPUB' : '下载 XHTML'} <span aria-hidden="true">↓</span></button>
@@ -919,7 +928,7 @@ export default function App() {
         {book && changesOpen && <BookChanges book={book} disabled={busy || composing || readingComposing || !!edit} onOpenFile={openChangedFile} onClose={() => setChangesOpen(false)} />}
         {(storageError || externalUpdate) && <div className="draft-alert workspace-draft-alert" role="alert"><strong>{storageError || '另一个页面更新或删除了此草稿，当前界面仍是旧版本。继续修改时不会自动覆盖；请恢复最新草稿或另存副本。'}</strong>
           <small>草稿不是独立备份。未提交文字可复制或备份；无效源码也可下载备份，修正后再导出 EPUB。</small>
-          <button disabled={busy} onClick={() => setDraftPanelOpen(true)}>查看本地草稿</button></div>}
+          <button disabled={dialogOpeningBlocked} onClick={() => openDialog('drafts')}>查看本地草稿</button></div>}
         {issues && <section className="check-panel" aria-label="检查结果"><div className="check-title"><strong>{issues.length ? `基础检查：${issues.filter(issue => issue.level === 'error').length} 个错误，${issues.filter(issue => issue.level === 'warning').length} 个警告` : '基础检查通过（不代替 EPUBCheck）'}</strong><button onClick={() => setIssues(null)}>关闭检查</button></div>
           {!!issues.length && <p className="check-help">点击文件路径打开源码，手动修复后重新检查；不自动修改，也不定位到具体错误字符。</p>}
           {issues.map((issue, index) => <p key={index} className={`issue-${issue.level}`}><span>{issue.level === 'error' ? '错误' : '警告'}</span>
@@ -944,7 +953,7 @@ export default function App() {
                   title="只从单一空光标选择所在源码行，包含已有换行；不按视觉换行，不修改源码">选中当前行</button>
                 <button disabled={busy || composing || readingComposing || !!edit || modalOpen || !sourceFolds} onClick={unfoldCurrentSource}
                   title="仅展开当前文件已有的源码折叠，不改源码、选区或修改历史">展开源码折叠<span className="history-count" aria-hidden="true">{sourceFolds}</span></button>
-                <button disabled={busy || composing || readingComposing} onClick={() => setComparisonOpen(true)}>原文对照</button>
+                <button disabled={dialogOpeningBlocked} onClick={() => openDialog('comparison')}>原文对照</button>
                 <button disabled={busy || composing || readingComposing || !!edit || !currentFileDirty} onClick={openSourceRestore} title="确认后只恢复当前文件的导入原文，可一次撤销">恢复原文</button>
                 <button disabled={busy || composing} onClick={() => downloadTextBackup(source, filename.split('/').at(-1)!, originalSourceBytes)} title="下载当前文件源码（允许语法错误）">源码备份</button>
                 <button aria-label="撤销" aria-describedby="source-history-help" disabled={busy || composing || readingComposing || !history.undo}

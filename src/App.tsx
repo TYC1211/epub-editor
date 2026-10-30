@@ -382,7 +382,7 @@ export default function App() {
   }
 
   function openSourceRestore() {
-    if (busy || composing || readingComposing || edit || !currentFileDirty || !editor.current) return;
+    if (busy || composing || readingComposing || edit || !currentFileDirty || !editor.current || editor.current.view.compositionStarted) return;
     try {
       const bytes = book?.originalEntries.get(filename);
       if (book && !bytes) throw new Error('当前文件的原文不存在，不能恢复。');
@@ -394,7 +394,7 @@ export default function App() {
   }
 
   function restoreCurrentSource() {
-    if (busy || composing || readingComposing || edit || !editor.current || !sourceRestore) throw new Error('请先完成文字编辑或输入法输入，源码未改变。');
+    if (busy || composing || readingComposing || edit || !editor.current || !sourceRestore || editor.current.view.compositionStarted) throw new Error('请先完成文字编辑或输入法输入，源码未改变。');
     if (sourceRestore.filename !== filename || sourceRestore.editorKey !== editorKey || sourceRestore.revision !== revision ||
       sourceRestore.current !== editor.current.view.state.doc.toString()) throw new Error('当前文件或源码版本已变化，请取消后重新确认。');
     editor.current.replaceSource(sourceRestore.original);

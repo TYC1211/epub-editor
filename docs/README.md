@@ -1,6 +1,6 @@
 # 文档索引
 
-首次使用从 [项目 README](../README.md) 开始。当前已完成 [第二十轮源码输入与搜索定位保护](SEARCH-SOURCE-COMPOSITION-ACCEPTANCE.md)：正式包三引擎搜索专项 39 次及构建通过，修复前两次有效反证失败保留。自然警告根因与轨迹保存耗时原因仍未确定；最新结论见 [项目进展](PROJECT-STATUS.md)。
+首次使用从 [项目 README](../README.md) 开始。当前已完成 [第二十一轮恢复原文即时输入保护](SOURCE-RESTORE-COMPOSITION-ACCEPTANCE.md)：正式包三引擎恢复专项 27 次及构建通过，修复前三条有效反证失败保留。自然警告根因与轨迹保存耗时原因仍未确定；最新结论见 [项目进展](PROJECT-STATUS.md)。
 
 ## 使用与开发
 
@@ -30,6 +30,7 @@
 - [2026-10-29 片段确认与位置保持](FRAGMENT-POSITION-CAPTURE-ACCEPTANCE.md)：第十八轮前置监听反证、捕获导航身份与旧帧生命周期专项。
 - [2026-10-29 书内切换与初始选区](FILE-SWITCH-COMPOSITION-ACCEPTANCE.md)：第十九轮即时输入保护、链接选区越界、可见操作与最终筛选专项。
 - [2026-10-30 源码输入与搜索定位](SEARCH-SOURCE-COMPOSITION-ACCEPTANCE.md)：第二十轮结果接受前的即时保护、同文件／跨章与搜索专项。
+- [2026-10-30 恢复原文与即时输入](SOURCE-RESTORE-COMPOSITION-ACCEPTANCE.md)：第二十一轮打开／确认双入口保护、历史与原始换行保真。
 
 ### 2026-10-26—27 六轮记录
 

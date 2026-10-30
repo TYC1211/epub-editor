@@ -725,7 +725,7 @@ export default function App() {
   }
 
   function locateSearchHit(hit: SearchHit) {
-    if (busy || composing || readingComposing || modalOpen) return false;
+    if (busy || composing || readingComposing || modalOpen || editor.current?.view.compositionStarted) return false;
     if (edit) { setNotice('请先完成或取消文字编辑，再定位搜索结果。'); return false; }
     const current = hit.path === filename ? source : book ? bookText(book, hit.path) : '';
     if (current !== hit.source) { setNotice('搜索结果已过期，请等待更新后重试。'); return false; }

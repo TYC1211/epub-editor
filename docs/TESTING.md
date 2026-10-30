@@ -18,6 +18,8 @@
 
 第十九轮最终运行构建和 51 次正式包筛选专项：新八场景、chapterSteps 两项、navigation 两项、epub 四项、sourceHistory 一项，每引擎 17 项。早期 45 次中的隐藏控件超时与实际 RangeError、修正入口后的再次异常分别保留；最终初始化改动影响切换及恢复，因此另做相关验证，见 [阶段记录](FILE-SWITCH-COMPOSITION-ACCEPTANCE.md)。
 
+第二十轮只运行构建和 39 次正式包搜索专项：searchSourceComposition 四项、searchNavigation 八项、searchResultVisibility 一项，每引擎 13 项，三个文件完整运行；不是完整应用回归。旧版 Chromium 桌面及窄屏点击两次反证失败保留，真实源码输入法仍待人工验收，见 [第二十轮记录](SEARCH-SOURCE-COMPOSITION-ACCEPTANCE.md)。
+
 下列命令均在仓库根目录运行。先确认所验证的执行代码和范围。第十二轮监测与 120 次专项通过，但全量轨迹诊断 959 通过／7 超时、自然警告仍待定位，见 [第十二轮记录](RENDER-WARNING-DIAGNOSTICS-20261029.md)。第十一轮补齐浏览器后完整开发三引擎 966 次自动断言通过，日志仍有待定位的渲染警告，见 [第十一轮记录](DEVELOPMENT-ACCEPTANCE-20261028.md)。第九轮完整单元 454 项、完整生产三引擎 966 次通过；第十轮 35 项 Python 自测及九类固定输出的独立复验通过，范围见 [第十轮记录](EXPORT-VERIFICATION-20261028.md)，历史失败仍保留，结果见 [项目进展](PROJECT-STATUS.md)；执行命令本身不代表通过。完整、专项、开发、生产、顺序诊断和人工验收分别记录，不叠加为覆盖数量。
 
 ## 常用命令

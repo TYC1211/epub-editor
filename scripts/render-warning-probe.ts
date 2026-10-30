@@ -10,7 +10,7 @@ if (window === window.parent) {
   const pageID = crypto.randomUUID();
   const hot = createHotContext('/__epub_render_probe__');
   const context = () => ({ pageID, url: location.origin + location.pathname,
-    browserTime: new Date().toISOString() });
+    browserTime: new Date().toISOString(), userAgent: navigator.userAgent.slice(0, 512) });
   const send = (event, data) => {
     try { hot.send(event, data); }
     catch { console.warn('[epub-render-probe] Unable to send diagnostic event.'); }
@@ -47,11 +47,13 @@ export function renderWarningProbe(logFile: string): Plugin {
         const value = data as Record<string, unknown>;
         if (typeof value.pageID !== 'string' || !/^[a-f0-9-]{36}$/.test(value.pageID) ||
           typeof value.url !== 'string' || value.url.length > 2048 ||
-          typeof value.browserTime !== 'string' || value.browserTime.length > 64) return;
+          typeof value.browserTime !== 'string' || value.browserTime.length > 64 ||
+          typeof value.userAgent !== 'string') return;
         let url: URL;
         try { url = new URL(value.url); } catch { return; }
         if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
-        const entry = { pageID: value.pageID, url: url.origin + url.pathname, browserTime: value.browserTime };
+        const entry = { pageID: value.pageID, url: url.origin + url.pathname,
+          browserTime: value.browserTime, userAgent: value.userAgent.slice(0, 512) };
         const warning = event === 'epub:render-warning' ? {
           components: Array.isArray(value.components) ? value.components.slice(0, 2)
             .filter(component => typeof component === 'string' && /^[\w.$-]{1,100}$/.test(component)) : [],

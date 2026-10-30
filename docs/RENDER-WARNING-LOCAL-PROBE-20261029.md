@@ -15,6 +15,8 @@ npm run test:diagnostics
 
 终端打印本次 JSONL 路径，默认放在忽略的 `local-evidence/render-warnings/`，每次启动新建独立会话文件。需要固定输出位置时可设置 `EPUB_RENDER_DIAGNOSTICS_LOG`；指定已有文件会追加，判读时须按 session-start 与 pageID 区分。先确认有 `epub:probe-ready`，警告对应 `epub:render-warning`；刷新页面会生成新的 pageID。没有 ready 或日志写入失败，不能以“没有 warning”认定流程无警告。
 
+2026-10-30 补充：第二十八轮为 ready／warning 增加最多 512 个 UTF-16 代码单元的原始 userAgent。更新工具后刷新页面并确认新 ready，旧页面缺失字段的消息会被拒收；历史日志不补写。字段可被模拟或改写，实际引擎仍需运行环境核对，新增自检与边界见 [第二十八轮记录](RENDER-WARNING-BROWSER-CONTEXT-20261030.md)。下方第十三轮结果保持原执行时点。
+
 探针在原 App 入口之前加载固定地址的模块，显式依赖 Vite client，保留原控制台错误与 Vite 转发；只对目标渲染警告额外记录组件名、调用堆栈、页面 origin/path、浏览器时间和服务端接收时间。组件名有长度／字符限制，不序列化额外 console 对象、正文、草稿或剪贴板。页面地址字段去除 query/hash；堆栈最多保留 16,384 字符，超出会截断，保留的调用位置不改写，可能含本机源码路径或模块 URL，分享前仍应检查。原控制台与 Vite 既有转发不属于 JSONL 字段筛选范围。
 
 [独立 Vite 配置](../vite.diagnostics.config.ts) 只用于主动诊断，[插件](../scripts/render-warning-probe.ts) 仅在 serve 模式生效；普通 `npm run dev` 与 `npm run build` 不引入它。诊断通过已有本机开发连接传递，不上传 GitHub，也不注入书内 iframe。连接中断、页面关闭或写盘失败可能漏收；它是取证工具，不是全部晚到消息的可靠交付保证。

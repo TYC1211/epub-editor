@@ -149,3 +149,5 @@ CSS展开及导入二次解析：sanitizeCss累计处理次数/源码字符超64
 外部 EPUB 验收隔离：playwright.external.config.ts 继承正式生产服务/三个引擎，但 testDir 为 tests/external、3 workers、无重试、actionTimeout 15s，结果写独立同级忽略目录 test-results-external。仅显式环境变量传入有权使用的本机文件与单行字面查询，不自动下载、修改原文件或加入常规套件。原书/两份导出实际运行 EPUBCheck、比对诊断及解压条目字节，UI 单处源码替换后再导入核对。配置检查器报告 error 时默认拒绝，显式允许时只能报告诊断未增加且 checkerPassed=false；fatal 始终拒绝。输出可能含完整书籍，不上传；这不是独立阅读器、SVG 显示、真实输入法或长期存储验收。
 
 生产回归契约：`npm run test:e2e:production` 每次构建后使用正式配置运行同一套三引擎用例，默认 6 workers、retries 0。生产配置明确替换开发 webServer，而不使用会追加服务列表的双配置合并；端口固定 4173、strictPort、reuseExistingServer false。结果/HTML 报告使用开发输出目录之外的独立忽略目录，避免开发 Playwright 清理根目录时删除生产证据。允许按文件/项目筛选，但文档区分完整/专项范围；产品和源码安全契约不变。
+
+显式渲染诊断上下文（2026-10-30）：ready／warning 同时保留 pageID、去 query／hash 的 URL、时间及页面原始 userAgent；UA 客户端和服务端均截至 512 个 UTF-16 代码单元。缺失或非字符串拒收，空串保留，不将 UA 当作已验证的引擎／版本／平台；更新后刷新并确认新 ready，旧日志不补字段。普通开发和正式包不引入探针，原控制台与内容隔离规则保留，见 [第二十八轮记录](RENDER-WARNING-BROWSER-CONTEXT-20261030.md)。

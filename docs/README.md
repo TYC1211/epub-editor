@@ -1,6 +1,6 @@
 # 文档索引
 
-首次使用从 [项目 README](../README.md) 开始。当前完成 [第二十七轮启动恢复提示时机](DRAFT-RECOVERY-TIMING-ACCEPTANCE.md)：最终构建及正式包三引擎 51 次筛选专项通过，早期失败与调查分阶段保留。自然警告、旧轨迹超时及人工验收仍见 [项目进展](PROJECT-STATUS.md)。
+首次使用从 [项目 README](../README.md) 开始。当前完成 [第二十八轮诊断浏览器上下文](RENDER-WARNING-BROWSER-CONTEXT-20261030.md)：三引擎工具自检 3 次、构建及隔离通过，应用与正式产物保持。自然警告、旧轨迹超时及人工验收仍见 [项目进展](PROJECT-STATUS.md)。
 
 ## 使用与开发
 
@@ -37,6 +37,7 @@
 - [2026-10-30 搜索选项输入保护](SEARCH-OPTIONS-COMPOSITION-ACCEPTANCE.md)：第二十五轮范围／模式即时保护、四文件专项和旧轨迹只读候选线索。
 - [2026-10-30 辅助窗口显式入口](DIALOG-OPEN-COMPOSITION-ACCEPTANCE.md)：第二十六轮五按钮统一检查、三域输入矩阵及筛选专项。
 - [2026-10-30 启动恢复提示](DRAFT-RECOVERY-TIMING-ACCEPTANCE.md)：第二十七轮输入结束的原生交付空隙、预约取消与一次性提示。
+- [2026-10-30 诊断浏览器上下文](RENDER-WARNING-BROWSER-CONTEXT-20261030.md)：第二十八轮有界原始 UA、字段过滤及普通开发／正式包隔离。
 
 ### 2026-10-26—27 六轮记录
 

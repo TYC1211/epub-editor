@@ -12,9 +12,11 @@ test('the opt-in probe records a controlled warning stack across reloads without
   await page.goto('/?private-query=do-not-record#private-fragment');
   await expect(page.getByText('预览已同步', { exact: true })).toBeVisible();
   await expect.poll(() => pageIDs.length).toBe(1);
-  const events = async () => (await readFile(logFile, 'utf8')).trim().split('\n')
-    .map(line => JSON.parse(line)).filter(entry => entry.data?.pageID === pageIDs[0]);
+  const userAgent = await page.evaluate(() => navigator.userAgent.slice(0, 512));
+  const allEvents = async () => (await readFile(logFile, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
+  const events = async () => (await allEvents()).filter(entry => entry.data?.pageID === pageIDs[0]);
   await expect.poll(async () => (await events()).filter(entry => entry.event === 'epub:probe-ready').length).toBe(1);
+  expect((await events()).find(entry => entry.event === 'epub:probe-ready').data.userAgent).toBe(userAgent);
   expect((await events()).filter(entry => entry.event === 'epub:render-warning')).toHaveLength(0);
   await page.evaluate(async pageID => {
     console.error('Unrelated controlled console error: do-not-record-unrelated');
@@ -23,6 +25,7 @@ test('the opt-in probe records a controlled warning stack across reloads without
     for (const url of ['not-a-url', 'data:text/plain,do-not-record-data-url']) {
       createHotContext('/__probe_check__').send('epub:render-warning', {
         pageID, url, browserTime: new Date().toISOString(),
+        userAgent: navigator.userAgent.slice(0, 512),
         privateContent: 'do-not-record-malformed-event',
       });
     }
@@ -38,15 +41,38 @@ test('the opt-in probe records a controlled warning stack across reloads without
   await expect.poll(async () => (await events()).filter(entry => entry.event === 'epub:render-warning').length).toBe(1);
   const warning = (await events()).find(entry => entry.event === 'epub:render-warning');
   expect(warning.data.components).toEqual(['ProbeParent', 'ProbeChild']);
+  expect(warning.data.userAgent).toBe(userAgent);
   expect(warning.data.stack).toContain('/__epub_render_probe__.js');
   expect(warning.data.stack).toContain('emitControlledWarning');
   expect(warning.data.url).toBe('http://127.0.0.1:5176/');
   expect(await readFile(logFile, 'utf8')).not.toMatch(/private-query|private-fragment|do-not-record/);
   expect(errors.filter(message => message.includes('Cannot update a component'))).toHaveLength(1);
   expect(errors.filter(message => message.includes('do-not-record-unrelated'))).toHaveLength(1);
+  const { boundaryID, emptyID } = await page.evaluate(async () => {
+    // These are controlled field-validation messages, not natural warnings.
+    const pageID = crypto.randomUUID(), clientPath = '/@vite/client';
+    const { createHotContext } = await import(clientPath);
+    const hot = createHotContext('/__probe_agent_check__');
+    const context = { pageID, url: location.origin + location.pathname, browserTime: new Date().toISOString(),
+      privateContent: 'do-not-record-agent-payload' };
+    hot.send('epub:probe-ready', context);
+    hot.send('epub:probe-ready', { ...context, userAgent: { privateContent: 'do-not-record-agent-object' } });
+    hot.send('epub:probe-ready', { ...context, userAgent: 'U'.repeat(512) + 'do-not-record-agent-tail' });
+    const emptyID = crypto.randomUUID();
+    hot.send('epub:probe-ready', { ...context, pageID: emptyID, userAgent: '' });
+    return { boundaryID: pageID, emptyID };
+  });
+  const boundaryEvents = async () => (await allEvents()).filter(entry => entry.data?.pageID === boundaryID);
+  await expect.poll(async () => (await boundaryEvents()).length).toBe(1);
+  expect((await boundaryEvents())[0].data.userAgent).toBe('U'.repeat(512));
+  await expect.poll(async () => (await allEvents()).filter(entry => entry.data?.pageID === emptyID).length).toBe(1);
+  expect((await allEvents()).find(entry => entry.data?.pageID === emptyID).data.userAgent).toBe('');
+  expect(await readFile(logFile, 'utf8')).not.toMatch(/private-query|private-fragment|do-not-record/);
   await page.reload();
   await expect(page.getByText('预览已同步', { exact: true })).toBeVisible();
   await expect.poll(() => pageIDs.length).toBe(2);
   expect(pageIDs[1]).not.toBe(pageIDs[0]);
   await expect.poll(async () => (await readFile(logFile, 'utf8')).includes(pageIDs[1])).toBe(true);
+  const reloaded = (await allEvents()).find(entry => entry.event === 'epub:probe-ready' && entry.data?.pageID === pageIDs[1]);
+  expect(reloaded.data.userAgent).toBe(userAgent);
 });

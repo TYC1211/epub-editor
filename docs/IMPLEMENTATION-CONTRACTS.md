@@ -153,3 +153,5 @@ CSS展开及导入二次解析：sanitizeCss累计处理次数/源码字符超64
 生产回归契约：`npm run test:e2e:production` 每次构建后使用正式配置运行同一套三引擎用例，默认 6 workers、retries 0。生产配置明确替换开发 webServer，而不使用会追加服务列表的双配置合并；端口固定 4173、strictPort、reuseExistingServer false。结果/HTML 报告使用开发输出目录之外的独立忽略目录，避免开发 Playwright 清理根目录时删除生产证据。允许按文件/项目筛选，但文档区分完整/专项范围；产品和源码安全契约不变。
 
 显式渲染诊断上下文（2026-10-30）：ready／warning 同时保留 pageID、去 query／hash 的 URL、时间及页面原始 userAgent；UA 客户端和服务端均截至 512 个 UTF-16 代码单元。缺失或非字符串拒收，空串保留，不将 UA 当作已验证的引擎／版本／平台；更新后刷新并确认新 ready，旧日志不补字段。普通开发和正式包不引入探针，原控制台与内容隔离规则保留，见 [第二十八轮记录](RENDER-WARNING-BROWSER-CONTEXT-20261030.md)。
+
+显式 ZIP 观察（2026-10-31）：只有绝对 EPUB_TRACE_ZIP_LOG 配合 preload 才接入当前后续 CommonJS bundle 引用，普通命令不加载私有 API；用实例 emit／pipe 观察保持原数据和错误语义。输入为 addReadStream 发出的编码前字节，输出为流字节，CPU 属于整个进程并含观测开销；不是落盘保证或旧超时归因，口径与限制见 [第三十轮记录](TRACE-ZIP-PROGRESS-20261031.md)。

@@ -1,6 +1,6 @@
 # 文档索引
 
-首次使用从 [项目 README](../README.md) 开始。当前完成 [第二十九轮文件输出保护](OUTPUT-COMPOSITION-ACCEPTANCE.md)：构建及正式包三引擎 30 次筛选专项通过，旧版提前下载反证保留。自然警告、旧轨迹超时及人工验收仍见 [项目进展](PROJECT-STATUS.md)。
+首次使用从 [项目 README](../README.md) 开始。当前交付 [第三十轮 ZIP 进度观察器](TRACE-ZIP-PROGRESS-20261031.md)：五项工具自检、构建与单 Chromium 实际 worker 集成通过；首次失败保留，旧超时与自然警告根因仍见 [项目进展](PROJECT-STATUS.md)。
 
 ## 使用与开发
 
@@ -39,6 +39,8 @@
 - [2026-10-30 启动恢复提示](DRAFT-RECOVERY-TIMING-ACCEPTANCE.md)：第二十七轮输入结束的原生交付空隙、预约取消与一次性提示。
 - [2026-10-30 诊断浏览器上下文](RENDER-WARNING-BROWSER-CONTEXT-20261030.md)：第二十八轮有界原始 UA、字段过滤及普通开发／正式包隔离。
 - [2026-10-31 文件输出保护](OUTPUT-COMPOSITION-ACCEPTANCE.md)：第二十九轮下载／导出与源码备份实时检查、BOM／CRLF 字节和历史验证。
+
+- [2026-10-31 ZIP 进度观察器](TRACE-ZIP-PROGRESS-20261031.md)：第三十轮显式 preload、实际读写字节与阶段记录、API 自检及真实 worker 集成。
 
 ### 2026-10-26—27 六轮记录
 

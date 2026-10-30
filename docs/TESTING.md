@@ -38,6 +38,8 @@
 
 第二十九轮构建与正式包三引擎 30 次筛选专项通过（16.780 秒）：outputComposition 全七项、editor 仅 CRLF 导入编辑下载一项、epub 仅完整导出字节及无效旧章节阻断两项，每引擎 10 项；非三文件全跑或全量。旧版只跑 standalone-validated Chromium 单项反证，查询正向与字节／历史边界见 [第二十九轮记录](OUTPUT-COMPOSITION-ACCEPTANCE.md)。
 
+第三十轮只跑 traceZipProgress 单文件五项自检、构建及显式 trace:on 的 CRLF Chromium 小集成一项。首次 2／3 与修正后 5 通过分开保留；未跑原资源、全量或自然 React 调查。工具启用、CPU／字节口径和原时限边界见 [第三十轮记录](TRACE-ZIP-PROGRESS-20261031.md)。
+
 下列命令均在仓库根目录运行。先确认所验证的执行代码和范围。第十二轮监测与 120 次专项通过，但全量轨迹诊断 959 通过／7 超时、自然警告仍待定位，见 [第十二轮记录](RENDER-WARNING-DIAGNOSTICS-20261029.md)。第十一轮补齐浏览器后完整开发三引擎 966 次自动断言通过，日志仍有待定位的渲染警告，见 [第十一轮记录](DEVELOPMENT-ACCEPTANCE-20261028.md)。第九轮完整单元 454 项、完整生产三引擎 966 次通过；第十轮 35 项 Python 自测及九类固定输出的独立复验通过，范围见 [第十轮记录](EXPORT-VERIFICATION-20261028.md)，历史失败仍保留，结果见 [项目进展](PROJECT-STATUS.md)；执行命令本身不代表通过。完整、专项、开发、生产、顺序诊断和人工验收分别记录，不叠加为覆盖数量。
 
 ## 常用命令

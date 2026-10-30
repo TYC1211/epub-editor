@@ -1,0 +1,184 @@
+'use strict';
+
+// Explicit preload only. In particular, ordinary runs do not load utilsBundle.
+if (process.env.EPUB_TRACE_ZIP_LOG) install(process.env.EPUB_TRACE_ZIP_LOG);
+
+function install(logFile) {
+  const { isAbsolute } = require('node:path');
+  if (!isAbsolute(logFile)) {
+    try { process.stderr.write('[epub-trace-zip] EPUB_TRACE_ZIP_LOG must be an absolute path; observation disabled.\n'); } catch {}
+    return;
+  }
+  const { appendFileSync } = require('node:fs');
+  const started = performance.now(), cpu = process.cpuUsage();
+  let usable = true, nextZip = 0, nextSource = 0;
+  function record(phase, state, details = {}) {
+    if (!usable) return;
+    try {
+      const used = process.cpuUsage(state ? state.cpu : cpu);
+      appendFileSync(logFile, JSON.stringify({ pid: process.pid, zipID: state ? state.id : null, phase,
+        wallElapsedMs: Number((performance.now() - (state ? state.started : started)).toFixed(3)),
+        processCpuUserMicros: used.user, processCpuSystemMicros: used.system,
+        inputBytes: state ? state.inputBytes : 0, outputBytes: state ? state.outputBytes : 0,
+        queuedEntries: state ? state.queued : 0,
+        activeEntryCount: state ? state.active.size : 0,
+        activeEntries: state ? [...state.active.values()].slice(0, 8).map(e => ({ entryID: e.id, name: e.name, inputBytes: e.bytes })) : [],
+        ...details }) + '\n');
+    } catch {
+      usable = false;
+      try { process.stderr.write('[epub-trace-zip] Cannot write progress log; ZIP operation continues without logging.\n'); } catch {}
+    }
+  }
+  record('observer-start', null, { nodeVersion: process.version, cpuScope: 'whole-process', inputMetric: 'bytes-emitted-by-addReadStream-inputs' });
+  if (!usable) return;
+  let bundle;
+  try { bundle = require('playwright-core/lib/utilsBundle'); }
+  catch (error) { record('unsupported', null, { reason: String(error.message).slice(0, 512) }); return; }
+  const { yazl, yauzl } = bundle || {};
+  const ZipFile = yazl && yazl.ZipFile, open = yauzl && yauzl.open;
+  const canSubstitute = (object, key) => {
+    const descriptor = Object.getOwnPropertyDescriptor(object, key);
+    return !descriptor || descriptor.configurable || ('value' in descriptor ? descriptor.writable : typeof descriptor.get === 'function');
+  };
+  if (typeof ZipFile !== 'function' || typeof ZipFile.prototype?.addReadStream !== 'function' ||
+      typeof open !== 'function' || !canSubstitute(bundle, 'yazl') || !canSubstitute(bundle, 'yauzl') ||
+      !canSubstitute(yazl, 'ZipFile') || !canSubstitute(yauzl, 'open')) {
+    record('unsupported', null, { reason: 'Expected observable yauzl.open and yazl.ZipFile.addReadStream APIs.' });
+    return;
+  }
+  const sources = new WeakMap();
+  const errorText = error => String(error && error.message || error).slice(0, 512);
+  const name = value => typeof value === 'string' ? value.slice(0, 512) : '';
+  // Observing emit adds no listener, starts no flow and preserves unhandled errors.
+  function watch(emitter, observe) {
+    const original = emitter && emitter.emit;
+    if (typeof original !== 'function') return false;
+    const wrapped = function(...args) {
+      if (this === emitter) { try { observe(...args); } catch {} }
+      return Reflect.apply(original, this, args);
+    };
+    try { return Reflect.set(emitter, 'emit', wrapped) && emitter.emit === wrapped; } catch { return false; }
+  }
+  function observeZip(zip) {
+    const state = { id: `${process.pid}:${++nextZip}`, started: performance.now(), cpu: process.cpuUsage(),
+      inputBytes: 0, outputBytes: 0, queued: 0, active: new Map(), nextEntry: 0, timer: null, bound: false };
+    const stop = () => { if (state.timer) clearInterval(state.timer); state.timer = null; };
+    const output = zip.outputStream, add = zip.addReadStream, pipe = output && output.pipe;
+    if (typeof pipe !== 'function' || !watch(output, (event, value) => {
+      if (event === 'data') state.outputBytes += Buffer.isBuffer(value) ? value.length : Buffer.byteLength(value);
+      if (event === 'end') record('output-end', state);
+      if (event === 'error' || event === 'close') { stop(); record(`output-${event}`, state, event === 'error' ? { error: errorText(value) } : {}); }
+    })) { record('unsupported', state, { reason: 'ZIP output stream is not observable.' }); return; }
+    record('zip-created', state);
+    zip.addReadStream = function(stream, entryName, ...rest) {
+      if (this !== zip) return Reflect.apply(add, this, [stream, entryName, ...rest]);
+      const entry = { id: ++state.nextEntry, name: name(entryName), bytes: 0, status: 'queued' };
+      const finish = (phase, error) => {
+        if (entry.status === 'queued') state.queued--;
+        state.active.delete(entry.id); entry.status = phase;
+        record(phase, state, { entryID: entry.id, name: entry.name, entryInputBytes: entry.bytes, ...(error ? { error: errorText(error) } : {}) });
+      };
+      state.queued++;
+      const observed = watch(stream, (event, value) => {
+        if (event === 'data') {
+          const bytes = Buffer.isBuffer(value) ? value.length : Buffer.byteLength(value);
+          state.inputBytes += bytes; entry.bytes += bytes;
+          if (entry.status === 'queued') {
+            state.queued--; entry.status = 'reading'; state.active.set(entry.id, entry);
+            record('entry-start', state, { entryID: entry.id, name: entry.name });
+          }
+        } else if (event === 'end') finish('entry-end');
+        else if (event === 'error') finish('entry-error', value);
+        else if (event === 'close' && (entry.status === 'queued' || entry.status === 'reading')) finish('entry-close');
+      });
+      if (!observed) { state.queued--; record('unsupported', state, { reason: 'Input stream is not observable.', name: entry.name }); }
+      record('entry-queued', state, { entryID: entry.id, name: entry.name, ...(sources.get(stream) || {}) });
+      try { return Reflect.apply(add, this, [stream, entryName, ...rest]); }
+      catch (error) { if (observed) finish('entry-rejected', error); throw error; }
+    };
+    output.pipe = function(destination, ...rest) {
+      if (this !== output) return Reflect.apply(pipe, this, [destination, ...rest]);
+      try { if (!state.bound) {
+        state.bound = true;
+        const targetPath = typeof destination.path === 'string' ? destination.path.slice(0, 2048) : null;
+        record('output-bind', state, { targetPath });
+        const observed = watch(destination, (event, value) => {
+          if (event === 'finish' || event === 'close' || event === 'error') {
+            stop(); record(`writer-${event}`, state, { targetPath,
+              ...(event === 'error' ? { error: errorText(value) } : {}) });
+          }
+        });
+        if (observed) {
+          state.timer = setInterval(() => {
+            try {
+              if (!usable) { stop(); return; }
+              record('progress', state, { targetPath,
+                ...(typeof destination.bytesWritten === 'number' ? { writerBytes: destination.bytesWritten } : {}) });
+            } catch (error) { stop(); record('unsupported', state, { reason: errorText(error) }); }
+          }, 250);
+          state.timer.unref();
+        } else record('unsupported', state, { reason: 'Output destination is not observable.' });
+      } } catch (error) { stop(); record('unsupported', state, { reason: errorText(error) }); }
+      try { return Reflect.apply(pipe, this, [destination, ...rest]); }
+      catch (error) { stop(); record('writer-bind-error', state, { error: errorText(error) }); throw error; }
+    };
+  }
+  function ObservedZipFile(...args) {
+    if (!new.target) return Reflect.apply(ZipFile, this, args);
+    const zip = Reflect.construct(ZipFile, args, new.target);
+    try { observeZip(zip); } catch (error) { record('unsupported', null, { reason: errorText(error) }); }
+    return zip;
+  }
+  ObservedZipFile.prototype = ZipFile.prototype;
+  Object.setPrototypeOf(ObservedZipFile, ZipFile);
+  function observedOpen(...args) {
+    const callback = args.at(-1);
+    if (typeof callback !== 'function') return Reflect.apply(open, this, args);
+    const sourceID = `${process.pid}:source:${++nextSource}`;
+    record('source-open', null, { sourceID, sourcePath: typeof args[0] === 'string' ? args[0].slice(0, 2048) : null });
+    args[args.length - 1] = function(error, reader, ...rest) {
+      try {
+        if (error) record('source-error', null, { sourceID, error: errorText(error) });
+        else {
+          record('source-ready', null, { sourceID, entries: reader.entryCount });
+          const read = reader.openReadStream;
+          if (typeof read !== 'function') record('unsupported', null, { sourceID, reason: 'Missing ZIP reader openReadStream.' });
+          else reader.openReadStream = function(entry, ...readArgs) {
+            const complete = readArgs.at(-1);
+            if (typeof complete !== 'function') return Reflect.apply(read, this, [entry, ...readArgs]);
+            readArgs[readArgs.length - 1] = function(failure, stream, ...tail) {
+              try {
+                if (failure) record('source-entry-error', null, { sourceID, name: name(entry.fileName), error: errorText(failure) });
+                else {
+                  sources.set(stream, { sourceID, sourceName: name(entry.fileName),
+                    declaredCompressedBytes: entry.compressedSize, declaredUncompressedBytes: entry.uncompressedSize });
+                  record('source-entry-ready', null, { sourceID, name: name(entry.fileName) });
+                }
+              } catch (error) { record('unsupported', null, { sourceID, reason: errorText(error) }); }
+              return Reflect.apply(complete, this, [failure, stream, ...tail]);
+            };
+            return Reflect.apply(read, this, [entry, ...readArgs]);
+          };
+        }
+      } catch (failure) { record('unsupported', null, { sourceID, reason: errorText(failure) }); }
+      return Reflect.apply(callback, this, [error, reader, ...rest]);
+    };
+    return Reflect.apply(open, this, args);
+  }
+  try {
+    // Bundled exports may be nonconfigurable getters. Proxy subsequent CJS
+    // loads instead of assigning to exports or changing installed files.
+    const observedYazl = new Proxy(yazl, { get: (target, key, receiver) => key === 'ZipFile' ? ObservedZipFile : Reflect.get(target, key, receiver) });
+    const observedYauzl = new Proxy(yauzl, { get: (target, key, receiver) => key === 'open' ? observedOpen : Reflect.get(target, key, receiver) });
+    const observedBundle = new Proxy(bundle, { get: (target, key, receiver) => key === 'yazl' ? observedYazl : key === 'yauzl' ? observedYauzl : Reflect.get(target, key, receiver) });
+    const Module = require('node:module'), load = Module._load;
+    const observedLoad = function(...args) {
+      const result = Reflect.apply(load, this, args);
+      return result === bundle ? observedBundle : result;
+    };
+    if (!Reflect.set(Module, '_load', observedLoad)) throw new Error('CommonJS load observation was refused.');
+    record('observer-ready', null);
+  } catch (error) {
+    record('unsupported', null, { reason: errorText(error) });
+  }
+}

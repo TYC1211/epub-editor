@@ -303,14 +303,14 @@ export default function App() {
   });
 
   function openSourceJump() {
-    if (busy || composing || readingComposing || !editor.current) return;
+    if (busy || composing || readingComposing || !editor.current || editor.current.view.compositionStarted) return;
     if (edit) { setNotice('请先完成或取消文字编辑，再跳转源码。'); return; }
     const state = editor.current.view.state;
     setSourceJump({ filename, editorKey, initial: sourceLocation(state.doc, state.selection.main.head), lines: state.doc.lines });
   }
 
   function jumpToSource(input: string) {
-    if (busy || composing || readingComposing || edit || !editor.current) throw new Error('当前不能跳转，请先完成编辑或输入法输入。');
+    if (busy || composing || readingComposing || edit || !editor.current || editor.current.view.compositionStarted) throw new Error('当前不能跳转，请先完成编辑或输入法输入。');
     if (sourceJump?.filename !== filename || sourceJump.editorKey !== editorKey) throw new Error('当前文件已变化，请关闭跳转窗口后重试。');
     const target = editor.current.gotoLine(input);
     setSourceJump(null); setSearchTarget(null); setFragment(''); setMobileView('code');

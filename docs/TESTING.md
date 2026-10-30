@@ -22,6 +22,8 @@
 
 第二十一轮只运行构建和 27 次正式包恢复专项：restoreComposition 三项、restoreSource 六项，每引擎 9 项，两个文件完整运行；不是完整应用回归。旧版 Chromium 三条路径均复现，确认场景是 modal 打开后的迟发源码事件模拟，不能当作真实输入法验收，见 [第二十一轮记录](SOURCE-RESTORE-COMPOSITION-ACCEPTANCE.md)。
 
+第二十二轮最终构建与 78 次正式包筛选专项通过：sourceJumpComposition 五项、sourceJumpReadiness 一项、sourcePosition 十一项完整运行，readingPosition 七项、previewFrameGeneration 两项筛选，每引擎 26 项。仅输入保护版先前为 47 通过／1 WebKit 视口失败，初始化探针释放问题与有效反证分开保留；预览发送时机修改后才做最终范围，见 [第二十二轮记录](SOURCE-JUMP-READINESS-ACCEPTANCE.md)。
+
 下列命令均在仓库根目录运行。先确认所验证的执行代码和范围。第十二轮监测与 120 次专项通过，但全量轨迹诊断 959 通过／7 超时、自然警告仍待定位，见 [第十二轮记录](RENDER-WARNING-DIAGNOSTICS-20261029.md)。第十一轮补齐浏览器后完整开发三引擎 966 次自动断言通过，日志仍有待定位的渲染警告，见 [第十一轮记录](DEVELOPMENT-ACCEPTANCE-20261028.md)。第九轮完整单元 454 项、完整生产三引擎 966 次通过；第十轮 35 项 Python 自测及九类固定输出的独立复验通过，范围见 [第十轮记录](EXPORT-VERIFICATION-20261028.md)，历史失败仍保留，结果见 [项目进展](PROJECT-STATUS.md)；执行命令本身不代表通过。完整、专项、开发、生产、顺序诊断和人工验收分别记录，不叠加为覆盖数量。
 
 ## 常用命令

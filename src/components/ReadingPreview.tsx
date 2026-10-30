@@ -17,6 +17,8 @@ export default function ReadingPreview({ html, selected, onSelect, onNavigate, f
   const anchor = useRef<ReadingAnchor | null>(null);
   const appliedNavigation = useRef<string | null>(null);
   const loading = useRef(true);
+  const previousSelection = useRef(selected);
+  const pendingSelection = useRef<string | null>(null);
   const locatedRequest = useRef<number | null>(null);
   const captureSequence = useRef(0);
   callbacks.current = { selected, onSelect, onNavigate, fragment, navigationKey, onScroll, zoom };
@@ -106,7 +108,19 @@ export default function ReadingPreview({ html, selected, onSelect, onNavigate, f
     window.addEventListener('message', receive);
     return () => window.removeEventListener('message', receive);
   }, [document]);
-  useEffect(() => { send({ type: 'select', id: selected }); }, [selected]);
+  useEffect(() => {
+    const ready = document !== null && !loading.current && readyChannel === document.channel;
+    if (previousSelection.current !== selected) {
+      previousSelection.current = selected;
+      pendingSelection.current = ready ? null : selected;
+    }
+    if (!ready) return;
+    // Initialization may already highlight a new selection without locating it.
+    // Carry only a selection change across readiness, never the initial draft selection.
+    const locate = pendingSelection.current !== null && pendingSelection.current === selected;
+    pendingSelection.current = null;
+    send({ type: locate ? 'locate-selection' : 'select', id: selected });
+  }, [selected, readyChannel, document]);
   useEffect(() => {
     if (!document || !locateRequest || loading.current || readyChannel !== document.channel ||
       locatedRequest.current === locateRequest.key || !document.nodes.has(locateRequest.id)) return;

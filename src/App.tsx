@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { EditorState } from '@codemirror/state';
 import { redo, redoDepth, undo, undoDepth } from '@codemirror/commands';
 import CodeEditor, { type EditorHandle } from './components/CodeEditor';
@@ -222,12 +222,21 @@ export default function App() {
     return () => { cancelled = true; };
   }, [draftSession, identityError, dirty, !!edit, originCandidate, manualSaveRequested, baseline, filename]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     localDrafts.drafts.forEach(draft => observedDrafts.current.add(draft.id));
     if (!localDrafts.ready || offeredRecovery.current) return;
-    offeredRecovery.current = true;
-    if (localDrafts.drafts.length && !dirty && !edit && !book && !draftSession) setDraftPanelOpen(true);
-  }, [localDrafts.ready, localDrafts.drafts, dirty, edit, book, draftSession]);
+    // Starting work dismisses the startup offer; transient input or dialogs only defer it.
+    if (!localDrafts.drafts.length || dirty || edit || book || draftSession) { offeredRecovery.current = true; return; }
+    if (dialogOpeningBlocked || modalOpen || readingComposingNow.current || searchComposingNow.current || editor.current?.view.compositionStarted) return;
+    // A native compositionend can precede CodeMirror's pending DOM changes.
+    const frame = window.requestAnimationFrame(() => {
+      if (offeredRecovery.current || readingComposingNow.current || searchComposingNow.current || editor.current?.view.compositionStarted) return;
+      offeredRecovery.current = true;
+      if (editor.current && editor.current.view.state.doc.toString() !== baseline) return;
+      setDraftPanelOpen(true);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [localDrafts.ready, localDrafts.drafts, dirty, edit, book, draftSession, dialogOpeningBlocked, modalOpen, baseline]);
 
   useEffect(() => {
     if (!draftSession || !manualSaveRequested || composing || readingComposing) return;
@@ -317,7 +326,7 @@ export default function App() {
     if (dialogOpeningBlocked || readingComposingNow.current || searchComposingNow.current || editor.current?.view.compositionStarted) return;
     if (target === 'contents') setContentsOpen(true);
     else if (target === 'info') setBookInfoOpen(true);
-    else if (target === 'drafts') setDraftPanelOpen(true);
+    else if (target === 'drafts') { offeredRecovery.current = true; setDraftPanelOpen(true); }
     else setComparisonOpen(true);
   }
 

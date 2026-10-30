@@ -839,7 +839,7 @@ export default function App() {
   }
 
   async function download() {
-    if (!synced || edit || busy) return;
+    if (!synced || edit || busy || editor.current?.view.compositionStarted) return;
     setBusy(true);
     try {
       let blob: Blob;
@@ -964,7 +964,7 @@ export default function App() {
                   title="仅展开当前文件已有的源码折叠，不改源码、选区或修改历史">展开源码折叠<span className="history-count" aria-hidden="true">{sourceFolds}</span></button>
                 <button disabled={dialogOpeningBlocked} onClick={() => openDialog('comparison')}>原文对照</button>
                 <button disabled={busy || composing || readingComposing || !!edit || !currentFileDirty} onClick={openSourceRestore} title="确认后只恢复当前文件的导入原文，可一次撤销">恢复原文</button>
-                <button disabled={busy || composing} onClick={() => downloadTextBackup(source, filename.split('/').at(-1)!, originalSourceBytes)} title="下载当前文件源码（允许语法错误）">源码备份</button>
+                <button disabled={busy || composing} onClick={() => { if (!editor.current?.view.compositionStarted) downloadTextBackup(source, filename.split('/').at(-1)!, originalSourceBytes); }} title="下载当前文件源码（允许语法错误）">源码备份</button>
                 <button aria-label="撤销" aria-describedby="source-history-help" disabled={busy || composing || readingComposing || !history.undo}
                   onClick={() => runSourceHistory('undo')} title={history.undo ? `当前文件可撤销 ${history.undo} 步源码修改（Ctrl / ⌘ + Z）` : '当前文件没有可撤销的源码修改'}
                   aria-keyshortcuts="Control+Z Meta+Z">撤销<span className="history-count" aria-hidden="true">{history.undo}</span></button>

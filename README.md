@@ -39,14 +39,15 @@ npm run dev
 
 ## 当前进展
 
-第二十八轮（2026-10-30）补齐显式诊断日志的浏览器上下文，帮助按页面对应渲染警告。三引擎工具自检 3 次及构建通过，自检约 3 秒；普通开发和正式包隔离通过，正式构建 10 个文件与改动前字节相同，见 [本轮记录](docs/RENDER-WARNING-BROWSER-CONTEXT-20261030.md)。本轮改进取证工具，自然 React 警告、其他恢复波动和旧轨迹合并耗时根因仍未确定，人工验收继续保留。
+第二十九轮（2026-10-31）为顶栏下载／导出及源码备份补齐即时源码输入保护，输入结束不自动补发，正常字节输出与撤销重做保留。构建与正式包三引擎 30 次筛选专项通过，浏览器检查约 17 秒；旧版单项提前下载反证保留，见 [本轮记录](docs/OUTPUT-COMPOSITION-ACCEPTANCE.md)。自然 React 警告、其他恢复波动和旧轨迹合并耗时根因仍未确定，人工验收继续保留。
 
 第九轮完整 454 单元／966 次生产结果见 [第九轮](docs/SOURCE-COPY-COMPOSITION-ACCEPTANCE.md)，第十轮 35 项工具自测及九类输出独立检查见 [第十轮](docs/EXPORT-VERIFICATION-20261028.md)；本轮未重跑这些检查。
 
-此前六轮改进已由 [5156fc3](https://github.com/TYC1211/epub-editor/commit/5156fc385ff2f9fc3b9cada30ea1bbc1be2344c4) 推送，第七轮源码替换保护为 [d6f2199](https://github.com/TYC1211/epub-editor/commit/d6f2199f0f0538a24120775eae30a2cf005ece6b)，第八轮源码跳转保护为 [0ad9bf8](https://github.com/TYC1211/epub-editor/commit/0ad9bf8aa0f7853b49f70f6f717672a17d6f4375)。2026-10-06 的交付与暂停属于历史，当前按一次一轮推进。
+此前六轮改进已由 [5156fc3](https://github.com/TYC1211/epub-editor/commit/5156fc385ff2f9fc3b9cada30ea1bbc1be2344c4) 推送，第七轮源码替换保护为 [d6f2199](https://github.com/TYC1211/epub-editor/commit/d6f2199f0f0538a24120775eae30a2cf005ece6b)，第八轮源码跳转保护为 [0ad9bf8](https://github.com/TYC1211/epub-editor/commit/0ad9bf8aa0f7853b49f70f6f717672a17d6f4375)。2026-10-06 的交付与暂停属于历史，现按小步分项连续推进，逐项保留验证与提交。
 
 | 检查时点与范围 | 记录结果 |
 | --- | --- |
+| 第二十九轮：文件输出即时保护 | 旧版 Chromium 单项提前下载反证保留；构建与三引擎 30 次筛选专项通过，非三文件全跑／全量或真实 IME |
 | 第二十八轮：诊断浏览器上下文 | 旧探针 Chromium 单项缺失字段反证保留；三引擎工具自检 3 次、构建及隔离通过，未跑产品专项／全量，根因仍未定位 |
 | 第二十七轮：启动恢复提示 | 首次 47／1 与事件调查保留；中间 48 次通过，最终构建及 51 次筛选专项通过，非慢恢复压力／全量或真实 IME |
 | 第二十六轮：辅助窗口显式入口 | 旧版 query-info Chromium 单项失败保留；构建与三引擎 72 次筛选专项通过，非慢恢复压力／全量或真实 IME |

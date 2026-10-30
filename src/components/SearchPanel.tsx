@@ -66,12 +66,12 @@ export default function SearchPanel({ files, focusKey, disabled, onComposition, 
           event.preventDefault(); step(event.shiftKey ? -1 : 1);
         }
       }} />
-      <select aria-label="搜索文件范围" value={scope} onChange={event => { setScope(event.target.value); setActive(null); }}>
+      <select aria-label="搜索文件范围" value={scope} disabled={composing} onChange={event => { if (composingNow.current) return; setScope(event.target.value); setActive(null); }}>
         <option value="">全部 XHTML（{files.length} 个文件）</option>
         {files.map(file => <option key={file.path} value={file.path}>{file.path}</option>)}
       </select>
-      <label><input type="checkbox" checked={caseSensitive} onChange={event => { setCaseSensitive(event.target.checked); setActive(null); }} />区分大小写</label>
-      <label><input type="checkbox" checked={sourceMode} onChange={event => { setSourceMode(event.target.checked); setActive(null); }} />源码模式</label>
+      <label><input type="checkbox" checked={caseSensitive} disabled={composing} onChange={event => { if (composingNow.current) return; setCaseSensitive(event.target.checked); setActive(null); }} />区分大小写</label>
+      <label><input type="checkbox" checked={sourceMode} disabled={composing} onChange={event => { if (composingNow.current) return; setSourceMode(event.target.checked); setActive(null); }} />源码模式</label>
       <button disabled={composing} onClick={() => { if (!composingNow.current) onClose(); }}>关闭搜索</button></div>
     <p role="status">{pending ? '正在查找…' : !query.trim() ? '文字模式匹配段落，源码模式匹配整行；点击结果定位，不修改文件。' : `${report.hits.length} 个匹配${sourceMode ? '行' : '段落'}`} {report.truncated && '（结果/扫描大小达到限制，请缩小查询或选择单个文件）'}</p>
     <div className="search-navigation"><button disabled={blocked} onClick={() => step(-1)} title="搜索框内 Shift+Enter">上一结果</button>

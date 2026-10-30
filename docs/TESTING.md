@@ -28,6 +28,8 @@
 
 第二十四轮首次正式包 66 次为 65 通过／1 旧测试等待失败，其中新 searchQueryComposition 六场景共 18 次全部通过；另三文件为 searchNavigation 八项、shortcuts 两项、searchVisibilityComposition 六项。核对首次正常定位的基准时序后补等待，仅单用例三引擎复验 3 次通过，构建通过；未重跑 66 次或抹掉初次失败，范围与证据见 [第二十四轮记录](SEARCH-QUERY-COMPOSITION-ACCEPTANCE.md)。
 
+第二十五轮只运行构建与 60 次正式包专项：searchOptionComposition 四项、searchNavigation 八项、searchScope 两项、searchQueryComposition 六项，每引擎 20 项，四文件完整运行；未跑 searchLimits 大资源或全量。旧版 Chromium 四项有效失败和同轮旧残缺轨迹的只读候选线索分别保留，见 [第二十五轮记录](SEARCH-OPTIONS-COMPOSITION-ACCEPTANCE.md)。
+
 下列命令均在仓库根目录运行。先确认所验证的执行代码和范围。第十二轮监测与 120 次专项通过，但全量轨迹诊断 959 通过／7 超时、自然警告仍待定位，见 [第十二轮记录](RENDER-WARNING-DIAGNOSTICS-20261029.md)。第十一轮补齐浏览器后完整开发三引擎 966 次自动断言通过，日志仍有待定位的渲染警告，见 [第十一轮记录](DEVELOPMENT-ACCEPTANCE-20261028.md)。第九轮完整单元 454 项、完整生产三引擎 966 次通过；第十轮 35 项 Python 自测及九类固定输出的独立复验通过，范围见 [第十轮记录](EXPORT-VERIFICATION-20261028.md)，历史失败仍保留，结果见 [项目进展](PROJECT-STATUS.md)；执行命令本身不代表通过。完整、专项、开发、生产、顺序诊断和人工验收分别记录，不叠加为覆盖数量。
 
 ## 常用命令

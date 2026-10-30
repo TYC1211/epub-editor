@@ -1,6 +1,6 @@
 # 文档索引
 
-首次使用从 [项目 README](../README.md) 开始。当前已完成 [第二十四轮搜索框自身输入保护](SEARCH-QUERY-COMPOSITION-ACCEPTANCE.md)：新增 18 次检查、旧测试修正等待后三引擎 3 次复验及构建通过；首次 66 次的 65／1 结果保留。自然警告根因与轨迹保存耗时原因仍未确定；最新结论见 [项目进展](PROJECT-STATUS.md)。
+首次使用从 [项目 README](../README.md) 开始。当前已完成 [第二十五轮搜索选项输入保护](SEARCH-OPTIONS-COMPOSITION-ACCEPTANCE.md)：正式包三引擎专项 60 次及构建通过，修复前四项有效反证失败保留。旧轨迹只读观察补充候选分组，尚未确定超时根因；最新结论见 [项目进展](PROJECT-STATUS.md)。
 
 ## 使用与开发
 
@@ -34,6 +34,7 @@
 - [2026-10-30 行列跳转与预览就绪](SOURCE-JUMP-READINESS-ACCEPTANCE.md)：第二十二轮即时输入保护、长文档定位时序与分阶段专项。
 - [2026-10-30 顶栏搜索与快捷键](SEARCH-VISIBILITY-COMPOSITION-ACCEPTANCE.md)：第二十三轮搜索显隐／焦点保护、未提交文字和查询保留。
 - [2026-10-30 搜索框自身输入](SEARCH-QUERY-COMPOSITION-ACCEPTANCE.md)：第二十四轮查询状态同步、关闭与卸载清理、旧测试等待修正及有限复验。
+- [2026-10-30 搜索选项输入保护](SEARCH-OPTIONS-COMPOSITION-ACCEPTANCE.md)：第二十五轮范围／模式即时保护、四文件专项和旧轨迹只读候选线索。
 
 ### 2026-10-26—27 六轮记录
 

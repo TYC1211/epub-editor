@@ -292,7 +292,7 @@ export default function App() {
         return;
       }
       event.preventDefault();
-      if (busy || composing || readingComposing || readingComposingNow.current) return;
+      if (busy || composing || readingComposing || readingComposingNow.current || editor.current?.view.compositionStarted) return;
       if (shortcut === 'save') saveDraftNow();
       else if (shortcut === 'goto') openSourceJump();
       else if (shortcut === 'replace') openSourceReplace();
@@ -301,6 +301,11 @@ export default function App() {
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
   });
+
+  function toggleSearch() {
+    if (busy || composing || readingComposing || readingComposingNow.current || editor.current?.view.compositionStarted) return;
+    setSearchOpen(open => !open);
+  }
 
   function openSourceJump() {
     if (busy || composing || readingComposing || !editor.current || editor.current.view.compositionStarted) return;
@@ -845,7 +850,7 @@ export default function App() {
       </div>
       <div className="header-actions">
         <span className="prototype-label">{busy ? '正在处理文件…' : '阶段 C · 本地草稿'}</span>
-        <button disabled={busy} title="全书搜索（Ctrl / ⌘ + Shift + F）" aria-keyshortcuts="Control+Shift+F Meta+Shift+F" onClick={() => setSearchOpen(open => !open)}>全书搜索</button>
+        <button disabled={busy || composing || readingComposing} title="全书搜索（Ctrl / ⌘ + Shift + F）" aria-keyshortcuts="Control+Shift+F Meta+Shift+F" onClick={toggleSearch}>全书搜索</button>
         {book && <button disabled={busy} onClick={() => setContentsOpen(true)}>书籍目录</button>}
         {book && <button disabled={busy || composing || readingComposing} onClick={() => setBookInfoOpen(true)}>书籍信息</button>}
         <button disabled={busy || composing || readingComposing} onClick={() => setDraftPanelOpen(true)}>本地草稿</button>

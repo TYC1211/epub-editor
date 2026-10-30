@@ -1,6 +1,6 @@
 # 文档索引
 
-首次使用从 [项目 README](../README.md) 开始。当前已完成 [第二十二轮行列跳转与预览就绪保护](SOURCE-JUMP-READINESS-ACCEPTANCE.md)：最终正式包三引擎筛选专项 78 次及构建通过，早期 47／1 失败及各版探针分别保留。自然警告根因与轨迹保存耗时原因仍未确定；最新结论见 [项目进展](PROJECT-STATUS.md)。
+首次使用从 [项目 README](../README.md) 开始。当前已完成 [第二十三轮顶栏搜索与快捷键输入保护](SEARCH-VISIBILITY-COMPOSITION-ACCEPTANCE.md)：正式包三引擎搜索专项 42 次及构建通过，修复前六项有效反证失败保留。自然警告根因与轨迹保存耗时原因仍未确定；最新结论见 [项目进展](PROJECT-STATUS.md)。
 
 ## 使用与开发
 
@@ -32,6 +32,7 @@
 - [2026-10-30 源码输入与搜索定位](SEARCH-SOURCE-COMPOSITION-ACCEPTANCE.md)：第二十轮结果接受前的即时保护、同文件／跨章与搜索专项。
 - [2026-10-30 恢复原文与即时输入](SOURCE-RESTORE-COMPOSITION-ACCEPTANCE.md)：第二十一轮打开／确认双入口保护、历史与原始换行保真。
 - [2026-10-30 行列跳转与预览就绪](SOURCE-JUMP-READINESS-ACCEPTANCE.md)：第二十二轮即时输入保护、长文档定位时序与分阶段专项。
+- [2026-10-30 顶栏搜索与快捷键](SEARCH-VISIBILITY-COMPOSITION-ACCEPTANCE.md)：第二十三轮搜索显隐／焦点保护、未提交文字和查询保留。
 
 ### 2026-10-26—27 六轮记录
 

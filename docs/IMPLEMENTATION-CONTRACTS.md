@@ -157,3 +157,5 @@ CSS展开及导入二次解析：sanitizeCss累计处理次数/源码字符超64
 显式 ZIP 观察（2026-10-31）：只有绝对 EPUB_TRACE_ZIP_LOG 配合 preload 才接入当前后续 CommonJS bundle 引用，普通命令不加载私有 API；用实例 emit／pipe 观察保持原数据和错误语义。输入为 addReadStream 发出的编码前字节，输出为流字节，CPU 属于整个进程并含观测开销；不是落盘保证或旧超时归因，口径与限制见 [第三十轮记录](TRACE-ZIP-PROGRESS-20261031.md)。
 
 项目替换准备（2026-10-31）：prepareReplace 开始时检查源码实时组合，await persistence.flush 返回后再次读取源码与阅读即时状态；拒绝沿用提示，不确认／替换或自动重放，不回滚已提交草稿，也不扩大为后续导入所有异步阶段的保证。迟发验证是 busy 期间的受控源码事件，见 [第三十二轮记录](PROJECT-REPLACE-COMPOSITION-ACCEPTANCE.md)。
+
+显式输入留存（2026-10-31）：仅可用 ZIP 日志和绝对 EPUB_TRACE_ZIP_SOURCES 同时启用，合并打开前为普通输入建硬链接并核对设备／inode；错误仅记录，不改变原 open／writer 错误，不覆盖既有目标或跨盘复制。硬链接非快照，原路径后续替换／同 inode 改写不保证；清理范围、磁盘与验证边界见 [第三十四轮记录](TRACE-ZIP-SOURCE-RETENTION-20261031.md)。

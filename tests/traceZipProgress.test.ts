@@ -1,8 +1,8 @@
 import { beforeAll, expect, it } from 'vitest';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { basename, join, resolve } from 'node:path';
 
 const exec = promisify(execFile), observer = resolve('scripts/trace-zip-progress.cjs');
 mkdirSync('test-results', { recursive: true });
@@ -75,17 +75,64 @@ async function sink(fail) {
   const result = await done; zip.outputStream.destroy();
   await new Promise(resolve => setImmediate(resolve)); return result;
 }
-(async () => { console.log(JSON.stringify(mode === 'api' ? await api() : await sink(mode === 'error'))); })().catch(error => { console.error(error); process.exitCode = 1; });
+async function retentionProof() {
+  const records = fs.readFileSync(process.env.EPUB_TRACE_ZIP_LOG, 'utf8').trim().split('\n').map(line => JSON.parse(line))
+    .filter(event => event.phase === 'source-preserved');
+  const before = records.map(event => {
+    const source = fs.statSync(event.sourcePath), kept = fs.statSync(event.preservedPath);
+    if (source.ino !== kept.ino || source.dev !== kept.dev) throw new Error('Retention is not a hard link');
+    return { path: event.preservedPath, hash: digest(fs.readFileSync(event.sourcePath)), sameInode: true };
+  });
+  fs.rmSync(dir, { recursive: true });
+  const sources = [];
+  for (const item of before) {
+    const bytes = fs.readFileSync(item.path);
+    await require('jszip').loadAsync(bytes, { checkCRC32: true });
+    if (digest(bytes) !== item.hash) throw new Error('Retained input changed after source deletion');
+    sources.push({ sameInode: item.sameInode, sameBytesAfterDelete: true, crcVerified: true, bytes: bytes.length });
+  }
+  return { originalDirectoryRemoved: !fs.existsSync(dir), sources };
+}
+async function retainedFailure() {
+  const input = path.join(dir, 'source.zip'); await save(input, [['small.trace', 'completed input before controlled failure']]);
+  const operation = await new Promise((resolve, reject) => {
+    yauzl.open(input, { lazyEntries: true }, (error, reader) => {
+      if (error) return reject(error);
+      reader.on('error', reject);
+      reader.on('entry', entry => reader.openReadStream(entry, (failure, stream) => {
+        if (failure) return reject(failure);
+        const zip = new yazl.ZipFile(), out = new Writable({ write(_data, _encoding, callback) { callback(new Error('controlled writer failure')); } });
+        out.on('error', error => { stream.destroy(); zip.outputStream.destroy(); reader.close(); resolve({ error: error.message }); });
+        zip.outputStream.pipe(out); zip.addReadStream(stream, entry.fileName, { mtime }); zip.end();
+      }));
+      reader.readEntry();
+    });
+  });
+  return { operation, retention: await retentionProof() };
+}
+(async () => {
+  let result;
+  if (mode === 'retained') { result = await api(); result.retention = await retentionProof(); }
+  else if (mode === 'retained-error') result = await retainedFailure();
+  else if (mode === 'link-failure') {
+    fs.linkSync = () => { const error = new Error('controlled cross-device link failure'); error.code = 'EXDEV'; throw error; };
+    result = await api();
+  } else result = mode === 'api' ? await api() : await sink(mode === 'error');
+  console.log(JSON.stringify(result));
+})().catch(error => { console.error(error); process.exitCode = 1; });
 `;
 interface Event { phase: string; zipID: string | null; pid: number; inputBytes: number; outputBytes: number;
-  wallElapsedMs: number; processCpuUserMicros: number; processCpuSystemMicros: number; targetPath?: string; name?: string; error?: string }
+  wallElapsedMs: number; processCpuUserMicros: number; processCpuSystemMicros: number; targetPath?: string; name?: string; error?: string;
+  sourcePath?: string; preservedPath?: string; code?: string }
 interface Report { loadedBefore: boolean; outputBytes: number; outputHash: string; inputBytes: number; contents: Record<string, string> }
 let baseline: Report;
 function entries(log: string): Event[] { return readFileSync(log, 'utf8').trim().split('\n').map(line => JSON.parse(line)); }
-async function run(label: string, mode = 'api', log?: string) {
+async function run(label: string, mode = 'api', log?: string, sourceDirectory?: string) {
   const dir = join(artifacts, label); mkdirSync(dir);
   const env: NodeJS.ProcessEnv = { ...process.env, NODE_OPTIONS: '' }; delete env.EPUB_TRACE_ZIP_LOG;
+  delete env.EPUB_TRACE_ZIP_SOURCES;
   if (log !== undefined) env.EPUB_TRACE_ZIP_LOG = log;
+  if (sourceDirectory !== undefined) env.EPUB_TRACE_ZIP_SOURCES = sourceDirectory;
   const result = await exec(process.execPath, ['--require', observer, '-e', program, mode, dir], { cwd: process.cwd(), env });
   return { report: JSON.parse(result.stdout.trim()), stderr: result.stderr };
 }
@@ -134,6 +181,40 @@ it('leaves ZIP work intact when logging cannot start or the private API is unsup
   const unsupported = String.raw`const Module = require('node:module'), load = Module._load;
     Module._load = function(id, ...args) { return id === 'playwright-core/lib/utilsBundle' ? {} : Reflect.apply(load, this, [id, ...args]); };
     require(process.argv[1]); Module._load = load; console.log('command-continues');`;
-  const result = await exec(process.execPath, ['-e', unsupported, observer], { env: { ...process.env, NODE_OPTIONS: '', EPUB_TRACE_ZIP_LOG: log } });
+  const result = await exec(process.execPath, ['-e', unsupported, observer], { env: { ...process.env, NODE_OPTIONS: '', EPUB_TRACE_ZIP_LOG: log, EPUB_TRACE_ZIP_SOURCES: '' } });
   expect(result.stdout.trim()).toBe('command-continues'); expect(entries(log).some(e => e.phase === 'unsupported')).toBe(true);
+});
+it('retains complete input ZIP hard links after successful or failed output work and source-directory removal', async () => {
+  for (const [label, mode, expectedSources] of [['keep-success', 'retained', 2], ['keep-failure', 'retained-error', 1]] as const) {
+    const log = join(artifacts, label + '.jsonl'), kept = join(artifacts, label + '-sources');
+    const result = await run(label, mode, log, kept);
+    if (mode === 'retained') expect(result.report.outputHash).toBe(baseline.outputHash);
+    else expect(result.report.operation).toEqual({ error: 'controlled writer failure' });
+    expect(result.report.retention.originalDirectoryRemoved).toBe(true);
+    expect(result.report.retention.sources).toHaveLength(expectedSources);
+    for (const source of result.report.retention.sources) expect(source).toMatchObject({ sameInode: true, sameBytesAfterDelete: true, crcVerified: true });
+    const preserved = entries(log).filter(event => event.phase === 'source-preserved');
+    expect(preserved).toHaveLength(expectedSources);
+    for (const source of preserved) expect(basename(source.preservedPath!)).toMatch(/^\d+-source-\d+\.zip$/);
+    expect(entries(log).filter(event => event.phase === 'source-preserve-error')).toHaveLength(0);
+  }
+});
+it('records retention directory and hard-link failures without copying inputs or changing ZIP results', async () => {
+  const blocked = join(artifacts, 'blocked-sources'); writeFileSync(blocked, 'keep existing file');
+  const relative = join('test-results', basename(artifacts), 'relative-sources'), crossDevice = join(artifacts, 'cross-device-sources');
+  for (const [label, sourceDirectory, mode] of [['keep-relative', relative, 'api'], ['keep-blocked', blocked, 'api'], ['keep-exdev', crossDevice, 'link-failure']] as const) {
+    const log = join(artifacts, label + '.jsonl'), result = await run(label, mode, log, sourceDirectory);
+    expect(result.report).toEqual({ ...baseline, loadedBefore: true });
+    const events = entries(log); expect(events.some(event => event.phase === 'source-preserve-error')).toBe(true);
+    expect(events.filter(event => event.phase === 'source-preserved')).toHaveLength(0);
+    if (mode === 'link-failure') expect(events.filter(event => event.phase === 'source-preserve-error').every(event => event.code === 'EXDEV')).toBe(true);
+  }
+  expect(readFileSync(blocked, 'utf8')).toBe('keep existing file');
+  expect(existsSync(relative)).toBe(false); expect(readdirSync(crossDevice)).toEqual([]);
+});
+it('does not activate source retention without a usable opt-in log', async () => {
+  const alone = join(artifacts, 'sources-without-log'), broken = join(artifacts, 'sources-with-broken-log');
+  expect((await run('keep-alone', 'api', undefined, alone)).report).toEqual(baseline);
+  expect((await run('keep-log-error', 'api', artifacts, broken)).report).toEqual(baseline);
+  expect(existsSync(alone)).toBe(false); expect(existsSync(broken)).toBe(false);
 });

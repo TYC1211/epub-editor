@@ -1,6 +1,6 @@
 # 文档索引
 
-首次使用从 [项目 README](../README.md) 开始。最新 [第三十三轮完整开发诊断](FULL-DEVELOPMENT-DIAGNOSTIC-20261031.md) 为 1,231 通过／5 轨迹保存超时，完整未通过；实测进度、残缺产物、未复现的自然警告及 P0 继续见 [项目进展](PROJECT-STATUS.md)。
+首次使用从 [项目 README](../README.md) 开始。最新 [第三十四轮输入留存](TRACE-ZIP-SOURCE-RETENTION-20261031.md) 完成工具扩展及小样本验证，原 [第三十三轮完整开发诊断](FULL-DEVELOPMENT-DIAGNOSTIC-20261031.md) 为 1,231 通过／5 轨迹保存超时，完整未通过；实测进度、残缺产物、未复现的自然警告及 P0 继续见 [项目进展](PROJECT-STATUS.md)。
 
 ## 使用与开发
 
@@ -47,6 +47,8 @@
 - [2026-10-31 项目替换准备保护](PROJECT-REPLACE-COMPOSITION-ACCEPTANCE.md)：第三十二轮初始／flush 后双入口、原生事务完成门控与分阶段结果。
 
 - [2026-10-31 完整开发诊断](FULL-DEVELOPMENT-DIAGNOSTIC-20261031.md)：第三十三轮 1,231／5、五次活跃 trace 进度、产物结构及第 31 轮原始字节分布补充。
+
+- [2026-10-31 轨迹输入留存](TRACE-ZIP-SOURCE-RETENTION-20261031.md)：第三十四轮显式硬链接选项、清理后留存与非快照／磁盘边界。
 
 ### 2026-10-26—27 六轮记录
 

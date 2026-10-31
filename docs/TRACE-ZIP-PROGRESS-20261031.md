@@ -24,6 +24,8 @@ npx playwright test --config=playwright.production.config.ts tests/browser/edito
 
 日志还含队列数、活跃条目总数及最多八条明细、声明大小、耗时、错误和本机路径；名称最多 512、路径最多 2,048 个 UTF-16 代码单元。它不记录条目正文，但路径／名称仍可能含本机信息，留在忽略的本机目录。计量有额外开销，不能与无探针运行直接视为相同负载或据此宣称根因已确定。
 
+2026-10-31 第三十四轮扩展：可额外启用 EPUB_TRACE_ZIP_SOURCES 保留输入硬链接；原三十轮数据不重写，后续用法与非快照边界见 [输入留存记录](TRACE-ZIP-SOURCE-RETENTION-20261031.md)。
+
 ## 实际验证
 
 | 阶段 | 实际结果与边界 |

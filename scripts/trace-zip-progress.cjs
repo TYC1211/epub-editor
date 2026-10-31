@@ -9,7 +9,7 @@ function install(logFile) {
     try { process.stderr.write('[epub-trace-zip] EPUB_TRACE_ZIP_LOG must be an absolute path; observation disabled.\n'); } catch {}
     return;
   }
-  const { appendFileSync } = require('node:fs');
+  const fs = require('node:fs'), { appendFileSync } = fs;
   const started = performance.now(), cpu = process.cpuUsage();
   let usable = true, nextZip = 0, nextSource = 0;
   function record(phase, state, details = {}) {
@@ -49,6 +49,31 @@ function install(logFile) {
   const sources = new WeakMap();
   const errorText = error => String(error && error.message || error).slice(0, 512);
   const name = value => typeof value === 'string' ? value.slice(0, 512) : '';
+  let sourceDirectory = process.env.EPUB_TRACE_ZIP_SOURCES;
+  if (sourceDirectory && !isAbsolute(sourceDirectory)) {
+    record('source-preserve-error', null, { reason: 'EPUB_TRACE_ZIP_SOURCES must be an absolute directory.' });
+    sourceDirectory = undefined;
+  }
+  function preserveSource(sourcePath, sourceID, sequence) {
+    if (!usable || !sourceDirectory || typeof sourcePath !== 'string') return;
+    const { join } = require('node:path');
+    const preservedPath = join(sourceDirectory, `${process.pid}-source-${sequence}.zip`);
+    const details = { sourceID, sourcePath: sourcePath.slice(0, 2048), preservedPath: preservedPath.slice(0, 2048) };
+    let linked = false;
+    try {
+      const original = fs.lstatSync(sourcePath);
+      if (!original.isFile()) throw new Error('Source is not a regular file.');
+      fs.mkdirSync(sourceDirectory, { recursive: true, mode: 0o700 });
+      fs.linkSync(sourcePath, preservedPath); linked = true;
+      const kept = fs.lstatSync(preservedPath);
+      if (!kept.isFile() || kept.dev !== original.dev || kept.ino !== original.ino) throw new Error('Source changed during hard-link retention.');
+      record('source-preserved', null, { ...details, sourceBytes: kept.size, device: kept.dev, inode: kept.ino });
+    } catch (error) {
+      if (linked) { try { fs.unlinkSync(preservedPath); } catch {} }
+      record('source-preserve-error', null, { ...details, error: errorText(error),
+        ...(typeof error?.code === 'string' ? { code: error.code.slice(0, 64) } : {}) });
+    }
+  }
   // Observing emit adds no listener, starts no flow and preserves unhandled errors.
   function watch(emitter, observe) {
     const original = emitter && emitter.emit;
@@ -134,8 +159,9 @@ function install(logFile) {
   function observedOpen(...args) {
     const callback = args.at(-1);
     if (typeof callback !== 'function') return Reflect.apply(open, this, args);
-    const sourceID = `${process.pid}:source:${++nextSource}`;
+    const sequence = ++nextSource, sourceID = `${process.pid}:source:${sequence}`;
     record('source-open', null, { sourceID, sourcePath: typeof args[0] === 'string' ? args[0].slice(0, 2048) : null });
+    preserveSource(args[0], sourceID, sequence);
     args[args.length - 1] = function(error, reader, ...rest) {
       try {
         if (error) record('source-error', null, { sourceID, error: errorText(error) });

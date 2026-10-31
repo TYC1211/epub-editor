@@ -1,6 +1,6 @@
 # 文档索引
 
-首次使用从 [项目 README](../README.md) 开始。当前完成 [第三十二轮项目替换准备保护](PROJECT-REPLACE-COMPOSITION-ACCEPTANCE.md)：首次 30／3 保留，修正测试门控后仅迟发三引擎 3 次复验通过，产品未再改且最终构建通过。P0 与人工边界见 [项目进展](PROJECT-STATUS.md)。
+首次使用从 [项目 README](../README.md) 开始。最新 [第三十三轮完整开发诊断](FULL-DEVELOPMENT-DIAGNOSTIC-20261031.md) 为 1,231 通过／5 轨迹保存超时，完整未通过；实测进度、残缺产物、未复现的自然警告及 P0 继续见 [项目进展](PROJECT-STATUS.md)。
 
 ## 使用与开发
 
@@ -45,6 +45,8 @@
 - [2026-10-31 原资源取证](RESOURCE-MERGE-OBSERVATION-20261031.md)：第三十一轮实际合并耗时、trace 条目规模、完整 ZIP 与非等价负载边界。
 
 - [2026-10-31 项目替换准备保护](PROJECT-REPLACE-COMPOSITION-ACCEPTANCE.md)：第三十二轮初始／flush 后双入口、原生事务完成门控与分阶段结果。
+
+- [2026-10-31 完整开发诊断](FULL-DEVELOPMENT-DIAGNOSTIC-20261031.md)：第三十三轮 1,231／5、五次活跃 trace 进度、产物结构及第 31 轮原始字节分布补充。
 
 ### 2026-10-26—27 六轮记录
 

@@ -322,6 +322,10 @@ export default function App() {
     setSearchOpen(open => !open);
   }
 
+  function sourceDisplayChangeAllowed() {
+    return !busy && !composing && !readingComposing && !readingComposingNow.current && !editor.current?.view.compositionStarted;
+  }
+
   function openDialog(target: 'contents' | 'info' | 'drafts' | 'comparison') {
     if (dialogOpeningBlocked || readingComposingNow.current || searchComposingNow.current || editor.current?.view.compositionStarted) return;
     if (target === 'contents') setContentsOpen(true);
@@ -1030,8 +1034,8 @@ export default function App() {
                 }
                 setSelected(sourceBlockAtOffset(preview.chapter, offset)?.id ?? null);
               }} />
-            <div className="pane-footer"><span>UTF-8</span><label className="source-zoom">字号 <select aria-label="源码字号" value={sourceZoom} disabled={busy || composing || readingComposing} onChange={event => setSourceZoom(Number(event.target.value))}>
-              {[100, 115, 130, 150].map(value => <option key={value} value={value}>{value}%</option>)}</select></label><button className="cursor-position" aria-pressed={sourceWrapping} disabled={busy || composing || readingComposing} title="仅改变源码显示；关闭后可横向滚动，不插入换行" onClick={() => setSourceWrapping(wrapping => !wrapping)}>自动换行</button><button className="cursor-position" aria-pressed={sourceWhitespace} disabled={busy || composing || readingComposing} title="普通空格显示为点，Tab 显示为箭头；不修改字符，不标记换行或其他空白" onClick={() => setSourceWhitespace(visible => !visible)}>显示空白</button><button className="cursor-position" aria-label="源码光标位置" title="点击跳转到行和列" disabled={busy || composing || readingComposing || !!edit} onClick={openSourceJump}>第 {cursorLocation.line} 行 · 第 {cursorLocation.column} 列</button>
+            <div className="pane-footer"><span>UTF-8</span><label className="source-zoom">字号 <select aria-label="源码字号" value={sourceZoom} disabled={busy || composing || readingComposing} onChange={event => { if (sourceDisplayChangeAllowed()) setSourceZoom(Number(event.target.value)); }}>
+              {[100, 115, 130, 150].map(value => <option key={value} value={value}>{value}%</option>)}</select></label><button className="cursor-position" aria-pressed={sourceWrapping} disabled={busy || composing || readingComposing} title="仅改变源码显示；关闭后可横向滚动，不插入换行" onClick={() => { if (sourceDisplayChangeAllowed()) setSourceWrapping(wrapping => !wrapping); }}>自动换行</button><button className="cursor-position" aria-pressed={sourceWhitespace} disabled={busy || composing || readingComposing} title="普通空格显示为点，Tab 显示为箭头；不修改字符，不标记换行或其他空白" onClick={() => { if (sourceDisplayChangeAllowed()) setSourceWhitespace(visible => !visible); }}>显示空白</button><button className="cursor-position" aria-label="源码光标位置" title="点击跳转到行和列" disabled={busy || composing || readingComposing || !!edit} onClick={openSourceJump}>第 {cursorLocation.line} 行 · 第 {cursorLocation.column} 列</button>
               <span className="source-selection-summary" aria-label="源码选区统计" title="原始源码UTF-16单位，包含标签/空白；emoji通常占2，CRLF占2。行数按非空选区实际覆盖的源码行去重，末端刚到下一行行首不计该行；不按视觉换行或阅读文字计数。">
                 {selectionSummary.units ? `选区 ${selectionSummary.units.toLocaleString()} UTF-16 · ${selectionSummary.lines.toLocaleString()} 行` : '未选择源码'}
                 {selectionSummary.ranges > 1 && ` · ${selectionSummary.selectedRanges}/${selectionSummary.ranges} 范围选中`}

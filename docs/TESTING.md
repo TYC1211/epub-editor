@@ -54,6 +54,8 @@
 
 第三十七轮没有运行仓库构建／浏览器／套件；临时分析器六组合成校验与独立图片字段核对四组通过。只读取第 31 轮一个完整 ZIP 到同一个确定大快照，第二次读取专为逐值核对，原始／解码字节口径和未重验成员 CRC 的边界见 [第三十七轮记录](TRACE-SNAPSHOT-CONTENT-20261031.md)。
 
+第三十八轮构建与正式包 54 次专项通过：sourceDisplayComposition 七项、sourceZoom 三项、sourceWrapping 四项、sourceWhitespace 三项完整运行，sourceSelection 仅选 emoji／redo／布局一项，每引擎 18。首次浏览器缺失的三次失败与补齐后旧版三项反证分别保留；没有重跑全量、大资源或真实输入法，范围见 [第三十八轮记录](SOURCE-DISPLAY-COMPOSITION-ACCEPTANCE.md)。
+
 下列命令均在仓库根目录运行。先确认所验证的执行代码和范围。第十二轮监测与 120 次专项通过，但全量轨迹诊断 959 通过／7 超时、自然警告仍待定位，见 [第十二轮记录](RENDER-WARNING-DIAGNOSTICS-20261029.md)。第十一轮补齐浏览器后完整开发三引擎 966 次自动断言通过，日志仍有待定位的渲染警告，见 [第十一轮记录](DEVELOPMENT-ACCEPTANCE-20261028.md)。第九轮完整单元 454 项、完整生产三引擎 966 次通过；第十轮 35 项 Python 自测及九类固定输出的独立复验通过，范围见 [第十轮记录](EXPORT-VERIFICATION-20261028.md)，历史失败仍保留，结果见 [项目进展](PROJECT-STATUS.md)；执行命令本身不代表通过。完整、专项、开发、生产、顺序诊断和人工验收分别记录，不叠加为覆盖数量。
 
 ## 常用命令

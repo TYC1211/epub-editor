@@ -1,6 +1,6 @@
 # 文档索引
 
-首次使用从 [项目 README](../README.md) 开始。最新 [第三十七轮快照取证](TRACE-SNAPSHOT-CONTENT-20261031.md) 定位了一个样本中图片地址的双字段重复，超时成因仍未知；最近产品修复见 [第三十六轮异步切换保护](PROJECT-REPLACE-ASYNC-COMPOSITION-ACCEPTANCE.md)。[第三十三轮完整诊断](FULL-DEVELOPMENT-DIAGNOSTIC-20261031.md) 仍为 1,231 通过／5 超时、完整未通过，当前边界与优先事项见 [项目进展](PROJECT-STATUS.md)。
+首次使用从 [项目 README](../README.md) 开始。最新 [第三十八轮源码显示保护](SOURCE-DISPLAY-COMPOSITION-ACCEPTANCE.md) 补齐输入事件到达时的即时检查，构建与 54 次专项通过；[第三十七轮快照取证](TRACE-SNAPSHOT-CONTENT-20261031.md) 给出单样本体积贡献，超时成因仍未知。[第三十三轮完整诊断](FULL-DEVELOPMENT-DIAGNOSTIC-20261031.md) 仍为 1,231 通过／5 超时、完整未通过，当前边界与优先事项见 [项目进展](PROJECT-STATUS.md)。
 
 ## 使用与开发
 
@@ -55,6 +55,8 @@
 - [2026-10-31 异步项目切换保护](PROJECT-REPLACE-ASYNC-COMPOSITION-ACCEPTANCE.md)：第三十六轮文件／身份／恢复返回后的准入保护、真实读取门控和分阶段专项。
 
 - [2026-10-31 快照显式内容](TRACE-SNAPSHOT-CONTENT-20261031.md)：第三十七轮单样本大快照的字节分区、同节点图片字段核对及非根因边界。
+
+- [2026-10-31 源码显示输入保护](SOURCE-DISPLAY-COMPOSITION-ACCEPTANCE.md)：第三十八轮字号／换行／空白的实时检查、三项旧版反证、查询正向及三引擎专项。
 
 ### 2026-10-26—27 六轮记录
 

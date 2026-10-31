@@ -1,6 +1,6 @@
 # 文档索引
 
-首次使用从 [项目 README](../README.md) 开始。最新 [第三十五轮旧轨迹校验](TRACE-LOCAL-PREFIX-OBSERVATION-20261031.md) 补齐两份残缺文件的前缀条目证据，P0 仍未关闭。[第三十四轮输入留存](TRACE-ZIP-SOURCE-RETENTION-20261031.md) 完成工具扩展及小样本验证，原 [第三十三轮完整开发诊断](FULL-DEVELOPMENT-DIAGNOSTIC-20261031.md) 为 1,231 通过／5 轨迹保存超时，完整未通过；实测进度、残缺产物、未复现的自然警告及 P0 继续见 [项目进展](PROJECT-STATUS.md)。
+首次使用从 [项目 README](../README.md) 开始。最新 [第三十六轮异步切换保护](PROJECT-REPLACE-ASYNC-COMPOSITION-ACCEPTANCE.md) 修复等待期间的输入竞态并完成专项验证。[第三十五轮旧轨迹校验](TRACE-LOCAL-PREFIX-OBSERVATION-20261031.md) 补齐两份残缺文件的前缀条目证据，P0 仍未关闭。[第三十四轮输入留存](TRACE-ZIP-SOURCE-RETENTION-20261031.md) 完成工具扩展及小样本验证，原 [第三十三轮完整开发诊断](FULL-DEVELOPMENT-DIAGNOSTIC-20261031.md) 为 1,231 通过／5 轨迹保存超时，完整未通过；实测进度、残缺产物、未复现的自然警告及 P0 继续见 [项目进展](PROJECT-STATUS.md)。
 
 ## 使用与开发
 
@@ -51,6 +51,8 @@
 - [2026-10-31 轨迹输入留存](TRACE-ZIP-SOURCE-RETENTION-20261031.md)：第三十四轮显式硬链接选项、清理后留存与非快照／磁盘边界。
 
 - [2026-10-31 旧轨迹顺序校验](TRACE-LOCAL-PREFIX-OBSERVATION-20261031.md)：第三十五轮两份候选的 CRC／描述符链、有限 console 解析与残缺边界。
+
+- [2026-10-31 异步项目切换保护](PROJECT-REPLACE-ASYNC-COMPOSITION-ACCEPTANCE.md)：第三十六轮文件／身份／恢复返回后的准入保护、真实读取门控和分阶段专项。
 
 ### 2026-10-26—27 六轮记录
 

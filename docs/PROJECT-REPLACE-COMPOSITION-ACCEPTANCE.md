@@ -35,3 +35,5 @@
 原日志与配置以 /private/tmp/epub-round32-* 区分旧版、构建失败、初次 30／3 和修正门控后三次；最终身份覆盖 App 和四个测试文件。
 
 忽略的 local-evidence/project-replace-round32-20261031/ 保存 43 个载荷文件／7,653,982 字节，逐文件复制和独立读回复核通过；4 个失败 trace ZIP 结构／成员校验通过。清单 SHA-256 为 3461613dd35f6d9fb110dca1f53ed5c271b67f21631656264f15f2eea8e05bc9，复核另存同级 project-replace-round32-20261031-verification.json。不上传书籍、导出或轨迹；同盘副本不是异地备份，复制完整不改变失败阶段。
+
+2026-10-31 第三十六轮后续：文件读取／导入后的身份附着、匹配返回和恢复结果启用前已补齐实时输入复查；本轮原始结果不重写，旧版新反证与专项范围见 [异步阶段接续](PROJECT-REPLACE-ASYNC-COMPOSITION-ACCEPTANCE.md)。该接续仍不是全过程取消或真实 IME 验收。

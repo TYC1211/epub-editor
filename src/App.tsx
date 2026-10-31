@@ -596,10 +596,17 @@ export default function App() {
     } catch (failure) { setNotice(failure instanceof Error ? failure.message : '无法移动段落，源码未改变。'); }
   }
 
+  function projectReplacementAllowed() {
+    if (composing || readingComposing || readingComposingNow.current || editor.current?.view.compositionStarted) {
+      setNotice('请先完成输入法输入，再切换项目。'); return false;
+    }
+    return true;
+  }
+
   async function prepareReplace() {
-    if (composing || readingComposing || readingComposingNow.current || editor.current?.view.compositionStarted) { setNotice('请先完成输入法输入，再切换项目。'); return false; }
+    if (!projectReplacementAllowed()) return false;
     const saved = draftSession ? await persistence.flush() : !(dirty || edit || originCandidate);
-    if (readingComposingNow.current || editor.current?.view.compositionStarted) { setNotice('请先完成输入法输入，再切换项目。'); return false; }
+    if (!projectReplacementAllowed()) return false;
     if (!saved) return window.confirm('当前草稿尚未保存，切换可能丢失内存中的修改和未提交文字。请先导出或复制需要的内容，仍要继续吗？');
     return !(dirty || edit) || window.confirm('当前修改与未提交文字已保留在本机草稿，可稍后恢复。是否切换项目？');
   }
@@ -658,15 +665,20 @@ export default function App() {
     setNotice('已恢复本机草稿，预览会重新生成。撤销历史仅保留在当前页面会话中。');
   }
 
-  async function attachOrigin(candidate: OriginCandidate): Promise<{ origin: DraftOrigin | null; restored: boolean; failure: string }> {
+  async function attachOrigin(candidate: OriginCandidate): Promise<{ origin: DraftOrigin | null; restored: boolean; failure: string } | null> {
+    if (!projectReplacementAllowed()) return null;
     let origin: DraftOrigin;
     try { origin = await createOrigin(candidate.bytes, candidate.kind, candidate.filename, candidate.title); }
     catch (failure) { return { origin: null, restored: false, failure: draftErrorMessage(failure) }; }
+    if (!projectReplacementAllowed()) return null;
     let matching: DraftSummary | undefined;
     try { matching = await draftRepository.matching(origin.id); }
     catch { /* Local storage failure must not stop in-memory file editing. */ }
+    if (!projectReplacementAllowed()) return null;
     if (matching && window.confirm('检测到这个原始文件已有本机草稿。是否恢复最近草稿？选择取消将新建草稿，原草稿不会被覆盖。')) {
-      applyRestored(await draftRepository.restore(matching.id));
+      const restored = await draftRepository.restore(matching.id);
+      if (!projectReplacementAllowed()) return null;
+      applyRestored(restored);
       return { origin, restored: true, failure: '' };
     }
     return { origin, restored: false, failure: '' };
@@ -676,7 +688,12 @@ export default function App() {
     if (busy) return;
     setBusy(true);
     setDraftActionError('');
-    try { if (await prepareReplace()) applyRestored(await draftRepository.restore(draft.id)); }
+    try {
+      if (!await prepareReplace()) return;
+      const restored = await draftRepository.restore(draft.id);
+      if (!projectReplacementAllowed()) return;
+      applyRestored(restored);
+    }
     catch (failure) { const message = `恢复失败：${failure instanceof Error ? failure.message : '无法读取草稿'}。当前项目未被覆盖。`; setDraftActionError(message); setNotice(message); }
     finally { setBusy(false); }
   }
@@ -712,7 +729,7 @@ export default function App() {
   async function resetExample() {
     if (busy) return;
     setBusy(true);
-    try { if (await prepareReplace()) replaceDocument(sample, 'chapter-01.xhtml'); }
+    try { if (await prepareReplace() && projectReplacementAllowed()) replaceDocument(sample, 'chapter-01.xhtml'); }
     finally { setBusy(false); }
   }
 
@@ -800,7 +817,8 @@ export default function App() {
       const project = await importEpub(bytes, file.name);
       const candidate: OriginCandidate = { bytes, kind: 'epub', filename: file.name, title: project.title };
       const attached = await attachOrigin(candidate);
-      if (!attached.restored) { activateBook(project, attached.origin, candidate); setIdentityError(attached.failure); }
+      if (!attached || attached.restored || !projectReplacementAllowed()) return;
+      activateBook(project, attached.origin, candidate); setIdentityError(attached.failure);
     } catch (failure) { setNotice(failure instanceof Error ? failure.message : 'EPUB 导入失败，原文档未修改。'); }
     finally { setBusy(false); }
   }
@@ -816,7 +834,8 @@ export default function App() {
       const project = await importEpub(bytes, comprehensive ? '最新版本综合测试.epub' : '页间示例.epub');
       const candidate: OriginCandidate = { bytes, kind: 'epub', filename: project.filename, title: project.title };
       const attached = await attachOrigin(candidate);
-      if (!attached.restored) { activateBook(project, attached.origin, candidate); setIdentityError(attached.failure); }
+      if (!attached || attached.restored || !projectReplacementAllowed()) return;
+      activateBook(project, attached.origin, candidate); setIdentityError(attached.failure);
     } catch (failure) { setNotice(failure instanceof Error ? failure.message : '示例读取失败。'); }
     finally { setBusy(false); }
   }
@@ -834,7 +853,8 @@ export default function App() {
       if (declaredEncoding && !/^utf-?8$/i.test(declaredEncoding)) throw new Error('原型仅支持 UTF-8 编码的 XHTML 文件。');
       const candidate: OriginCandidate = { bytes, kind: 'xhtml', filename: file.name, title: file.name };
       const attached = await attachOrigin(candidate);
-      if (!attached.restored) { replaceDocument(value, file.name, attached.origin, candidate); setIdentityError(attached.failure); }
+      if (!attached || attached.restored || !projectReplacementAllowed()) return;
+      replaceDocument(value, file.name, attached.origin, candidate); setIdentityError(attached.failure);
     } catch (failure) { setNotice(failure instanceof Error ? failure.message : '文件读取失败'); }
     finally { setBusy(false); }
   }

@@ -38,6 +38,8 @@
 
 当前完整诊断与第 31 轮单场景三个 workers 的负载不等价；不得用前轮三通过覆盖本轮五失败，也不能将旧七失败减少为当前五失败解释为已修复两个问题。工具与先前边界见 [第三十轮](TRACE-ZIP-PROGRESS-20261031.md)、[第三十一轮](RESOURCE-MERGE-OBSERVATION-20261031.md)，后续优先事项见 [项目进展](PROJECT-STATUS.md)。本轮未运行独立 EPUBCheck、完整生产或单元，真实输入法、阅读器、Safari 与长期存储人工验收继续保留。
 
+2026-10-31 第三十七轮后续：仅对上述第 31 轮 Chromium 样本的一个确定大快照完成 JSON 分类及同节点字段核对，97 组图片地址双字段相同。它不重写本轮原始行分类或五失败结论，也不外推为整个 trace 的比例，见 [内容取证边界](TRACE-SNAPSHOT-CONTENT-20261031.md)。
+
 ## 本机留存
 
 原配置、完整命令／报告、两种 JSONL、219 文件身份、结构检查及独立聚合以 /private/tmp/epub-round33-* 保存。新输出在 test-results-diagnostics/round33-full-first/，没有覆盖旧失败。

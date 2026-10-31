@@ -717,7 +717,7 @@ export default function App() {
   }
 
   function saveDraftNow() {
-    if (busy || composing || readingComposing || readingComposingNow.current) return;
+    if (busy || composing || readingComposing || readingComposingNow.current || editor.current?.view.compositionStarted) return;
     if (draftSession) void persistence.retry().then(saved => {
       if (saved) { setNotice('草稿已保存到本机，导出文件仍需单独执行。'); if (localDrafts.error) localDrafts.retry(); }
     });

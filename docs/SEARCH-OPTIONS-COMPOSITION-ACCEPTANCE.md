@@ -31,6 +31,8 @@
 
 现装 Playwright 的多临时 ZIP 合并路径会读取条目流并交给未指定选项的 addReadStream；所读实现对 method 8 默认解压、写出默认压缩级别 6，全部数据完成后才写 central／EOCD。相关代码位置、摘录和 SHA-256 随本机摘要保存；这不冒充历史执行时的逐文件代码身份，也不证明 CPU、磁盘或并发是超时根因。原七项失败和独立 30 秒保存阶段结论保持，合并为何未完成仍是 P0，未重跑或修复旧 ZIP。
 
+2026-10-31 第三十五轮后续：只对其中两份 JPEG 尾候选补做顺序 raw-deflate EOF／CRC／描述符校验，确认其截断前 40／82 个完整条目；其余五份与本轮原始候选结论不重写，见 [后续校验范围](TRACE-LOCAL-PREFIX-OBSERVATION-20261031.md)。
+
 ## 本机记录
 
 原始输出为 `/private/tmp/epub-round25-{preflight,options-before,build,options-production}-20261030.*`，另留修复前组件／测试、配置与最终源码身份。只读 P0 摘要为 `epub-round25-trace-observation-20261030.json`。新增测试在旧版与最终专项间字节一致；最终身份覆盖 App、SearchPanel 和四个测试文件。

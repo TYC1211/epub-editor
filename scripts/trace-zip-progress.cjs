@@ -86,13 +86,17 @@ function install(logFile) {
   }
   function observeZip(zip) {
     const state = { id: `${process.pid}:${++nextZip}`, started: performance.now(), cpu: process.cpuUsage(),
-      inputBytes: 0, outputBytes: 0, queued: 0, active: new Map(), nextEntry: 0, timer: null, bound: false };
+      inputBytes: 0, outputBytes: 0, queued: 0, active: new Map(), nextEntry: 0, timer: null, bound: false,
+      outputEnded: false, observeFileClose: false };
     const stop = () => { if (state.timer) clearInterval(state.timer); state.timer = null; };
     const output = zip.outputStream, add = zip.addReadStream, pipe = output && output.pipe;
     if (typeof pipe !== 'function' || !watch(output, (event, value) => {
       if (event === 'data') state.outputBytes += Buffer.isBuffer(value) ? value.length : Buffer.byteLength(value);
-      if (event === 'end') record('output-end', state);
-      if (event === 'error' || event === 'close') { stop(); record(`output-${event}`, state, event === 'error' ? { error: errorText(value) } : {}); }
+      if (event === 'end') { state.outputEnded = true; record('output-end', state); }
+      if (event === 'error' || event === 'close') {
+        if (event === 'error' || !state.outputEnded || !state.observeFileClose) stop();
+        record(`output-${event}`, state, event === 'error' ? { error: errorText(value) } : {});
+      }
     })) { record('unsupported', state, { reason: 'ZIP output stream is not observable.' }); return; }
     record('zip-created', state);
     zip.addReadStream = function(stream, entryName, ...rest) {
@@ -125,19 +129,22 @@ function install(logFile) {
       if (this !== output) return Reflect.apply(pipe, this, [destination, ...rest]);
       try { if (!state.bound) {
         state.bound = true;
+        // Playwright waits for the automatic file close, which can follow finish.
+        state.observeFileClose = destination instanceof fs.WriteStream && destination.autoClose && rest[0]?.end !== false;
         const targetPath = typeof destination.path === 'string' ? destination.path.slice(0, 2048) : null;
         record('output-bind', state, { targetPath });
         const observed = watch(destination, (event, value) => {
           if (event === 'finish' || event === 'close' || event === 'error') {
-            stop(); record(`writer-${event}`, state, { targetPath,
+            if (event !== 'finish' || !state.observeFileClose || !destination.autoClose) stop();
+            record(`writer-${event}`, state, { targetPath,
               ...(event === 'error' ? { error: errorText(value) } : {}) });
           }
         });
         if (observed) {
           state.timer = setInterval(() => {
             try {
-              if (!usable) { stop(); return; }
-              record('progress', state, { targetPath,
+              if (!usable || destination.closed) { stop(); return; }
+              record('progress', state, { targetPath, outputEnded: state.outputEnded, writerFinished: destination.writableFinished === true,
                 ...(typeof destination.bytesWritten === 'number' ? { writerBytes: destination.bytesWritten } : {}) });
             } catch (error) { stop(); record('unsupported', state, { reason: errorText(error) }); }
           }, 250);

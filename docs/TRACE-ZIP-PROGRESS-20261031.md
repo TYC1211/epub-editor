@@ -26,6 +26,8 @@ npx playwright test --config=playwright.production.config.ts tests/browser/edito
 
 2026-10-31 第三十四轮扩展：可额外启用 EPUB_TRACE_ZIP_SOURCES 保留输入硬链接；原三十轮数据不重写，后续用法与非快照边界见 [输入留存记录](TRACE-ZIP-SOURCE-RETENTION-20261031.md)。
 
+2026-11-06 第四十一轮补充：自动关闭的文件 writer 会持续采样至 close，进度行增加 outputEnded 和 writerFinished。早期停采、受控验证与实测边界见 [文件关闭采样](TRACE-ZIP-WRITER-CLOSE-20261106.md)。
+
 ## 实际验证
 
 | 阶段 | 实际结果与边界 |

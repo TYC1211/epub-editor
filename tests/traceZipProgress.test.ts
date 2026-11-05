@@ -28,7 +28,11 @@ async function api() {
   const first = path.join(dir, 'one.zip'), second = path.join(dir, 'two.zip'), output = path.join(dir, 'out.zip');
   await save(first, [['one.trace', a], ['resources/shared', shared]]);
   await save(second, [['two.trace', b], ['resources/shared', 'later duplicate']]);
-  const zip = new yazl.ZipFile(), seen = new Set(), out = fs.createWriteStream(output);
+  const writerOptions = mode === 'slow-close' ? { fs: {
+    open: fs.open, write: fs.write, writev: fs.writev,
+    close(fd, callback) { setTimeout(() => fs.close(fd, callback), 700); },
+  } } : undefined;
+  const zip = new yazl.ZipFile(), seen = new Set(), out = fs.createWriteStream(output, writerOptions);
   const done = new Promise((resolve, reject) => { out.on('close', resolve); out.on('error', reject); zip.on('error', reject); });
   zip.outputStream.pipe(out);
   for (const input of [first, second]) await new Promise((resolve, reject) => {
@@ -47,6 +51,8 @@ async function api() {
     });
   });
   zip.end(); await done;
+  // Keep the child alive past the next sampling tick to check that close stops logging.
+  if (mode === 'slow-close') await new Promise(resolve => setTimeout(resolve, 350));
   const bytes = fs.readFileSync(output), archive = await require('jszip').loadAsync(bytes, { checkCRC32: true });
   const contents = {};
   for (const name of Object.keys(archive.files).sort()) contents[name] = await archive.files[name].async('string');
@@ -117,13 +123,13 @@ async function retainedFailure() {
   else if (mode === 'link-failure') {
     fs.linkSync = () => { const error = new Error('controlled cross-device link failure'); error.code = 'EXDEV'; throw error; };
     result = await api();
-  } else result = mode === 'api' ? await api() : await sink(mode === 'error');
+  } else result = mode === 'api' || mode === 'slow-close' ? await api() : await sink(mode === 'error');
   console.log(JSON.stringify(result));
 })().catch(error => { console.error(error); process.exitCode = 1; });
 `;
 interface Event { phase: string; zipID: string | null; pid: number; inputBytes: number; outputBytes: number;
   wallElapsedMs: number; processCpuUserMicros: number; processCpuSystemMicros: number; targetPath?: string; name?: string; error?: string;
-  sourcePath?: string; preservedPath?: string; code?: string }
+  sourcePath?: string; preservedPath?: string; code?: string; writerBytes?: number; outputEnded?: boolean; writerFinished?: boolean }
 interface Report { loadedBefore: boolean; outputBytes: number; outputHash: string; inputBytes: number; contents: Record<string, string> }
 let baseline: Report;
 function entries(log: string): Event[] { return readFileSync(log, 'utf8').trim().split('\n').map(line => JSON.parse(line)); }
@@ -168,6 +174,21 @@ it('reports periodic progress while a real writable is held and then finishes no
   expect(progress).toBeDefined(); expect(progress.wallElapsedMs).toBeGreaterThanOrEqual(200);
   expect(progress.outputBytes).toBeGreaterThan(0);
   expect(events.findIndex(e => e.phase === 'progress')).toBeLessThan(events.findIndex(e => e.phase === 'writer-finish'));
+});
+it('reports progress after a file writer finishes until the file closes', async () => {
+  const log = join(artifacts, 'slow-close.jsonl'), result = await run('slow-close', 'slow-close', log);
+  expect(result.report).toEqual({ ...baseline, loadedBefore: true });
+  const events = entries(log), binding = events.find(e => e.phase === 'output-bind' && e.targetPath?.endsWith('/out.zip'));
+  expect(binding).toBeDefined();
+  const zip = events.filter(e => e.zipID === binding?.zipID);
+  const finish = zip.findIndex(e => e.phase === 'writer-finish'), close = zip.findIndex(e => e.phase === 'writer-close');
+  expect(finish).toBeGreaterThanOrEqual(0);
+  expect(close).toBeGreaterThan(finish);
+  const progress = zip.slice(finish + 1, close).find(e => e.phase === 'progress');
+  expect(progress, 'progress between writer finish and close').toMatchObject({
+    outputEnded: true, writerFinished: true, writerBytes: baseline.outputBytes,
+  });
+  expect(zip.slice(close + 1).some(e => e.phase === 'progress')).toBe(false);
 });
 it('records writer errors while preserving the original operation failure', async () => {
   const log = join(artifacts, 'error.jsonl'), observed = await run('error-observed', 'error', log), plain = await run('error-plain', 'error');

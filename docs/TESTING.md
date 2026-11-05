@@ -58,6 +58,8 @@
 
 第三十九轮构建与正式包 39 次专项通过：sourceSaveComposition 新四项及 draftWriteFailure 三项完整运行，readingImmediateComposition 仅 save-button／save-shortcut 两项，drafts 仅四项保存／恢复／重试／存储不可用，每引擎 13。旧桌面单项真实延迟建档反证保留；受控时钟每阶段 800ms 与原生三表附件边界见 [第三十九轮记录](SOURCE-FIRST-SAVE-COMPOSITION-ACCEPTANCE.md)。未重跑全量、大资源或真实 IME。
 
+第四十轮只运行 4 个合成组合和同一归档条目的 8 次离线回放，实际样本命令 55.311 秒（含校验）。四份临时 ZIP 的成员 CRC 和解码 SHA-256 通过；压缩和写出条件见 [第四十轮记录](TRACE-MERGE-REPLAY-20261106.md)。未运行构建、浏览器或完整套件。
+
 下列命令均在仓库根目录运行。先确认所验证的执行代码和范围。第十二轮监测与 120 次专项通过，但全量轨迹诊断 959 通过／7 超时、自然警告仍待定位，见 [第十二轮记录](RENDER-WARNING-DIAGNOSTICS-20261029.md)。第十一轮补齐浏览器后完整开发三引擎 966 次自动断言通过，日志仍有待定位的渲染警告，见 [第十一轮记录](DEVELOPMENT-ACCEPTANCE-20261028.md)。第九轮完整单元 454 项、完整生产三引擎 966 次通过；第十轮 35 项 Python 自测及九类固定输出的独立复验通过，范围见 [第十轮记录](EXPORT-VERIFICATION-20261028.md)，历史失败仍保留，结果见 [项目进展](PROJECT-STATUS.md)；执行命令本身不代表通过。完整、专项、开发、生产、顺序诊断和人工验收分别记录，不叠加为覆盖数量。
 
 ## 常用命令

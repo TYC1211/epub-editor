@@ -16,8 +16,10 @@ function install(logFile) {
     if (!usable) return;
     try {
       const used = process.cpuUsage(state ? state.cpu : cpu);
+      const now = performance.now();
       appendFileSync(logFile, JSON.stringify({ pid: process.pid, zipID: state ? state.id : null, phase,
-        wallElapsedMs: Number((performance.now() - (state ? state.started : started)).toFixed(3)),
+        observedAtEpochMs: Number((performance.timeOrigin + now).toFixed(3)),
+        wallElapsedMs: Number((now - (state ? state.started : started)).toFixed(3)),
         processCpuUserMicros: used.user, processCpuSystemMicros: used.system,
         inputBytes: state ? state.inputBytes : 0, outputBytes: state ? state.outputBytes : 0,
         queuedEntries: state ? state.queued : 0,

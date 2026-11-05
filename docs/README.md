@@ -1,6 +1,6 @@
 # 文档索引
 
-首次使用从 [项目 README](../README.md) 开始。[第四十三轮](TRACE-MERGE-CONCURRENCY-20261106.md) 记录同一大轨迹的并发回放耗时。[第四十二轮](RENDER-WARNING-STACK-DEPTH-20261106.md) 补齐深层渲染警告取证。[第四十一轮](TRACE-ZIP-WRITER-CLOSE-20261106.md) 补齐轨迹文件关闭前的取证采样。[第四十轮轨迹回放](TRACE-MERGE-REPLAY-20261106.md) 测得单条目重压缩开销，历史超时仍待定位。[第三十九轮首次保存保护](SOURCE-FIRST-SAVE-COMPOSITION-ACCEPTANCE.md) 补齐首存请求的即时源码输入检查，构建与 39 次专项通过；[第三十七轮快照取证](TRACE-SNAPSHOT-CONTENT-20261031.md) 给出单样本体积贡献，超时成因仍未知。[第三十三轮完整诊断](FULL-DEVELOPMENT-DIAGNOSTIC-20261031.md) 仍为 1,231 通过／5 超时、完整未通过，当前边界见 [项目进展](PROJECT-STATUS.md)。
+首次使用从 [项目 README](../README.md) 开始。[第四十四轮](TRACE-ZIP-TIMELINE-20261106.md) 补齐同机轨迹时间对齐。[第四十三轮](TRACE-MERGE-CONCURRENCY-20261106.md) 记录同一大轨迹的并发回放耗时。[第四十二轮](RENDER-WARNING-STACK-DEPTH-20261106.md) 补齐深层渲染警告取证。[第四十一轮](TRACE-ZIP-WRITER-CLOSE-20261106.md) 补齐轨迹文件关闭前的取证采样。[第四十轮轨迹回放](TRACE-MERGE-REPLAY-20261106.md) 测得单条目重压缩开销，历史超时仍待定位。[第三十九轮首次保存保护](SOURCE-FIRST-SAVE-COMPOSITION-ACCEPTANCE.md) 补齐首存请求的即时源码输入检查，构建与 39 次专项通过；[第三十七轮快照取证](TRACE-SNAPSHOT-CONTENT-20261031.md) 给出单样本体积贡献，超时成因仍未知。[第三十三轮完整诊断](FULL-DEVELOPMENT-DIAGNOSTIC-20261031.md) 仍为 1,231 通过／5 超时、完整未通过，当前边界见 [项目进展](PROJECT-STATUS.md)。
 
 ## 使用与开发
 
@@ -67,6 +67,8 @@
 - [2026-11-06 深层警告调用栈](RENDER-WARNING-STACK-DEPTH-20261106.md)：第四十二轮帧数恢复、三引擎受控诊断和普通入口隔离。
 
 - [2026-11-06 大轨迹并发回放](TRACE-MERGE-CONCURRENCY-20261106.md)：第四十三轮固定重压缩条件下的 1／3／6 进程对照、字节校验与历史时限边界。
+
+- [2026-11-06 轨迹日志时间轴](TRACE-ZIP-TIMELINE-20261106.md)：第四十四轮共享时间戳、双进程门控与真实 worker 的输出对齐。
 
 ### 2026-10-26—27 六轮记录
 

@@ -28,6 +28,8 @@ npx playwright test --config=playwright.production.config.ts tests/browser/edito
 
 2026-11-06 第四十一轮补充：自动关闭的文件 writer 会持续采样至 close，进度行增加 outputEnded 和 writerFinished。早期停采、受控验证与实测边界见 [文件关闭采样](TRACE-ZIP-WRITER-CLOSE-20261106.md)。
 
+2026-11-06 第四十四轮补充：新记录含 observedAtEpochMs，与 wallElapsedMs 复用同一次采样。按 pid／zipID 区分事件，Unix 毫秒用于同机对齐。时间口径、文件追加顺序与两个 worker 的验证见 [跨进程时间轴](TRACE-ZIP-TIMELINE-20261106.md)。
+
 ## 实际验证
 
 | 阶段 | 实际结果与边界 |

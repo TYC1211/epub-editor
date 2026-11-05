@@ -28,9 +28,23 @@ async function api() {
   const first = path.join(dir, 'one.zip'), second = path.join(dir, 'two.zip'), output = path.join(dir, 'out.zip');
   await save(first, [['one.trace', a], ['resources/shared', shared]]);
   await save(second, [['two.trace', b], ['resources/shared', 'later duplicate']]);
-  const writerOptions = mode === 'slow-close' ? { fs: {
+  const writerOptions = mode === 'slow-close' || mode === 'shared-clock' ? { fs: {
     open: fs.open, write: fs.write, writev: fs.writev,
-    close(fd, callback) { setTimeout(() => fs.close(fd, callback), 700); },
+    close(fd, callback) {
+      if (mode === 'slow-close') { setTimeout(() => fs.close(fd, callback), 700); return; }
+      // Keep both output files open until both processes reach close.
+      const gate = process.env.EPUB_TRACE_ZIP_LOG + '.gate', deadline = performance.now() + 3000;
+      fs.writeFileSync(path.join(gate, String(process.pid)), '');
+      function waitForPeer() {
+        if (fs.readdirSync(gate).length === 2) { fs.close(fd, callback); return; }
+        if (performance.now() >= deadline) {
+          fs.close(fd, error => callback(error || new Error('Timed out waiting for peer ZIP writer')));
+          return;
+        }
+        setTimeout(waitForPeer, 10);
+      }
+      waitForPeer();
+    },
   } } : undefined;
   const zip = new yazl.ZipFile(), seen = new Set(), out = fs.createWriteStream(output, writerOptions);
   const done = new Promise((resolve, reject) => { out.on('close', resolve); out.on('error', reject); zip.on('error', reject); });
@@ -123,11 +137,11 @@ async function retainedFailure() {
   else if (mode === 'link-failure') {
     fs.linkSync = () => { const error = new Error('controlled cross-device link failure'); error.code = 'EXDEV'; throw error; };
     result = await api();
-  } else result = mode === 'api' || mode === 'slow-close' ? await api() : await sink(mode === 'error');
+  } else result = mode === 'api' || mode === 'slow-close' || mode === 'shared-clock' ? await api() : await sink(mode === 'error');
   console.log(JSON.stringify(result));
 })().catch(error => { console.error(error); process.exitCode = 1; });
 `;
-interface Event { phase: string; zipID: string | null; pid: number; inputBytes: number; outputBytes: number;
+interface Event { phase: string; zipID: string | null; pid: number; inputBytes: number; outputBytes: number; observedAtEpochMs: number;
   wallElapsedMs: number; processCpuUserMicros: number; processCpuSystemMicros: number; targetPath?: string; name?: string; error?: string;
   sourcePath?: string; preservedPath?: string; code?: string; writerBytes?: number; outputEnded?: boolean; writerFinished?: boolean }
 interface Report { loadedBefore: boolean; outputBytes: number; outputHash: string; inputBytes: number; contents: Record<string, string> }
@@ -166,6 +180,32 @@ it('observes two current ZIP reader inputs without changing payload, CRC or fina
     expect(event.wallElapsedMs).toBeGreaterThanOrEqual(0);
     expect(event.processCpuUserMicros).toBeGreaterThanOrEqual(0); expect(event.processCpuSystemMicros).toBeGreaterThanOrEqual(0);
   }
+});
+it('aligns overlapping ZIP timelines from separate processes in a shared log', async () => {
+  const log = join(artifacts, 'shared-clock.jsonl'), labels = ['clock-first', 'clock-second'];
+  mkdirSync(log + '.gate');
+  const startedAt = Date.now();
+  const results = await Promise.all(labels.map(label => run(label, 'shared-clock', log)));
+  const finishedAt = Date.now(), events = entries(log);
+  for (const { report } of results) expect(report).toEqual({ ...baseline, loadedBefore: true });
+  for (const event of events) {
+    expect(Number.isFinite(event.observedAtEpochMs)).toBe(true);
+    expect(event.observedAtEpochMs).toBeGreaterThanOrEqual(startedAt - 5);
+    expect(event.observedAtEpochMs).toBeLessThanOrEqual(finishedAt + 5);
+  }
+  const windows = labels.map(label => {
+    const binding = events.find(e => e.phase === 'output-bind' && e.targetPath === join(artifacts, label, 'out.zip'))!;
+    expect(binding).toBeDefined();
+    const zip = events.filter(e => e.zipID === binding.zipID), close = zip.find(e => e.phase === 'writer-close')!;
+    expect(close).toMatchObject({ inputBytes: baseline.inputBytes, outputBytes: baseline.outputBytes });
+    for (const event of zip) {
+      expect(event.observedAtEpochMs - binding.observedAtEpochMs).toBeCloseTo(event.wallElapsedMs - binding.wallElapsedMs, 2);
+    }
+    return { binding, close };
+  });
+  expect(new Set(windows.map(({ binding }) => binding.pid)).size).toBe(2);
+  expect(Math.max(...windows.map(({ binding }) => binding.observedAtEpochMs)))
+    .toBeLessThan(Math.min(...windows.map(({ close }) => close.observedAtEpochMs)));
 });
 it('reports periodic progress while a real writable is held and then finishes normally', async () => {
   const log = join(artifacts, 'slow.jsonl'), result = await run('slow', 'slow', log);

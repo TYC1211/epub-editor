@@ -1,14 +1,26 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 
-test('the opt-in probe records a controlled warning stack across reloads without recording content', async ({ page }, info) => {
+test('the opt-in probe records a controlled warning stack across reloads without recording content', async ({ page, browserName }, info) => {
   const logFile = info.config.metadata.renderWarningLog as string;
+  const isChromium = browserName === 'chromium';
   const pageIDs: string[] = [];
   const errors: string[] = [];
   page.on('console', message => {
     if (message.text().startsWith('[epub-render-probe-page] ')) pageIDs.push(message.text().split(' ').at(-1)!);
     if (message.type() === 'error') errors.push(message.text());
   });
+  if (isChromium) {
+    await page.addInitScript(() => {
+      const originalError = console.error;
+      console.error = (...args: unknown[]) => {
+        if (args[1] === 'ProbeParent' && args[2] === 'ProbeChild') {
+          window.dispatchEvent(new CustomEvent('probe:controlled-warning-forwarded', { detail: Error.stackTraceLimit }));
+        }
+        Reflect.apply(originalError, console, args);
+      };
+    });
+  }
   await page.goto('/?private-query=do-not-record#private-fragment');
   await expect(page.getByText('预览已同步', { exact: true })).toBeVisible();
   await expect.poll(() => pageIDs.length).toBe(1);
@@ -30,20 +42,48 @@ test('the opt-in probe records a controlled warning stack across reloads without
       });
     }
   }, pageIDs[0]);
-  await page.evaluate(() => {
+  const limits = await page.evaluate(isChromium => {
     // This is a monitoring self-check, not a natural React failure.
     function emitControlledWarning() {
       console.error('Cannot update a component (`%s`) while rendering a different component (`%s`).',
         'ProbeParent', 'ProbeChild', { privateContent: 'do-not-record-book-or-draft' });
     }
-    emitControlledWarning();
-  });
+    function descendToWarning(depth: number) {
+      if (depth === 0) emitControlledWarning();
+      else descendToWarning(depth - 1);
+    }
+    function startControlledWarning() {
+      descendToWarning(14);
+    }
+    if (!isChromium) {
+      startControlledWarning();
+      return;
+    }
+    const previousLimit = Error.stackTraceLimit;
+    let forwardedLimit: number | undefined;
+    const recordForwardedLimit = (event: Event) => {
+      forwardedLimit = (event as CustomEvent<number>).detail;
+    };
+    window.addEventListener('probe:controlled-warning-forwarded', recordForwardedLimit);
+    try {
+      Error.stackTraceLimit = 10;
+      startControlledWarning();
+      return { forwardedLimit, restoredLimit: Error.stackTraceLimit };
+    } finally {
+      Error.stackTraceLimit = previousLimit;
+      window.removeEventListener('probe:controlled-warning-forwarded', recordForwardedLimit);
+    }
+  }, isChromium);
   await expect.poll(async () => (await events()).filter(entry => entry.event === 'epub:render-warning').length).toBe(1);
   const warning = (await events()).find(entry => entry.event === 'epub:render-warning');
   expect(warning.data.components).toEqual(['ProbeParent', 'ProbeChild']);
   expect(warning.data.userAgent).toBe(userAgent);
   expect(warning.data.stack).toContain('/__epub_render_probe__.js');
   expect(warning.data.stack).toContain('emitControlledWarning');
+  if (isChromium) {
+    expect(warning.data.stack).toContain('startControlledWarning');
+    expect(limits).toEqual({ forwardedLimit: 10, restoredLimit: 10 });
+  }
   expect(warning.data.url).toBe('http://127.0.0.1:5176/');
   expect(await readFile(logFile, 'utf8')).not.toMatch(/private-query|private-fragment|do-not-record/);
   expect(errors.filter(message => message.includes('Cannot update a component'))).toHaveLength(1);

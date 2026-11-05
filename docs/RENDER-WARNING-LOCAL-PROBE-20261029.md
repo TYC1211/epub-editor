@@ -21,6 +21,8 @@ npm run test:diagnostics
 
 [独立 Vite 配置](../vite.diagnostics.config.ts) 只用于主动诊断，[插件](../scripts/render-warning-probe.ts) 仅在 serve 模式生效；普通 `npm run dev` 与 `npm run build` 不引入它。诊断通过已有本机开发连接传递，不上传 GitHub，也不注入书内 iframe。连接中断、页面关闭或写盘失败可能漏收；它是取证工具，不是全部晚到消息的可靠交付保证。
 
+2026-11-06 补充：第四十二轮扩展受支持浏览器的深层警告调用栈，转发前恢复帧数设置，16,384 字符上限继续生效。旧版反证与三引擎自检见 [深层调用记录](RENDER-WARNING-STACK-DEPTH-20261106.md)。
+
 ## 本轮验证范围
 
 | 阶段 | 实际结果与边界 |

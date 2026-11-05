@@ -18,7 +18,18 @@ if (window === window.parent) {
   const originalError = console.error;
   console.error = (...args) => {
     const warning = typeof args[0] === 'string' && args[0].includes('Cannot update a component');
-    const stack = warning ? new Error('epub-render-warning-stack').stack : undefined;
+    let stack;
+    if (warning) {
+      try {
+        const limit = Object.getOwnPropertyDescriptor(Error, 'stackTraceLimit');
+        const expand = limit?.writable && Number.isFinite(limit.value) && limit.value > 0 && limit.value < 40;
+        if (expand) Error.stackTraceLimit = 40;
+        try { stack = new Error('epub-render-warning-stack').stack; }
+        finally { if (expand) Error.stackTraceLimit = limit.value; }
+      } catch {
+        // A custom stack formatter must not interrupt console forwarding.
+      }
+    }
     Reflect.apply(originalError, console, args);
     if (warning) send('epub:render-warning', { ...context(),
       components: args.slice(1, 3).filter(value => typeof value === 'string' && /^[\w.$-]{1,100}$/.test(value)),

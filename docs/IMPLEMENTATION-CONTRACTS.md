@@ -164,6 +164,8 @@ CSS展开及导入二次解析：sanitizeCss累计处理次数/源码字符超64
 
 异步项目切换（2026-10-31）：projectReplacementAllowed 复用源码实时／阅读即时检查；attachOrigin 在入口及身份／匹配／恢复返回后判定，整个 null 中止调用者，origin:null 的身份失败回退仍允许内存编辑。最终激活及直接恢复前再次判定；拒绝不新增后续确认／身份错误、不重放，低层替换和删除完成后的清理不变，已保存草稿不回撤。它是各准入点的输入保护而非全过程取消令牌，验证范围见 [第三十六轮记录](PROJECT-REPLACE-ASYNC-COMPOSITION-ACCEPTANCE.md)。
 
+检查结果与修改清单（2026-11-06）：两类文件行共用 openIssue，调用 switchFile 及改变搜索定位或窄屏视图设置前复用实时源码和阅读输入检查。拒绝后无需清理或重放，原有普通导航和未提交编辑停用规则继续适用。验证见 [第五十轮记录](BOOK-ISSUE-COMPOSITION-ACCEPTANCE.md)。
+
 窄屏视图按钮（2026-11-06）：两个显式切换共用源码显示入口的即时判断，在视图或提示变更之前检查 busy、源码 compositionStarted 与阅读组合 ref。状态提交后按钮停用，结束不重放。非组合时继续保留未提交阅读文字的提示，查询输入不加入门禁。验证见 [第四十九轮记录](MOBILE-VIEW-COMPOSITION-ACCEPTANCE.md)。
 
 源码显示输入（2026-10-31）：字号、自动换行、空白标记在 setter 前统一检查 busy／原组合状态及当前源码 compositionStarted／阅读即时 ref；拒绝不写状态或延迟重放，查询输入不纳入这三个控件的门禁。CodeMirror compartment、默认值、文档／选区／历史不改；源码与阅读受控事件、查询正向和实际显示断言见 [第三十八轮记录](SOURCE-DISPLAY-COMPOSITION-ACCEPTANCE.md)。

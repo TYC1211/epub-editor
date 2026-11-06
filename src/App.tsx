@@ -802,7 +802,7 @@ export default function App() {
   }
 
   function openIssue(issue: BookIssue) {
-    if (!canOpenIssue(issue) || busy || composing || readingComposing) return;
+    if (!canOpenIssue(issue) || !sourceDisplayChangeAllowed()) return;
     if (edit) { setNotice('请先完成或取消文字编辑，再打开检查文件。'); return; }
     setSearchTarget(null); switchFile(issue.path); setMobileView('code');
   }

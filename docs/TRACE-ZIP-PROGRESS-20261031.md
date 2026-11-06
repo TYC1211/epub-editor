@@ -30,6 +30,8 @@ npx playwright test --config=playwright.production.config.ts tests/browser/edito
 
 2026-11-06 第四十四轮补充：新记录含 observedAtEpochMs，与 wallElapsedMs 复用同一次采样。按 pid／zipID 区分事件，Unix 毫秒用于同机对齐。时间口径、文件追加顺序与两个 worker 的验证见 [跨进程时间轴](TRACE-ZIP-TIMELINE-20261106.md)。
 
+2026-11-06 第四十六轮补充：进度行按需记录 writerNeedDrain 和字节模式的 writerBufferedBytes。采样只反映当前流状态，字段口径及受控检查见 [写入待写状态](TRACE-ZIP-WRITER-PRESSURE-20261106.md)。
+
 ## 实际验证
 
 | 阶段 | 实际结果与边界 |

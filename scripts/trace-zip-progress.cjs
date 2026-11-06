@@ -146,7 +146,11 @@ function install(logFile) {
           state.timer = setInterval(() => {
             try {
               if (!usable || destination.closed) { stop(); return; }
+              const { writableNeedDrain, writableLength, writableObjectMode } = destination;
               record('progress', state, { targetPath, outputEnded: state.outputEnded, writerFinished: destination.writableFinished === true,
+                ...(typeof writableNeedDrain === 'boolean' ? { writerNeedDrain: writableNeedDrain } : {}),
+                ...(writableObjectMode === false && Number.isSafeInteger(writableLength) && writableLength >= 0
+                  ? { writerBufferedBytes: writableLength } : {}),
                 ...(typeof destination.bytesWritten === 'number' ? { writerBytes: destination.bytesWritten } : {}) });
             } catch (error) { stop(); record('unsupported', state, { reason: errorText(error) }); }
           }, 250);

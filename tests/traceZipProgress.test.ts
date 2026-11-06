@@ -143,7 +143,8 @@ async function retainedFailure() {
 `;
 interface Event { phase: string; zipID: string | null; pid: number; inputBytes: number; outputBytes: number; observedAtEpochMs: number;
   wallElapsedMs: number; processCpuUserMicros: number; processCpuSystemMicros: number; targetPath?: string; name?: string; error?: string;
-  sourcePath?: string; preservedPath?: string; code?: string; writerBytes?: number; outputEnded?: boolean; writerFinished?: boolean }
+  sourcePath?: string; preservedPath?: string; code?: string; writerBytes?: number; outputEnded?: boolean; writerFinished?: boolean;
+  writerNeedDrain?: boolean; writerBufferedBytes?: number }
 interface Report { loadedBefore: boolean; outputBytes: number; outputHash: string; inputBytes: number; contents: Record<string, string> }
 let baseline: Report;
 function entries(log: string): Event[] { return readFileSync(log, 'utf8').trim().split('\n').map(line => JSON.parse(line)); }
@@ -213,6 +214,8 @@ it('reports periodic progress while a real writable is held and then finishes no
   const events = entries(log), progress = events.find(e => e.phase === 'progress')!;
   expect(progress).toBeDefined(); expect(progress.wallElapsedMs).toBeGreaterThanOrEqual(200);
   expect(progress.outputBytes).toBeGreaterThan(0);
+  expect(progress.writerNeedDrain).toBe(true);
+  expect(progress.writerBufferedBytes).toBeGreaterThan(0);
   expect(events.findIndex(e => e.phase === 'progress')).toBeLessThan(events.findIndex(e => e.phase === 'writer-finish'));
 });
 it('reports progress after a file writer finishes until the file closes', async () => {
@@ -227,6 +230,7 @@ it('reports progress after a file writer finishes until the file closes', async 
   const progress = zip.slice(finish + 1, close).find(e => e.phase === 'progress');
   expect(progress, 'progress between writer finish and close').toMatchObject({
     outputEnded: true, writerFinished: true, writerBytes: baseline.outputBytes,
+    writerNeedDrain: false, writerBufferedBytes: 0,
   });
   expect(zip.slice(close + 1).some(e => e.phase === 'progress')).toBe(false);
 });

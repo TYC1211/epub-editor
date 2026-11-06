@@ -387,7 +387,7 @@ export default function App() {
 
   function runSourceHistory(direction: 'undo' | 'redo') {
     const view = editor.current?.view;
-    if (!view || busy || composing || readingComposing || view.compositionStarted || view.state.readOnly) return;
+    if (!view || busy || composing || readingComposing || readingComposingNow.current || view.compositionStarted || view.state.readOnly) return;
     const depth = direction === 'undo' ? undoDepth(view.state) : redoDepth(view.state);
     if (!depth) return;
     const changed = direction === 'undo' ? undo(view) : redo(view);

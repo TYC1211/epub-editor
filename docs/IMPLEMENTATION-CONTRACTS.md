@@ -164,6 +164,8 @@ CSS展开及导入二次解析：sanitizeCss累计处理次数/源码字符超64
 
 异步项目切换（2026-10-31）：projectReplacementAllowed 复用源码实时／阅读即时检查；attachOrigin 在入口及身份／匹配／恢复返回后判定，整个 null 中止调用者，origin:null 的身份失败回退仍允许内存编辑。最终激活及直接恢复前再次判定；拒绝不新增后续确认／身份错误、不重放，低层替换和删除完成后的清理不变，已保存草稿不回撤。它是各准入点的输入保护而非全过程取消令牌，验证范围见 [第三十六轮记录](PROJECT-REPLACE-ASYNC-COMPOSITION-ACCEPTANCE.md)。
 
+源码工具栏历史（2026-11-06）在执行撤销／重做前检查忙碌、源码 `compositionStarted`、阅读组合 ref 和只读状态。拒绝发生在源码或历史变更之前，组合结束后不重放。普通未提交阅读文字仍保留，显式操作若改变源码，原有版本校验会提示过期。验证见 [第五十三轮记录](SOURCE-HISTORY-COMPOSITION-ACCEPTANCE.md)。
+
 桌面分隔条（2026-11-06）复用源码显示入口的实时准入，检查忙碌、源码 `compositionStarted` 与阅读组合 ref。键盘和双击在写入比例前判断，受阻的主指针按下会阻止默认聚焦。当前指针移动、松手、失去捕获时若准入被拒绝，取消拖动并还原起始比例。`disabled` 继续负责可访问性状态和停用后的取消。验证见 [第五十二轮记录](SPLIT-LAYOUT-COMPOSITION-ACCEPTANCE.md)。
 
 文件选择入口（2026-11-06）：顶部 EPUB／XHTML 按钮与应用对话框共用实时输入检查，处理忙碌和源码、阅读文字、查询组合。放行时同步点击原文件 input，拒绝后无需补发。选中后的 change 仍由原项目替换准入处理。验证见 [第五十一轮记录](FILE-PICKER-COMPOSITION-ACCEPTANCE.md)。

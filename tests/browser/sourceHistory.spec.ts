@@ -197,6 +197,45 @@ test('composition pauses buttons and source undo preserves uncommitted reading t
   expect(await backup(page)).toBe(original.replace(firstText, editedText));
 });
 
+for (const direction of ['undo', 'redo'] as const) test(`same-task reading composition blocks source ${direction}`, async ({ page }) => {
+  const editedText = '第一次已提交文字', nextText = '第二次已提交文字', pending = '尚未提交的中文😀文字';
+  const edited = original.replace(firstText, editedText);
+  const code = page.locator('.cm-content');
+  const version = page.locator('.pane-footer > span').last(), stale = page.locator('#reading-edit-stale');
+  await importSource(page);
+  await editText(page, firstText, editedText); await editText(page, editedText, nextText);
+  await undo(page).click(); await history(page, 1, 1);
+  await frame(page).getByText(secondText, { exact: true }).click();
+  await page.getByRole('button', { name: '编辑文字', exact: true }).click();
+  const input = page.getByLabel('编辑段落文字');
+  await input.fill(pending); await expect(input).toBeFocused();
+  await expect(code).toContainText(editedText); await expect(version).toHaveText(/\bv3$/); await expect(stale).toBeEmpty();
+
+  const label = direction === 'undo' ? '撤销' : '重做';
+  const wasEnabled = await input.evaluate((element, label) => {
+    const button = document.querySelector<HTMLButtonElement>(`.code-pane button[aria-label="${label}"]`)!;
+    element.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    const enabled = !button.disabled;
+    button.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    return enabled;
+  }, label);
+  expect(wasEnabled).toBe(true);
+  await expect(version).toHaveText(/\bv3$/); await expect(code).toContainText(editedText);
+  await history(page, 1, 1, true);
+  await expect(input).toBeFocused(); await expect(input).toHaveValue(pending); await expect(stale).toBeEmpty();
+
+  await input.dispatchEvent('compositionend'); await history(page, 1, 1);
+  await expect(version).toHaveText(/\bv3$/); await expect(code).toContainText(editedText);
+  await expect(input).toBeFocused(); await expect(input).toHaveValue(pending); await expect(stale).toBeEmpty();
+  expect(await backup(page)).toBe(edited);
+
+  await (direction === 'undo' ? undo(page) : redo(page)).click();
+  await history(page, direction === 'undo' ? 0 : 2, direction === 'undo' ? 2 : 0);
+  await expect(version).toHaveText(/\bv4$/);
+  await expect(input).toHaveValue(pending); await expect(stale).toContainText('编辑基准已过期');
+  expect(await backup(page)).toBe(direction === 'undo' ? original : original.replace(firstText, nextText));
+});
+
 test('invalid source remains undoable and importing a new document resets the previous history', async ({ page }) => {
   await importSource(page); await setSource(page, '<broken'); await history(page, 1, 0);
   await expect(page.getByText('源码暂时无法解析', { exact: true })).toBeVisible();

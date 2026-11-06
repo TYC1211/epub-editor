@@ -80,6 +80,8 @@
 
 第五十轮构建与正式包 21 次专项通过。bookIssueComposition 新两项、checks 三项和 changes 两项完整运行，每引擎 7 项。旧 Chromium 两个文件入口的视图状态反证见 [第五十轮记录](BOOK-ISSUE-COMPOSITION-ACCEPTANCE.md)。未跑全量、大资源或真实 IME。
 
+第五十一轮构建及正式包 36 次专项通过。每引擎 filePickerComposition 三项、dialogComposition 本地草稿三项、projectReplacementComposition 直接文件两项、projectImportComposition 迟发文件读取两项、editor 与 epub 各一项。旧 Chromium 三种输入的请求反证见 [第五十一轮记录](FILE-PICKER-COMPOSITION-ACCEPTANCE.md)。未跑全量、大资源或真实 IME。
+
 下列命令均在仓库根目录运行。先确认所验证的执行代码和范围。第十二轮监测与 120 次专项通过，但全量轨迹诊断 959 通过／7 超时、自然警告仍待定位，见 [第十二轮记录](RENDER-WARNING-DIAGNOSTICS-20261029.md)。第十一轮补齐浏览器后完整开发三引擎 966 次自动断言通过，日志仍有待定位的渲染警告，见 [第十一轮记录](DEVELOPMENT-ACCEPTANCE-20261028.md)。第九轮完整单元 454 项、完整生产三引擎 966 次通过；第十轮 35 项 Python 自测及九类固定输出的独立复验通过，范围见 [第十轮记录](EXPORT-VERIFICATION-20261028.md)，历史失败仍保留，结果见 [项目进展](PROJECT-STATUS.md)；执行命令本身不代表通过。完整、专项、开发、生产、顺序诊断和人工验收分别记录，不叠加为覆盖数量。
 
 ## 常用命令

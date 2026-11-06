@@ -332,8 +332,16 @@ export default function App() {
     setMobileView(view);
   }
 
+  function dialogOpeningAllowed() {
+    return !dialogOpeningBlocked && !readingComposingNow.current && !searchComposingNow.current && !editor.current?.view.compositionStarted;
+  }
+
+  function openFilePicker(input: HTMLInputElement | null) {
+    if (dialogOpeningAllowed()) input?.click();
+  }
+
   function openDialog(target: 'contents' | 'info' | 'drafts' | 'comparison') {
-    if (dialogOpeningBlocked || readingComposingNow.current || searchComposingNow.current || editor.current?.view.compositionStarted) return;
+    if (!dialogOpeningAllowed()) return;
     if (target === 'contents') setContentsOpen(true);
     else if (target === 'info') setBookInfoOpen(true);
     else if (target === 'drafts') { offeredRecovery.current = true; setDraftPanelOpen(true); }
@@ -908,8 +916,8 @@ export default function App() {
         {book && <button disabled={dialogOpeningBlocked} onClick={() => openDialog('contents')}>书籍目录</button>}
         {book && <button disabled={dialogOpeningBlocked} onClick={() => openDialog('info')}>书籍信息</button>}
         <button disabled={dialogOpeningBlocked} onClick={() => openDialog('drafts')}>本地草稿</button>
-        <button disabled={busy} onClick={() => epubInput.current?.click()}>打开 EPUB</button>
-        <button disabled={busy} onClick={() => fileInput.current?.click()}>打开 XHTML</button>
+        <button disabled={dialogOpeningBlocked} onClick={() => openFilePicker(epubInput.current)}>打开 EPUB</button>
+        <button disabled={dialogOpeningBlocked} onClick={() => openFilePicker(fileInput.current)}>打开 XHTML</button>
         <button className="primary" disabled={!synced || !!edit || busy} onClick={() => void download()}>{book ? '导出 EPUB' : '下载 XHTML'} <span aria-hidden="true">↓</span></button>
         <input ref={epubInput} type="file" accept=".epub" hidden aria-label="选择 EPUB 文件"
           onChange={event => { const file = event.target.files?.[0]; if (file) void openEpub(file); event.target.value = ''; }} />

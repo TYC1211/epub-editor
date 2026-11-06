@@ -10,7 +10,7 @@ const reading = (page: Page) => page.frameLocator('iframe[title="阅读预览"]'
 const undo = (page: Page) => page.getByRole('button', { name: '撤销', exact: true });
 const redo = (page: Page) => page.getByRole('button', { name: '重做', exact: true });
 const warnings = new WeakMap<Page, string[]>(), errors = new WeakMap<Page, string[]>();
-type SelectionProbe = Window & { holdReadingSelection?: boolean; heldReadingSelection?: MessageEvent };
+type SelectionProbe = Window & { holdReadingSelection?: boolean; heldReadingSelection?: MessageEvent; composeOnReadingSelection?: string };
 test.beforeEach(async ({ page }) => {
   warnings.set(page, await captureRenderWarnings(page));
   const failures: string[] = []; errors.set(page, failures);
@@ -19,11 +19,16 @@ test.beforeEach(async ({ page }) => {
     if (window !== window.parent) return;
     const state = window as SelectionProbe; state.holdReadingSelection = true;
     window.addEventListener('message', event => {
-      if (!state.holdReadingSelection || event.origin !== 'null' || event.data?.type !== 'select') return;
+      if ((!state.holdReadingSelection && !state.composeOnReadingSelection) || event.origin !== 'null' || event.data?.type !== 'select') return;
       const frame = document.querySelector<HTMLIFrameElement>('.reading-frame');
       const channel = frame?.srcdoc.match(/nonce="([a-f0-9]{48})"/)?.[1];
       if (!frame || event.source !== frame.contentWindow || !channel || event.data.channel !== channel) return;
-      state.heldReadingSelection = event; event.stopImmediatePropagation();
+      if (state.composeOnReadingSelection === event.data.id) {
+        state.composeOnReadingSelection = undefined;
+        document.querySelector('#paragraph-text')!.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+      } else if (state.holdReadingSelection) {
+        state.heldReadingSelection = event; event.stopImmediatePropagation();
+      }
     }, true);
   });
 });
@@ -113,4 +118,43 @@ test(`${action} selection rejects same-task source composition without moving th
   await undo(page).click(); await ready(page); expect(await backup(page)).toBe(source);
   await expect(undo(page).locator('.history-count')).toHaveText('0');
   await expect(redo(page).locator('.history-count')).toHaveText('1');
+});
+
+test('same-paragraph preview selection cannot move the source caret during reading composition', async ({ page }) => {
+  await openWithRedo(page);
+  const paragraph = reading(page).locator('#caret');
+  const paragraphId = await paragraph.getAttribute('data-source-node');
+  expect(paragraphId).toBeTruthy();
+  await page.getByRole('button', { name: '编辑文字', exact: true }).click();
+  const input = page.getByLabel('编辑段落文字'), pending = '尚未提交的中文😀文字';
+  await input.fill(pending);
+  const code = page.locator('.cm-content'), cursor = page.getByRole('button', { name: '源码光标位置' });
+  await code.press('ControlOrMeta+End'); await expect(cursor).toHaveText('第 9 行 · 第 8 列');
+  await input.focus();
+  const complete = page.getByRole('button', { name: '完成编辑', exact: true });
+  await expect(complete).toBeEnabled();
+  const before = await snapshot(page);
+
+  await page.evaluate(id => {
+    const state = window as SelectionProbe;
+    state.holdReadingSelection = false;
+    state.composeOnReadingSelection = id;
+  }, paragraphId!);
+  // The native frame message starts composition in the capture listener,
+  // then continues to the app's original listener without redispatch.
+  await paragraph.evaluate((element: HTMLElement) => element.click());
+  await expect(complete).toBeDisabled();
+  await expect(cursor).toHaveText(before.cursor!);
+  await expect.poll(() => snapshot(page)).toEqual(before);
+  await expect(input).toBeFocused(); await expect(input).toHaveValue(pending);
+
+  await input.dispatchEvent('compositionend'); await expect(complete).toBeEnabled();
+  await expect.poll(() => snapshot(page)).toEqual(before);
+  await expect(input).toBeFocused(); await expect(input).toHaveValue(pending);
+
+  await paragraph.click();
+  await expect(cursor).toContainText('第 5 行');
+  await expect(page.getByLabel('源码选区统计', { exact: true })).toContainText('选区 ');
+  await expect(paragraph).toHaveAttribute('data-selected', 'true');
+  await expect(input).toHaveValue(pending);
 });

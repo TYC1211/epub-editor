@@ -409,7 +409,7 @@ export default function App() {
   }
 
   function selectNode(id: string, locateCode = true) {
-    if (editor.current?.view.compositionStarted) return false;
+    if (readingComposing || readingComposingNow.current || editor.current?.view.compositionStarted) return false;
     if (isCss) { setNotice('当前正在编辑 CSS。请切回章节后定位或修改段落文字。'); return false; }
     if (edit && id !== edit.id) {
       setNotice('请先完成或取消当前文字编辑，再选择其他段落。');

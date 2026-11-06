@@ -28,6 +28,8 @@
 
 源码组合期间的阅读选中（2026-10-29）：locateHeading 在清除导航状态及切换视图前检查实时 compositionStarted；selectNode 在选中或定位前返回 false。拒绝的阅读点击沿用原接受确认规则，不确认高亮或自动重放；原窗口／频道认证保持不变。大纲、延迟阅读消息和窄屏验证见 [第十七轮记录](READING-SELECTION-COMPOSITION-ACCEPTANCE.md)。
 
+阅读文字组合期间的段落选中（2026-11-06）在 `selectNode` 入口同时检查已提交的组合状态和即时 ref。在源码定位、段落选择和提示前拒绝，包括正在编辑的同一段落。拒绝沿用原预览确认规则，组合结束后可重新点击。验证见 [第五十五轮记录](READING-RESELECT-COMPOSITION-ACCEPTANCE.md)。
+
 书内切换与初始选区（2026-10-29）：switchFile 在替换编辑器前检查实时 compositionStarted；stepChapter／navigateContents 在清状态、切视图或关闭目录前也拒绝。初始选区仅由文档激活、缓存文件切换或草稿恢复设置，不从持续更新的实时选区初始化另一个文档；新文档用零位置，缓存 EditorState 与保存选区沿用原语义。相关失败、修复及范围见 [第十九轮记录](FILE-SWITCH-COMPOSITION-ACCEPTANCE.md)。
 
 源码组合期间的搜索定位（2026-10-30）：locateSearchHit 在设置目标、切文件或切视图前检查实时 compositionStarted 并返回 false。搜索面板只在接受时更新活动结果；拒绝的动作不在组合结束后自动重放。搜索框自身组合输入保护与扫描规则不变，见 [第二十轮记录](SEARCH-SOURCE-COMPOSITION-ACCEPTANCE.md)。

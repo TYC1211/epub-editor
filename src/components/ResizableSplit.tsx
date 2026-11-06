@@ -3,11 +3,12 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 interface Props {
   view: 'code' | 'reading';
   disabled: boolean;
+  canResize: () => boolean;
   children: [ReactNode, ReactNode];
 }
 const constrain = (value: number) => Math.round(Math.max(30, Math.min(70, value)) * 10) / 10;
 
-export default function ResizableSplit({ view, disabled, children }: Props) {
+export default function ResizableSplit({ view, disabled, canResize, children }: Props) {
   const [percent, setPercent] = useState(50);
   const [dragging, setDragging] = useState(false);
   const separator = useRef<HTMLDivElement>(null);
@@ -37,7 +38,9 @@ export default function ResizableSplit({ view, disabled, children }: Props) {
       aria-valuemin={30} aria-valuemax={70} aria-valuenow={percent} aria-valuetext={`源码 ${percent}%，阅读 ${Math.round((100 - percent) * 10) / 10}%`}
       aria-disabled={disabled} tabIndex={disabled ? -1 : 0} title="拖动调整宽度；左右方向键调整，Home/End 到边界，Enter 恢复等宽，Esc 取消拖动"
       onPointerDown={event => {
-        if (disabled || event.button !== 0 || !event.isPrimary || drag.current) return;
+        if (event.button !== 0 || !event.isPrimary) return;
+        if (!canResize()) { event.preventDefault(); return; }
+        if (drag.current) return;
         const width = event.currentTarget.parentElement!.clientWidth - event.currentTarget.offsetWidth;
         if (width <= 0) return;
         event.preventDefault(); event.currentTarget.focus();
@@ -47,15 +50,17 @@ export default function ResizableSplit({ view, disabled, children }: Props) {
       }}
       onPointerMove={event => {
         const current = drag.current;
-        if (current?.pointer === event.pointerId) setPercent(constrain(current.initial + (event.clientX - current.x) / current.width * 100));
+        if (current?.pointer !== event.pointerId) return;
+        if (!canResize()) { finish(true); return; }
+        setPercent(constrain(current.initial + (event.clientX - current.x) / current.width * 100));
       }}
-      onPointerUp={event => { if (drag.current?.pointer === event.pointerId) finish(); }}
+      onPointerUp={event => { if (drag.current?.pointer === event.pointerId) finish(!canResize()); }}
       onPointerCancel={event => { if (drag.current?.pointer === event.pointerId) finish(true); }}
-      onLostPointerCapture={() => finish()}
-      onDoubleClick={() => { if (!disabled && !drag.current) setPercent(50); }}
+      onLostPointerCapture={event => { if (drag.current?.pointer === event.pointerId) finish(!canResize()); }}
+      onDoubleClick={() => { if (canResize() && !drag.current) setPercent(50); }}
       onKeyDown={event => {
         if (event.key === 'Escape' && drag.current) { event.preventDefault(); finish(true); return; }
-        if (disabled || drag.current || event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+        if (!canResize() || drag.current || event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
         const step = event.shiftKey ? 10 : 2;
         if (event.key === 'ArrowLeft') setPercent(value => constrain(value - step));
         else if (event.key === 'ArrowRight') setPercent(value => constrain(value + step));

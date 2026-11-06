@@ -987,7 +987,7 @@ export default function App() {
           <button aria-pressed={mobileView === 'code'} disabled={busy || composing || readingComposing} onClick={() => switchMobileView('code')}>代码</button>
           <button aria-pressed={mobileView === 'reading'} disabled={busy || composing || readingComposing} onClick={() => switchMobileView('reading')}>阅读</button>
         </div>
-        <ResizableSplit view={mobileView} disabled={busy || composing || readingComposing}>
+        <ResizableSplit view={mobileView} disabled={busy || composing || readingComposing} canResize={sourceDisplayChangeAllowed}>
           <section className="code-pane" aria-label="代码视图">
             <div className="pane-header"><div><span className="pane-symbol">〈/〉</span><h2>代码视图</h2><span className="pane-meta">{isCss ? 'CSS' : 'XHTML'}</span></div>
               <div className="history-actions">

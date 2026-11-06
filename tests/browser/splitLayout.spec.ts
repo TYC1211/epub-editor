@@ -103,3 +103,67 @@ test('composition disables resizing and narrow layout retains single-view switch
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.setViewportSize({ width: 1280, height: 720 }); await ratio(page, 70);
 });
+
+test('same-task source composition blocks the separator keyboard command', async ({ page }) => {
+  await page.goto('/'); await ratio(page, 50);
+  const code = page.locator('.cm-content');
+  await code.focus();
+  const disabled = await code.evaluate(element => {
+    const handle = document.querySelector('.pane-separator')!;
+    element.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    const disabled = handle.getAttribute('aria-disabled');
+    handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', isComposing: false, bubbles: true, cancelable: true }));
+    return disabled;
+  });
+  expect(disabled).toBe('false');
+  await expect(separator(page)).toHaveAttribute('aria-disabled', 'true'); await ratio(page, 50);
+  await code.dispatchEvent('compositionend');
+  await expect(separator(page)).toHaveAttribute('aria-disabled', 'false'); await ratio(page, 50);
+  await separator(page).press('End'); await ratio(page, 70);
+});
+
+test('same-task reading composition blocks a double-click reset and retains pending text', async ({ page }) => {
+  await page.goto('/');
+  await separator(page).press('Shift+ArrowRight'); await ratio(page, 60);
+  await page.frameLocator('iframe[title="阅读预览"]').getByText('一本书的修改，可以从一个词开始。', { exact: true }).click();
+  await page.getByRole('button', { name: '编辑文字', exact: true }).click();
+  const input = page.getByLabel('编辑段落文字'), pending = '尚未提交的中文😀文字';
+  await input.fill(pending);
+  const disabled = await input.evaluate(element => {
+    const handle = document.querySelector('.pane-separator')!;
+    element.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    const disabled = handle.getAttribute('aria-disabled');
+    handle.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true, detail: 2 }));
+    return disabled;
+  });
+  expect(disabled).toBe('false');
+  await expect(separator(page)).toHaveAttribute('aria-disabled', 'true'); await ratio(page, 60);
+  await expect(input).toBeFocused(); await expect(input).toHaveValue(pending);
+  await input.dispatchEvent('compositionend');
+  await expect(separator(page)).toHaveAttribute('aria-disabled', 'false'); await ratio(page, 60);
+  await separator(page).dblclick(); await ratio(page, 50);
+  await expect(input).toHaveValue(pending);
+});
+
+test('same-task pointer release cancels an active drag when source composition starts', async ({ page }) => {
+  await page.goto('/'); await ratio(page, 50);
+  const point = await dragStart(page);
+  await page.mouse.move(point.x + 300, point.y); await ratio(page, 70);
+  await expect(page.locator('.split-drag-shield')).toBeVisible();
+  const code = page.locator('.cm-content');
+  await code.focus();
+  const beforeRelease = await separator(page).evaluate((handle, pointerId) => {
+    document.querySelector('.cm-content')!.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    const state = { disabled: handle.getAttribute('aria-disabled'), captured: handle.hasPointerCapture(pointerId) };
+    handle.dispatchEvent(new PointerEvent('pointerup', { pointerId, pointerType: 'mouse', isPrimary: true, bubbles: true }));
+    return state;
+  }, point.pointerId);
+  await page.mouse.up();
+  expect(beforeRelease).toEqual({ disabled: 'false', captured: true });
+  await expect(separator(page)).toHaveAttribute('aria-disabled', 'true'); await ratio(page, 50);
+  await expect(page.locator('.split-drag-shield')).toHaveCount(0);
+  await code.dispatchEvent('compositionend');
+  await expect(separator(page)).toHaveAttribute('aria-disabled', 'false'); await ratio(page, 50);
+  const retry = await dragStart(page);
+  await page.mouse.move(retry.x + 300, retry.y); await page.mouse.up(); await ratio(page, 70);
+});

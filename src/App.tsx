@@ -326,6 +326,12 @@ export default function App() {
     return !busy && !composing && !readingComposing && !readingComposingNow.current && !editor.current?.view.compositionStarted;
   }
 
+  function switchMobileView(view: 'code' | 'reading') {
+    if (!sourceDisplayChangeAllowed()) return;
+    if (view === 'code' && edit) { setNotice('请先完成或取消文字编辑。'); return; }
+    setMobileView(view);
+  }
+
   function openDialog(target: 'contents' | 'info' | 'drafts' | 'comparison') {
     if (dialogOpeningBlocked || readingComposingNow.current || searchComposingNow.current || editor.current?.view.compositionStarted) return;
     if (target === 'contents') setContentsOpen(true);
@@ -970,11 +976,8 @@ export default function App() {
               title="打开相关文件源码" onClick={() => openIssue(issue)}>{issue.path}</button> : <strong>{issue.path}<small>（当前不可编辑）</small></strong>} — {issue.message}</p>)}
         </section>}
         <div className="mobile-tabs" aria-label="切换编辑视图">
-          <button aria-pressed={mobileView === 'code'} onClick={() => {
-            if (edit) { setNotice('请先完成或取消文字编辑。'); return; }
-            setMobileView('code');
-          }}>代码</button>
-          <button aria-pressed={mobileView === 'reading'} onClick={() => setMobileView('reading')}>阅读</button>
+          <button aria-pressed={mobileView === 'code'} disabled={busy || composing || readingComposing} onClick={() => switchMobileView('code')}>代码</button>
+          <button aria-pressed={mobileView === 'reading'} disabled={busy || composing || readingComposing} onClick={() => switchMobileView('reading')}>阅读</button>
         </div>
         <ResizableSplit view={mobileView} disabled={busy || composing || readingComposing}>
           <section className="code-pane" aria-label="代码视图">

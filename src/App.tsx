@@ -493,7 +493,7 @@ export default function App() {
   }
 
   function startEdit() {
-    if (!synced || isCss || busy || !selectedNode?.editable || !preview) return;
+    if (!synced || isCss || busy || !selectedNode?.editable || !preview || editor.current?.view.compositionStarted) return;
     setEdit({ id: selectedNode.id, chapter: preview.chapter, text: selectedNode.text });
     setNotice('');
   }

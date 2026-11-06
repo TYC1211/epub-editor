@@ -22,6 +22,8 @@
 
 源码结构工具即时输入（2026-10-29）：App 的加粗／强调、移除格式、拆分／合并、上下移动和类型转换在生成补丁前读取当前 CodeMirror compositionStarted；拒绝整个命令，保留源码、选区与历史，不在 void patch 层静默吞掉修改，也不排队重放。React composing 继续驱动原界面；八动作事件级反证与恢复范围见 [第十五轮记录](SOURCE-STRUCTURE-COMPOSITION-ACCEPTANCE.md)。
 
+开启阅读文字编辑（2026-11-06）在创建编辑状态前读取当前 CodeMirror `compositionStarted`。受阻时不打开文字框，也不触发其自动聚焦。界面仍按预览同步状态停用按钮，组合结束后需要显式点击。验证见 [第五十四轮记录](READING-EDIT-OPENING-COMPOSITION-ACCEPTANCE.md)。
+
 源码组合期间的阅读提交（2026-10-29）：共享 commitEdit 在补丁校验及关闭编辑之前额外读取当前 CodeMirror compositionStarted，统一保护按钮和 Ctrl／Meta+Enter，有变化和无变化文字都保留。不改变过期基准、键盘识别或 patch 语义；组合结束后不自动重放，正常无变化提交仍不新增历史或清 redo。六场景及原用例筛选范围见 [第十六轮记录](READING-SOURCE-COMPOSITION-ACCEPTANCE.md)。
 
 源码组合期间的阅读选中（2026-10-29）：locateHeading 在清除导航状态及切换视图前检查实时 compositionStarted；selectNode 在选中或定位前返回 false。拒绝的阅读点击沿用原接受确认规则，不确认高亮或自动重放；原窗口／频道认证保持不变。大纲、延迟阅读消息和窄屏验证见 [第十七轮记录](READING-SELECTION-COMPOSITION-ACCEPTANCE.md)。

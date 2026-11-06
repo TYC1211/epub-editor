@@ -34,6 +34,15 @@ async function ready(page: Page, branchText: string) {
   await expect(page.locator('.sync-badge')).toHaveText('预览已同步');
   await expect(page.locator('.reading-frame')).toHaveAttribute('aria-busy', 'false');
 }
+async function openWithRedo(page: Page) {
+  await page.goto('/');
+  await page.getByLabel('选择 XHTML 文件').setInputFiles({ name: 'reading-source-composition.xhtml', mimeType: 'application/xhtml+xml', buffer: Buffer.from(source) });
+  await ready(page, '分支原文');
+  await page.locator('.cm-content').focus(); await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.insertText(branch);
+  await ready(page, '分支改文'); await undo(page).click(); await ready(page, '分支原文');
+  await expect(undo(page).locator('.history-count')).toHaveText('0'); await expect(redo(page).locator('.history-count')).toHaveText('1');
+  expect(await backup(page)).toBe(source);
+}
 async function editReading(page: Page, text: string) {
   await reading(page).locator('#pending-target').click();
   await page.getByRole('button', { name: '编辑文字', exact: true }).click();
@@ -55,16 +64,43 @@ async function snapshot(page: Page) {
   };
 }
 
+test('reading edit opening rejects same-task source composition without moving focus or losing redo', async ({ page }) => {
+  await openWithRedo(page);
+  const paragraph = reading(page).locator('#pending-target');
+  const code = page.locator('.cm-content'), edit = page.getByRole('button', { name: '编辑文字', exact: true });
+  await paragraph.click(); await expect(paragraph).toHaveAttribute('data-selected', 'true');
+  await code.press('ArrowRight');
+  await expect(page.getByLabel('源码选区统计', { exact: true })).toContainText('未选择源码');
+  await expect(code).toBeFocused(); await expect(edit).toBeEnabled(); await expect(input(page)).toHaveCount(0);
+  const before = await snapshot(page);
+
+  const wasEnabled = await code.evaluate(element => {
+    const button = document.querySelector<HTMLButtonElement>('.selection-bar .block-actions button')!;
+    element.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    const enabled = !button.disabled;
+    button.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    return enabled;
+  });
+  expect(wasEnabled).toBe(true);
+  await expect(page.getByRole('button', { name: '跳转行', exact: true })).toBeDisabled();
+  await expect(input(page)).toHaveCount(0); await expect(edit).toBeDisabled();
+  await expect(code).toBeFocused(); await expect(paragraph).toHaveAttribute('data-selected', 'true');
+  await expect.poll(() => snapshot(page)).toEqual(before);
+
+  await code.dispatchEvent('compositionend'); await expect(edit).toBeEnabled();
+  await expect(input(page)).toHaveCount(0); await expect(code).toBeFocused();
+  await expect(paragraph).toHaveAttribute('data-selected', 'true'); await expect.poll(() => snapshot(page)).toEqual(before);
+
+  await edit.click(); await expect(input(page)).toBeFocused(); await expect(input(page)).toHaveValue(original);
+  await input(page).fill(pending); await completeReading(page, 'button'); await expect(input(page)).toHaveCount(0);
+  await expect(paragraph).toHaveText(pending);
+  expect(await backup(page)).toBe(source.replace(original, '保留待提交😀 &amp; 月'));
+});
+
 for (const kind of ['changed', 'no-op'] as const) for (const action of ['button', 'ControlEnter', 'MetaEnter'] as const)
 test(`${kind} reading completion via ${action} rejects same-task source composition without losing pending text or redo`, async ({ page }) => {
   const text = kind === 'changed' ? pending : original;
-  await page.goto('/');
-  await page.getByLabel('选择 XHTML 文件').setInputFiles({ name: 'reading-source-composition.xhtml', mimeType: 'application/xhtml+xml', buffer: Buffer.from(source) });
-  await ready(page, '分支原文');
-  await page.locator('.cm-content').focus(); await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.insertText(branch);
-  await ready(page, '分支改文'); await undo(page).click(); await ready(page, '分支原文');
-  await expect(undo(page).locator('.history-count')).toHaveText('0'); await expect(redo(page).locator('.history-count')).toHaveText('1');
-  expect(await backup(page)).toBe(source);
+  await openWithRedo(page);
   await editReading(page, text);
   // Collapse the reading-selected source range before modelling a source IME.
   // A multi-line selection could itself be deleted by CodeMirror compositionstart.

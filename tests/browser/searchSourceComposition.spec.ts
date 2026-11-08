@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { chapterOne, createFixture, paths } from '../fixtures/book';
 import { captureRenderWarnings } from './renderWarnings';
+import { installSourceBackupProbe, readSourceBackupProbe, sourceBackupProbeEnabled } from './sourceBackupProbe';
 
 type Action = 'result' | 'next' | 'previous' | 'mobile-result';
 type Probe = Window & { originalEditor?: Element };
@@ -13,10 +14,15 @@ const counter = (page: Page) => page.locator('.search-navigation span');
 const warnings = new WeakMap<Page, string[]>(), errors = new WeakMap<Page, string[]>();
 test.beforeEach(async ({ page }) => {
   warnings.set(page, await captureRenderWarnings(page));
+  await installSourceBackupProbe(page);
   const failures: string[] = []; errors.set(page, failures);
   page.on('pageerror', error => failures.push(error.stack ?? error.message));
 });
 test.afterEach(async ({ page }, info) => {
+  if (sourceBackupProbeEnabled) {
+    const records = await readSourceBackupProbe(page).catch(() => null);
+    if (records) await info.attach('source-backup-probe', { body: JSON.stringify(records, null, 2), contentType: 'application/json' });
+  }
   const captured = warnings.get(page)!;
   if (captured.length) await info.attach('preview-render-warnings', { body: captured.join('\n'), contentType: 'text/plain' });
   expect(captured).toEqual([]); expect(errors.get(page)).toEqual([]);
@@ -100,7 +106,10 @@ test(`${action} rejects same-task source composition without accepting or replay
   expect(await backup(page)).toBe(chapterOne);
   await redo(page).click(); await expect(reading(page).getByText('第一章的改动文字。', { exact: true })).toHaveCount(1);
   expect(await backup(page)).toBe(branch);
-  await undo(page).click(); expect(await backup(page)).toBe(chapterOne);
+  await undo(page).click();
+  // The restored chapter adds a search result above the source toolbar.
+  await expect(page.locator('.search-results button')).toHaveCount(2);
+  expect(await backup(page)).toBe(chapterOne);
   await expect(undo(page).locator('.history-count')).toHaveText('0');
   await expect(redo(page).locator('.history-count')).toHaveText('1');
 });

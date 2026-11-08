@@ -3,6 +3,7 @@ import type { BookProject } from './epub';
 import { budgetPreviewResources, createCssBudget, previewCss, sanitizeCss, sanitizeInlineStyle, type BookResources } from './resources';
 import { resolveBookReference } from './paths';
 
+const xmlNamespace = 'http://www.w3.org/XML/1998/namespace';
 const allowed = new Set(['html', 'body', 'article', 'section', 'nav', 'div', 'p', 'h1', 'h2', 'h3',
   'h4', 'h5', 'h6', 'span', 'strong', 'em', 'b', 'i', 'u', 's', 'small', 'sup', 'sub',
   'blockquote', 'ul', 'ol', 'li', 'dl', 'dt', 'dd', 'br', 'hr', 'pre', 'code', 'a',
@@ -22,7 +23,7 @@ export function buildPreviewReport(chapter: Chapter, context?: PreviewContext): 
   const xml = new DOMParser().parseFromString(chapter.source, 'application/xhtml+xml');
   if (xml.querySelector('parsererror')) throw new Error('浏览器无法解析当前 XHTML。');
   const sourceElements = [xml.documentElement, ...xml.documentElement.querySelectorAll('*')];
-  if (context && sourceElements.some(element => element.hasAttributeNS('http://www.w3.org/XML/1998/namespace', 'base'))) {
+  if (context && sourceElements.some(element => element.hasAttributeNS(xmlNamespace, 'base'))) {
     throw new Error('当前章节使用 xml:base，暂只支持源码编辑，不提供可能错误的资源预览。');
   }
   if (sourceElements.length !== chapter.nodes.length) throw new Error('预览节点与源码映射不一致。');
@@ -55,7 +56,9 @@ export function buildPreviewReport(chapter: Chapter, context?: PreviewContext): 
     target.dataset.sourceNode = mapped.id;
     if (['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'].includes(mapped.name)) target.dataset.locatable = 'true';
     if (element.getAttribute('dir') === 'rtl') target.dir = 'rtl';
-    for (const attribute of ['class', 'id', 'lang', 'title', 'alt']) {
+    const id = element.getAttributeNS(null, 'id') ?? element.getAttributeNS(xmlNamespace, 'id');
+    if (id !== null) target.id = id;
+    for (const attribute of ['class', 'lang', 'title', 'alt']) {
       if (element.hasAttribute(attribute)) target.setAttribute(attribute, element.getAttribute(attribute)!);
     }
     if (context) {

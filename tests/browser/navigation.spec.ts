@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { createFixture, navigation, paths } from '../fixtures/book';
+import { chapterTwo, createFixture, navigation, paths } from '../fixtures/book';
 
 test('sidebar directory opens the target chapter and anchor', async ({ page }) => {
   await page.goto('/');
@@ -7,6 +7,36 @@ test('sidebar directory opens the target chapter and anchor', async ({ page }) =
   await page.locator('.sidebar').getByRole('navigation', { name: '书籍目录' }).getByRole('button', { name: '第二章', exact: true }).click();
   await expect(page.frameLocator('iframe').getByText('第二章的原始文字。', { exact: true })).toBeVisible();
   await expect(page.frameLocator('iframe').locator('[data-selected]')).toHaveText('第二章 · 保留原文');
+});
+
+test('an accepted xml:id link scrolls to and selects its offscreen chapter target', async ({ page }) => {
+  const padding = '<p>目标前的正文。</p>'.repeat(40);
+  const destination = chapterTwo.replace('<body>', `<body>${padding}`).replace('id="second"', 'xml:id="second"');
+  await page.goto('/');
+  await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'xml-id-link.epub', mimeType: 'application/epub+zip',
+    buffer: Buffer.from(await createFixture({ [paths.two]: destination })) });
+  const frame = page.frameLocator('iframe[title="阅读预览"]');
+  const link = frame.getByText('前往第二章', { exact: true });
+  await expect(link).toBeVisible();
+  await page.getByRole('button', { name: '检查书籍', exact: true }).click();
+  await expect(page.locator('.check-title')).toContainText('基础检查通过（不代替 EPUBCheck）');
+  await page.getByRole('button', { name: '关闭检查', exact: true }).click();
+
+  const applicationUrl = page.url();
+  await link.click();
+  await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.two);
+  const target = frame.getByRole('heading', { name: '第二章 · 保留原文', exact: true });
+  await expect(target).toBeVisible();
+  expect(await target.evaluate(element => element.getBoundingClientRect().top + window.scrollY > window.innerHeight)).toBe(true);
+  await expect.poll(() => target.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  await expect.poll(() => target.evaluate(element => {
+    const rect = element.getBoundingClientRect();
+    return rect.top >= 0 && rect.bottom <= window.innerHeight;
+  })).toBe(true);
+  await expect(target).toHaveAttribute('data-selected', 'true');
+  await expect(page.locator('.cm-content')).toContainText('xml:id="second"');
+  await expect(page.locator('.modified')).toHaveCount(0);
+  await expect(page).toHaveURL(applicationUrl);
 });
 
 test('mobile directory shows nested headings and jumps without changing the book', async ({ page }) => {

@@ -142,6 +142,7 @@ export default function App() {
   const resources = useMemo(() => book ? createBookResources(book) : null, [book?.originalEntries]);
   useEffect(() => () => resources?.dispose(), [resources]);
   const editor = useRef<EditorHandle | null>(null);
+  const locatedSearchTarget = useRef<{ hit: SearchHit; editorKey: number; doc: EditorState['doc'] } | null>(null);
   const sourceCursorToSync = useRef<{ editorKey: number; offset: number } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
@@ -197,10 +198,27 @@ export default function App() {
     observedDrafts.current.has(draftSession.id) && !localDrafts.drafts.some(draft => draft.id === draftSession.id));
   const storageError = identityError || persistence.message || localDrafts.error;
   useEffect(() => {
-    if (!searchTarget || filename !== searchTarget.path || !editor.current) return;
-    if (source !== searchTarget.source) { setNotice('搜索结果已过期，请重新选择最新结果。'); setSearchTarget(null); return; }
-    editor.current.locate(searchTarget.from, searchTarget.to);
-    if (synced && searchTarget.nodeId) setSelected(searchTarget.nodeId);
+    if (!searchTarget) { locatedSearchTarget.current = null; return; }
+    if (filename !== searchTarget.path) { setSearchTarget(null); return; }
+    const handle = editor.current;
+    if (!handle) return;
+    const { doc } = handle.view.state;
+    const located = locatedSearchTarget.current?.hit === searchTarget ? locatedSearchTarget.current : null;
+    if (source !== searchTarget.source || (!located && doc.toString() !== searchTarget.source)) {
+      setNotice('搜索结果已过期，请重新选择最新结果。'); setSearchTarget(null); return;
+    }
+    if (!located) {
+      locatedSearchTarget.current = { hit: searchTarget, editorKey, doc };
+      sourceCursorToSync.current = null;
+      handle.locate(searchTarget.from, searchTarget.to);
+    } else if (located.editorKey !== editorKey || located.doc !== doc) {
+      setSearchTarget(null); return;
+    }
+    // Preview synchronization may highlight the result, but must not move the source selection again.
+    const { ranges, main } = handle.view.state.selection;
+    if (synced && searchTarget.nodeId && ranges.length === 1 && main.anchor === searchTarget.from && main.head === searchTarget.to) {
+      setSelected(searchTarget.nodeId);
+    }
     if (synced || error || !searchTarget.nodeId) setSearchTarget(null);
   }, [searchTarget, filename, source, synced, error, editorKey]);
 
@@ -794,7 +812,7 @@ export default function App() {
     const current = hit.path === filename ? source : book ? bookText(book, hit.path) : '';
     if (current !== hit.source) { setNotice('搜索结果已过期，请等待更新后重试。'); return false; }
     if (hit.path !== filename) switchFile(hit.path);
-    setFragment(''); setSearchTarget(hit); setMobileView('code');
+    setFragment(''); setSearchTarget({ ...hit }); setMobileView('code');
     return true;
   }
 

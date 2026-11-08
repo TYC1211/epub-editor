@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { createFixture, paths } from '../fixtures/book';
+import { chapterTwo, createFixture, paths } from '../fixtures/book';
 
 const query = (page: Page) => page.getByLabel('搜索内容');
 const hits = (page: Page) => page.locator('.search-results button');
@@ -34,6 +34,53 @@ test('search navigation wraps across chapters, follows clicked results and prese
   await hits(page).first().click(); await expect(counter(page)).toHaveText('1 / 2');
   await next(page).click(); await expect(counter(page)).toHaveText('2 / 2');
   await previous(page).click(); await expect(counter(page)).toHaveText('1 / 2');
+  await expect(page.locator('.modified')).toHaveCount(0);
+});
+
+test('a delayed cross-chapter search preview preserves the newer source caret', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'search-caret.epub', mimeType: 'application/epub+zip', buffer: Buffer.from(await createFixture()) });
+  await expect(reading(page).getByText('第一章的原始文字。', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '全书搜索', exact: true }).click();
+  await query(page).fill('原始文字');
+  await expect(hits(page)).toHaveCount(2);
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 1000));
+
+  const chapterHit = hits(page).filter({ hasText: paths.two });
+  const cursor = page.getByRole('button', { name: '源码光标位置' });
+  const selection = page.getByLabel('源码选区统计', { exact: true });
+  const hitSource = '<p>第二章的原始文字。</p>';
+  const cursorAt = (offset: number) => {
+    const lines = chapterTwo.slice(0, offset).split('\n');
+    return `第 ${lines.length} 行 · 第 ${lines.at(-1)!.length + 1} 列`;
+  };
+  const hitCursor = cursorAt(chapterTwo.indexOf(hitSource) + hitSource.length);
+  const endCursor = cursorAt(chapterTwo.length);
+  await chapterHit.click();
+  await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.two);
+  await expect(page.locator('.sync-badge')).toHaveText('等待同步');
+  await expect(page.locator('.reading-frame')).toHaveCount(0);
+  await expect(cursor).toHaveText(hitCursor);
+  await expect(selection).toHaveText(`选区 ${hitSource.length} UTF-16 · 1 行`);
+
+  await page.locator('.cm-content').press('ControlOrMeta+End');
+  await expect(cursor).toHaveText(endCursor);
+  await expect(selection).toHaveText('未选择源码');
+  await page.clock.runFor(300);
+  const paragraph = reading(page).getByText('第二章的原始文字。', { exact: true });
+  await expect(paragraph).toBeVisible();
+  await expect(page.locator('.reading-frame')).toHaveAttribute('aria-busy', 'false');
+  await expect(cursor).toHaveText(endCursor);
+  await expect(selection).toHaveText('未选择源码');
+  // The newer caret is after </html>, so it has no corresponding reading block.
+  await expect(reading(page).locator('[data-selected]')).toHaveCount(0);
+
+  await chapterHit.click();
+  await expect(cursor).toHaveText(hitCursor);
+  await expect(selection).toHaveText(`选区 ${hitSource.length} UTF-16 · 1 行`);
+  await expect(paragraph).toHaveAttribute('data-selected', 'true');
+  await expect(page.getByRole('button', { name: '撤销', exact: true })).toBeDisabled();
   await expect(page.locator('.modified')).toHaveCount(0);
 });
 

@@ -10,6 +10,7 @@ export default function SearchPanel({ files, focusKey, disabled, onComposition, 
   const resultList = useRef<HTMLDivElement>(null);
   useEffect(() => { input.current?.focus(); }, [focusKey]);
   const [query, setQuery] = useState('');
+  const hasQuery = !!query.trim();
   const [caseSensitive, setCaseSensitive] = useState(false);
   const [sourceMode, setSourceMode] = useState(false);
   const [scope, setScope] = useState('');
@@ -56,7 +57,7 @@ export default function SearchPanel({ files, focusKey, disabled, onComposition, 
     if (blocked) return;
     locate(activeIndex < 0 ? direction === 1 ? 0 : report.hits.length - 1 : (activeIndex + direction + report.hits.length) % report.hits.length);
   }
-  return <section className="search-panel" aria-label="全书搜索结果">
+  return <section className="search-panel" aria-label="全书搜索结果" data-has-query={hasQuery || undefined}>
     <div className="search-controls"><input ref={input} autoFocus aria-label="搜索内容" placeholder="查找章节与目录文字…" maxLength={256} value={query} onChange={event => { setQuery(event.target.value); setActive(null); }}
       onCompositionStart={() => { composingNow.current = true; setComposing(true); onComposition(true); }} onCompositionEnd={() => { composingNow.current = false; setComposing(false); onComposition(false); }}
       onKeyDown={event => {
@@ -73,7 +74,7 @@ export default function SearchPanel({ files, focusKey, disabled, onComposition, 
       <label><input type="checkbox" checked={caseSensitive} disabled={composing} onChange={event => { if (composingNow.current) return; setCaseSensitive(event.target.checked); setActive(null); }} />区分大小写</label>
       <label><input type="checkbox" checked={sourceMode} disabled={composing} onChange={event => { if (composingNow.current) return; setSourceMode(event.target.checked); setActive(null); }} />源码模式</label>
       <button disabled={composing} onClick={() => { if (!composingNow.current) onClose(); }}>关闭搜索</button></div>
-    <p role="status">{pending ? '正在查找…' : !query.trim() ? '文字模式匹配段落，源码模式匹配整行；点击结果定位，不修改文件。' : `${report.hits.length} 个匹配${sourceMode ? '行' : '段落'}`} {report.truncated && '（结果/扫描大小达到限制，请缩小查询或选择单个文件）'}</p>
+    <p role="status">{pending ? '正在查找…' : !hasQuery ? '文字模式匹配段落，源码模式匹配整行；点击结果定位，不修改文件。' : `${report.hits.length} 个匹配${sourceMode ? '行' : '段落'}`} {report.truncated && '（结果/扫描大小达到限制，请缩小查询或选择单个文件）'}</p>
     <div className="search-navigation"><button disabled={blocked} onClick={() => step(-1)} title="搜索框内 Shift+Enter">上一结果</button>
       <span aria-live="polite">{activeIndex < 0 ? 0 : activeIndex + 1} / {report.hits.length}</span>
       <button disabled={blocked} onClick={() => step(1)} title="搜索框内 Enter">下一结果</button><small>搜索框内 Enter 下一处 · Shift+Enter 上一处</small></div>

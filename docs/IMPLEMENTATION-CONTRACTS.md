@@ -32,6 +32,8 @@
 
 跨章搜索定位（2026-11-08）为每次显式定位创建独立请求。源码范围只应用一次，预览就绪时按编辑器实例、CodeMirror 文档及单一选区核对阅读高亮。后续源码光标定位仍按原映射同步，切走目标文件会丢弃待处理请求。验证见 [第五十七轮记录](SEARCH-PREVIEW-CARET-ACCEPTANCE.md)。
 
+搜索面板高度（2026-11-09）由查询是否包含非空白字符决定。活动查询的高度为 `min(35dvh, 面板上限)`，桌面上限 320 像素，窄屏 190 像素。报告与说明可在面板内更新和滚动，待更新条目仍立即移除。验证见 [第五十九轮记录](SEARCH-PANEL-LAYOUT-ACCEPTANCE.md)。
+
 阅读文字组合期间的段落选中（2026-11-06）在 `selectNode` 入口同时检查已提交的组合状态和即时 ref。在源码定位、段落选择和提示前拒绝，包括正在编辑的同一段落。拒绝沿用原预览确认规则，组合结束后可重新点击。验证见 [第五十五轮记录](READING-RESELECT-COMPOSITION-ACCEPTANCE.md)。
 
 书内切换与初始选区（2026-10-29）：switchFile 在替换编辑器前检查实时 compositionStarted；stepChapter／navigateContents 在清状态、切视图或关闭目录前也拒绝。初始选区仅由文档激活、缓存文件切换或草稿恢复设置，不从持续更新的实时选区初始化另一个文档；新文档用零位置，缓存 EditorState 与保存选区沿用原语义。相关失败、修复及范围见 [第十九轮记录](FILE-SWITCH-COMPOSITION-ACCEPTANCE.md)。

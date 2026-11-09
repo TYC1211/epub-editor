@@ -16,6 +16,7 @@ type PreviewPayload =
   { type: 'ready' } |
   { type: 'position'; scroll: number; anchor: ReadingAnchor | null } |
   { type: 'select'; id: string; navigation?: string } |
+  { type: 'fragment-applied'; navigation: string } |
   { type: 'navigate'; href: string };
 export type PreviewEvent = PreviewPayload & { channel: string };
 export interface PreviewDocument { html: string; channel: string; nodes: Set<string>; links: Set<string> }
@@ -35,6 +36,7 @@ export function readPreviewEvent(event: Pick<MessageEvent, 'source' | 'origin' |
   if (data.type === 'position' && Number.isSafeInteger(data.scroll) && data.scroll! >= 0 && data.scroll! <= MAX_SCROLL && readingAnchor(data.anchor)) return data as PreviewEvent;
   if (data.type === 'select' && text(data.id, 128) && document.nodes.has(data.id) &&
     (data.navigation === undefined || text(data.navigation, 8192))) return data as PreviewEvent;
+  if (data.type === 'fragment-applied' && text(data.navigation, 8192)) return data as PreviewEvent;
   if (data.type === 'navigate' && text(data.href) && document.links.has(data.href)) return data as PreviewEvent;
   return null;
 }
@@ -112,6 +114,11 @@ function runPreviewBridge(resolveAnchor: typeof resolveReadingAnchor, channel: s
     const element = document.getElementById(fragment);
     if (!element) return;
     appliedNavigation = navigation;
+    if (element === document.documentElement || element === document.body) {
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      send({ type: 'fragment-applied', navigation });
+      return;
+    }
     element.scrollIntoView({ block: 'center' });
     if (element.dataset.sourceNode) send({ type: 'select', id: element.dataset.sourceNode, navigation });
   }

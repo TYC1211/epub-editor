@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { sample } from '../../src/sample';
 import { chapterOne, chapterTwo, createFixture, paths } from '../fixtures/book';
 
-type ProbeWindow = typeof window & { previousFrame?: HTMLIFrameElement; retiredSelect?: MessageEvent; heldCapture?: MessageEvent };
+type ProbeWindow = typeof window & { previousFrame?: HTMLIFrameElement; retiredSelect?: MessageEvent; heldCapture?: MessageEvent; reportedScroll?: number };
 const reading = (page: Page) => page.frameLocator('iframe[title="阅读预览"]');
 const failures = new WeakMap<Page, string[]>();
 test.beforeEach(({ page }) => {
@@ -159,6 +159,51 @@ test('a missing snapshot has one bounded metadata fallback and a later reply can
   expect(await backup(page)).toBe(source);
   await expect(page.getByRole('button', { name: '撤销', exact: true }).locator('.history-count')).toHaveText('1');
   await expect(page.getByRole('button', { name: '重做', exact: true })).toBeDisabled();
+});
+
+test('a completed body anchor stays applied when a preview rebuild falls back to its last ordinary position', async ({ page }) => {
+  const rows = Array.from({ length: 60 }, (_, index) => `<p id="fallback-row-${index}">回退位置段落 ${index}。</p>`);
+  const link = '<p><a href="#chapter-body">回到章节顶部</a></p>';
+  const content = [...rows.slice(0, 24), link, ...rows.slice(24)].join('');
+  const original = chapterOne.replace('<body>', '<body id="chapter-body">').replace('</body>', content + '</body>');
+  await page.goto('/');
+  await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'body-anchor-fallback.epub', mimeType: 'application/epub+zip',
+    buffer: Buffer.from(await createFixture({ [paths.one]: original })) });
+  const jump = reading(page).getByText('回到章节顶部', { exact: true });
+  const body = reading(page).locator('body');
+  await expect(jump).toBeVisible(); await ready(page);
+  await jump.evaluate(element => element.scrollIntoView({ block: 'center' }));
+  await expect.poll(() => body.evaluate(() => window.scrollY)).toBeGreaterThan(500);
+  await jump.click();
+  await expect.poll(() => body.evaluate(() => window.scrollY)).toBe(0);
+
+  await page.evaluate(() => {
+    const frame = document.querySelector<HTMLIFrameElement>('.reading-frame')!;
+    const source = frame.contentWindow;
+    const channel = frame.srcdoc.match(/nonce="([a-f0-9]{48})"/)?.[1];
+    if (!source || !channel) throw new Error('Current preview identity unavailable');
+    // Observe the ordinary message after the already registered App listener.
+    window.addEventListener('message', event => {
+      if (event.source !== source || event.origin !== 'null' || event.data?.channel !== channel || event.data.type !== 'position') return;
+      if (event.data.anchor?.block.id === 'fallback-row-35' && Number.isSafeInteger(event.data.scroll))
+        (window as ProbeWindow).reportedScroll = event.data.scroll;
+    });
+  });
+  const marker = reading(page).locator('#fallback-row-35');
+  const scroll = await marker.evaluate(element => {
+    window.scrollTo(0, element.getBoundingClientRect().top + window.scrollY + 8);
+    return Math.round(window.scrollY);
+  });
+  expect(scroll).toBeGreaterThan(500);
+  await expect.poll(() => page.evaluate(() => (window as ProbeWindow).reportedScroll)).toBe(scroll);
+  const top = await marker.evaluate(element => element.getBoundingClientRect().top);
+  await remember(page); await holdFirstCapture(page);
+  const source = original.replace('第一章的原始文字', '第一章的刷新文字');
+  await replaceSource(page, source);
+  await expect.poll(() => page.evaluate(() => !!(window as ProbeWindow).heldCapture)).toBe(true);
+  await expect(reading(page).getByText('第一章的刷新文字。', { exact: true })).toBeVisible(); await ready(page);
+  expect(await sameFrame(page)).toEqual({ same: false, previousConnected: false });
+  await expect.poll(() => marker.evaluate((element, previous) => Math.abs(element.getBoundingClientRect().top - previous), top)).toBeLessThan(2);
 });
 
 test('a chapter activation cancels a held old snapshot without losing the edited chapter or leaking its scroll into the next', async ({ page }) => {

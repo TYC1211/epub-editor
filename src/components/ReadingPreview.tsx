@@ -84,6 +84,12 @@ export default function ReadingPreview({ html, selected, onSelect, onNavigate, f
   useLayoutEffect(() => {
     loading.current = true;
     if (!document) return;
+    const recordNavigation = (navigation: string) => {
+      const current = callbacks.current;
+      if (navigation !== `${current.navigationKey ?? 0}:${current.fragment ?? ''}`) return false;
+      appliedNavigation.current = navigation;
+      return true;
+    };
     const receive = (event: MessageEvent) => {
       const message = readPreviewEvent(event, frame.current?.contentWindow, document);
       if (!message) return;
@@ -93,12 +99,10 @@ export default function ReadingPreview({ html, selected, onSelect, onNavigate, f
         loading.current = false;
         scroll.current = message.scroll; anchor.current = message.anchor;
         callbacks.current.onScroll?.(message.scroll);
+      } else if (message.type === 'fragment-applied') {
+        recordNavigation(message.navigation);
       } else if (message.type === 'select') {
-        if (message.navigation !== undefined) {
-          const current = callbacks.current;
-          if (message.navigation !== `${current.navigationKey ?? 0}:${current.fragment ?? ''}`) return;
-          appliedNavigation.current = message.navigation;
-        }
+        if (message.navigation !== undefined && !recordNavigation(message.navigation)) return;
         // The user already chose a visible block in this frame. A delayed
         // acceptance must not locate it again after subsequent manual scrolling.
         // Rejected clicks (for example during pending editing) stay unchanged.

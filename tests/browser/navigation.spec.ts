@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { chapterTwo, createFixture, navigation, paths } from '../fixtures/book';
+import { chapterOne, chapterTwo, createFixture, navigation, paths } from '../fixtures/book';
 
 test('sidebar directory opens the target chapter and anchor', async ({ page }) => {
   await page.goto('/');
@@ -63,6 +63,45 @@ test('internal navigation renders and locates an anchor inside main', async ({ p
     return window.scrollY > 0 && rect.top >= 0 && rect.bottom <= window.innerHeight;
   })).toBe(true);
   await expect(target).toHaveAttribute('data-selected', 'true');
+  await expect(page.locator('.modified')).toHaveCount(0);
+  await expect(page).toHaveURL(applicationUrl);
+});
+
+test('same-chapter root and body anchors return to the start of the preview', async ({ page }) => {
+  const rootId = '本章首页', bodyId = 'chapter-body';
+  const links = [
+    { href: `#${encodeURIComponent(rootId)}`, label: '返回文档开头' },
+    { href: `#${bodyId}`, label: '返回正文开头' },
+  ];
+  const ending = '<p>章节正文。</p>'.repeat(60) + links.map(({ href, label }) => `<p><a href="${href}">${label}</a></p>`).join('');
+  const chapter = chapterOne.replace('<html ', `<html xml:id="${rootId}" `)
+    .replace('<body>', `<body id="${bodyId}">`).replace('</body>', `${ending}</body>`);
+  await page.goto('/');
+  await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'chapter-start-links.epub', mimeType: 'application/epub+zip',
+    buffer: Buffer.from(await createFixture({ [paths.one]: chapter })) });
+  const frame = page.frameLocator('iframe[title="阅读预览"]');
+  await expect(frame.locator('html')).toHaveAttribute('data-preview-ready', 'true');
+  await page.getByRole('button', { name: '检查书籍', exact: true }).click();
+  await expect(page.locator('.check-title')).toContainText('基础检查通过（不代替 EPUBCheck）');
+  await page.getByRole('button', { name: '关闭检查', exact: true }).click();
+
+  const applicationUrl = page.url();
+  const heading = frame.locator('h1#start');
+  await heading.click();
+  await expect(heading).toHaveAttribute('data-selected', 'true');
+  const scroll = () => frame.locator('body').evaluate(() => window.scrollY);
+  const soft = expect.configure({ soft: true });
+  for (const { label } of links) {
+    const link = frame.getByText(label, { exact: true });
+    await link.scrollIntoViewIfNeeded();
+    await expect.poll(scroll).toBeGreaterThan(1000);
+    await link.click();
+    await soft.poll(scroll, { message: `${label}应将阅读预览滚回章首` }).toBe(0);
+    await expect(heading).toHaveAttribute('data-selected', 'true');
+  }
+  expect(await frame.locator('html').getAttribute('id')).toBe(rootId);
+  await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.one);
+  await expect(page.locator('.cm-content')).toContainText(`xml:id="${rootId}"`);
   await expect(page.locator('.modified')).toHaveCount(0);
   await expect(page).toHaveURL(applicationUrl);
 });

@@ -9,6 +9,11 @@ const allowed = new Set(['html', 'body', 'main', 'article', 'section', 'nav', 'd
   'blockquote', 'ul', 'ol', 'li', 'dl', 'dt', 'dd', 'br', 'hr', 'pre', 'code', 'a',
   'table', 'thead', 'tbody', 'tr', 'td', 'th', 'caption', 'img', 'figure', 'figcaption']);
 
+function copyId(source: Element, target: Element) {
+  const id = source.getAttributeNS(null, 'id') ?? source.getAttributeNS(xmlNamespace, 'id');
+  if (id !== null) target.id = id;
+}
+
 export interface PreviewContext { book: BookProject; path: string; resources: BookResources }
 export interface PreviewReport { html: string; unsupportedSvgCount: number }
 
@@ -56,8 +61,7 @@ export function buildPreviewReport(chapter: Chapter, context?: PreviewContext): 
     target.dataset.sourceNode = mapped.id;
     if (['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'].includes(mapped.name)) target.dataset.locatable = 'true';
     if (element.getAttribute('dir') === 'rtl') target.dir = 'rtl';
-    const id = element.getAttributeNS(null, 'id') ?? element.getAttributeNS(xmlNamespace, 'id');
-    if (id !== null) target.id = id;
+    copyId(element, target);
     for (const attribute of ['class', 'lang', 'title', 'alt']) {
       if (element.hasAttribute(attribute)) target.setAttribute(attribute, element.getAttribute(attribute)!);
     }
@@ -88,6 +92,7 @@ export function buildPreviewReport(chapter: Chapter, context?: PreviewContext): 
   const body = [...xml.documentElement.children].find(element => element.localName === 'body')!;
   const content = copy(body);
   if (content) doc.body.replaceWith(content);
+  copyId(xml.documentElement, doc.documentElement);
   for (const attr of ['class', 'lang', 'dir']) {
     if (xml.documentElement.hasAttribute(attr)) doc.documentElement.setAttribute(attr, xml.documentElement.getAttribute(attr)!);
   }

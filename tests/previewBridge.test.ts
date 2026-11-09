@@ -18,6 +18,15 @@ it('accepts only the current opaque frame and load channel', () => {
   expect(read({ ...position, channel: 'previous-load' })).toBeNull();
 });
 
+it('accepts a bounded fragment confirmation only from the current preview', () => {
+  const confirmation = { type: 'fragment-applied', channel: document.channel, navigation: '2:chapter-body' };
+  expect(read(confirmation)).toEqual(confirmation);
+  expect(read({ ...confirmation, channel: 'previous-load' })).toBeNull();
+  expect(read({ ...confirmation, navigation: 2 })).toBeNull();
+  expect(read({ ...confirmation, navigation: 'x'.repeat(8193) })).toBeNull();
+  expect(readPreviewEvent({ source: {} as Window, origin: 'null', data: confirmation }, target, document)).toBeNull();
+});
+
 function bridgeFixture(readyState = 'complete') {
   const handlers = new Map<string, (event?: unknown) => void>(), messages: unknown[] = [], located: string[] = [];
   const parent = { postMessage: (message: unknown) => messages.push(message) };

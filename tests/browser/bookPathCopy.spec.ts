@@ -6,6 +6,7 @@ import type { DraftOrigin, DraftRecord, DraftSummary } from '../../src/core/draf
 import { createZipNameBookFixture, nameSource, plainCss, plainCssPath, prefixCss, prefixCssEdited, prefixCssPath } from '../fixtures/zipNameIdentity';
 import { createVisibilityGroupsFixture, visibilityNote, visibilityPaths } from '../fixtures/filePathVisibility';
 import { chapterOne, chapterTwo, createFixture, paths } from '../fixtures/book';
+import { captureRenderProbePageIDs } from './renderWarnings';
 
 type CopyMode = 'copied' | 'denied' | 'throw' | 'pending';
 interface CopyHarness {
@@ -22,6 +23,7 @@ const reading = (page: Page) => page.frameLocator('iframe[title="阅读预览"]'
 const action = (page: Page, name: string) => page.locator('.history-actions').getByRole('button', { name, exact: true });
 const errors = new WeakMap<Page, string[]>();
 test.beforeEach(async ({ page }) => {
+  captureRenderProbePageIDs(page);
   const failures: string[] = []; errors.set(page, failures);
   page.on('pageerror', error => failures.push(error.stack ?? error.message));
   page.on('console', message => { if (/update listener:|Cannot update a component.*while rendering/.test(message.text())) failures.push(message.text()); });

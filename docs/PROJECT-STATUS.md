@@ -4,6 +4,8 @@
 
 ## 当前结论
 
+第六十一轮为现有渲染探针补上可选测试报告编号。复查 14 个 Firefox 历史候选，均通过（8.095 秒），15 个页面编号与就绪记录一一匹配。三引擎受控归属通过，ReadingPreview 和 BookInfo 的历史自然警告仍缺调用栈，见 [第六十一轮](RENDER-WARNING-TEST-CORRELATION-20261109.md)。
+
 第六十轮将第三十三轮的五个资源超时配对与一个 Chromium 对照放在同批执行，6 例均通过（81.350 秒）。实测六份最终轨迹共同写出 6.890 秒，最长 20.424 秒。六份最终 ZIP 与 18 份保留输入校验通过，历史全量超时原因仍待定位，见 [第六十轮](RESOURCE-TRACE-SIX-WORKERS-20261109.md)。
 
 第五十九轮为非空搜索预留固定面板空间，防止结果刷新移动下方的源码工具栏。旧 Firefox 复现备份按钮下移 77 像素。构建及正式包三引擎 48 次定向通过（25.629 秒），历史下载超时仍单独保留，见 [第五十九轮](SEARCH-PANEL-LAYOUT-ACCEPTANCE.md)。
@@ -131,6 +133,7 @@
 
 | 执行阶段 | 检查范围 | 实际结果 |
 | --- | --- | --- |
+| 第六十一轮 | Firefox 历史候选与渲染警告归属 | 14 项通过（8.095 秒），15 个页面编号匹配，3 项受控归属通过，0 条自然警告 |
 | 第六十轮 | 两个资源用例 × 三个引擎，同批六个 worker | 6 例通过（81.350 秒），6 份最终 ZIP 与 18 份输入校验通过，历史完整诊断结果仍保留 |
 | 第五十九轮 | 搜索面板、真实备份点击和窄屏 | 旧版两次复现 77 像素位移。构建及正式包三引擎 48 次定向通过（25.629 秒） |
 | 第五十八轮 | 备份点击、布局移动与下载通知 | 两次 Firefox 受控通过，三引擎默认专项 12 次和 Firefox 探针 4 次通过。原超时仍保留 |
@@ -208,7 +211,7 @@
 
 | 优先事项 | 完成标准 |
 | --- | --- |
-| 取得自然渲染警告的可靠调用栈 | 使用显式本机诊断入口，确认 ready 后取得页面编号、引擎、触发步骤与真实堆栈；第二十八轮补齐有界原始 UA 作为对应线索，实际引擎仍需执行环境确认，见 [上下文边界](RENDER-WARNING-BROWSER-CONTEXT-20261030.md)。第三十三轮完整诊断 ready 1,497／自然 warning 0，不能据未复现关闭此项。第三十五轮两份旧文件的有界 console 解析仍未匹配到目标警告，长行／尾行未解析，见 [范围](TRACE-LOCAL-PREFIX-OBSERVATION-20261031.md)。第四十二轮 [补齐深层栈捕获](RENDER-WARNING-STACK-DEPTH-20261106.md)，当前证据来自受控场景。ReadingPreview 与 BookInfo 分开核对，时间候选不作为归因证据；[入口用法](RENDER-WARNING-LOCAL-PROBE-20261029.md) |
+| 取得自然渲染警告的可靠调用栈 | 使用显式本机诊断入口，确认 ready 后取得页面编号、引擎、触发步骤与真实堆栈；第二十八轮补齐有界原始 UA 作为对应线索，实际引擎仍需执行环境确认，见 [上下文边界](RENDER-WARNING-BROWSER-CONTEXT-20261030.md)。第三十三轮完整诊断 ready 1,497／自然 warning 0，不能据未复现关闭此项。第三十五轮两份旧文件的有界 console 解析仍未匹配到目标警告，长行／尾行未解析，见 [范围](TRACE-LOCAL-PREFIX-OBSERVATION-20261031.md)。第四十二轮 [补齐深层栈捕获](RENDER-WARNING-STACK-DEPTH-20261106.md)，当前证据来自受控场景。第六十一轮 [补齐测试报告页面编号](RENDER-WARNING-TEST-CORRELATION-20261109.md)，14 个 Firefox 候选未复现自然警告。ReadingPreview 与 BookInfo 分开核对，时间候选不作为归因证据；[入口用法](RENDER-WARNING-LOCAL-PROBE-20261029.md) |
 | 调查最终轨迹合并耗时 | 第十四轮已核对独立 30 秒保存阶段与残缺 ZIP；第二十五轮补充五份 trace／两份 JPEG 的原始 local-header 候选分组，未验证条目链，见 [只读边界](SEARCH-OPTIONS-COMPOSITION-ACCEPTANCE.md)。第三十轮已交付 [显式进度观察器](TRACE-ZIP-PROGRESS-20261031.md) 并以小 worker 接入验证，第三十一轮已对一个原场景取得三引擎完整进度，合并约 12–13 秒；非历史完整并发，见 [本次边界](RESOURCE-MERGE-OBSERVATION-20261031.md)。第三十三轮完整运行再得 5 次保存失败，末次约 30 秒仍在处理 trace，15 个临时输入原路径已被清理，见 [实测与缺口](FULL-DEVELOPMENT-DIAGNOSTIC-20261031.md)。第三十四轮已补齐后续运行的 [显式输入留存](TRACE-ZIP-SOURCE-RETENTION-20261031.md)，小集成通过，旧 15 输入仍缺失。第三十五轮已将两份旧 JPEG 候选衔接到顺序验证的条目链，但整份 ZIP 仍残缺，未推定耗时原因，见 [校验边界](TRACE-LOCAL-PREFIX-OBSERVATION-20261031.md)。第三十七轮对第 31 轮一个完整快照定位到 97 组图片地址双字段重复，只证明所选帧的显式体积贡献，见 [统计与边界](TRACE-SNAPSHOT-CONTENT-20261031.md)。第四十轮的 [单条目离线回放](TRACE-MERGE-REPLAY-20261106.md) 测得重压缩的本机串行开销。第四十一轮 [补齐写完至文件关闭的进度采样](TRACE-ZIP-WRITER-CLOSE-20261106.md)。第四十三轮 [隔离并发回放](TRACE-MERGE-CONCURRENCY-20261106.md) 测得六并发时单条更慢，最慢 15.508 秒。第四十四轮 [补齐跨进程事件时间戳](TRACE-ZIP-TIMELINE-20261106.md)，两个小型 Chromium worker 的最终写出窗口可对齐。第四十五轮 [三个真实资源用例](RESOURCE-TRACE-TIMELINE-20261106.md) 取得实际写出重叠与 9 份原输入，历史六 workers 的并发条件仍待定位。第四十六轮 [补齐 drain 和待写字节采样](TRACE-ZIP-WRITER-PRESSURE-20261106.md)，该轮只有受控慢写证据。第四十七轮 [补测余下两个 CSS 配对](RESOURCE-TRACE-WRITER-PRESSURE-20261106.md)，真实双 worker 写出重叠时各样本间仍有写入推进。第四十八轮 [用保留输入同步离线合并](TRACE-MERGE-REAL-INPUT-REPLAY-20261106.md)，六并发时最长 17.985 秒，原浏览器及测试运行负载仍需取证。第六十轮 [同批六个浏览器 worker](RESOURCE-TRACE-SIX-WORKERS-20261109.md) 的最终写出共同重叠 6.890 秒、最长 20.424 秒，五个历史配对和一个对照均通过。继续查明合并为何未完成，保留原失败，不放宽时限／预算或用专项替代完整诊断 |
 
 第十一轮普通完整开发及先前指定证据副本事实保留；第十二轮完整诊断仍未通过，第三十三轮已执行上述完整开发诊断，未执行完整生产／单元或独立 EPUBCheck。默认按改动范围做定向检查，需要完整回归时提前说明，见 [测试与验证](TESTING.md)。上述根因仍待后续定位；工具自检或专项通过不自动将完整验收或人工待办改为完成。

@@ -23,6 +23,8 @@ npm run test:diagnostics
 
 2026-11-06 补充：第四十二轮扩展受支持浏览器的深层警告调用栈，转发前恢复帧数设置，16,384 字符上限继续生效。旧版反证与三引擎自检见 [深层调用记录](RENDER-WARNING-STACK-DEPTH-20261106.md)。
 
+2026-11-09 补充：运行接入测试助手的浏览器专项时，可设置 `EPUB_RENDER_PROBE_PAGE_IDS=1`，在 JSON 报告的每次测试结果中保留页面编号。只按同会话唯一用例和唯一就绪记录关联警告，见 [测试归属和 Firefox 复查](RENDER-WARNING-TEST-CORRELATION-20261109.md)。
+
 ## 本轮验证范围
 
 | 阶段 | 实际结果与边界 |

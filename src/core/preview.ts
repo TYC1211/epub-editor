@@ -4,7 +4,7 @@ import { budgetPreviewResources, createCssBudget, previewCss, sanitizeCss, sanit
 import { resolveBookReference } from './paths';
 
 const xmlNamespace = 'http://www.w3.org/XML/1998/namespace';
-const allowed = new Set(['html', 'body', 'article', 'section', 'nav', 'div', 'p', 'h1', 'h2', 'h3',
+const allowed = new Set(['html', 'body', 'main', 'article', 'section', 'nav', 'div', 'p', 'h1', 'h2', 'h3',
   'h4', 'h5', 'h6', 'span', 'strong', 'em', 'b', 'i', 'u', 's', 'small', 'sup', 'sub',
   'blockquote', 'ul', 'ol', 'li', 'dl', 'dt', 'dd', 'br', 'hr', 'pre', 'code', 'a',
   'table', 'thead', 'tbody', 'tr', 'td', 'th', 'caption', 'img', 'figure', 'figcaption']);

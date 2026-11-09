@@ -39,6 +39,34 @@ test('an accepted xml:id link scrolls to and selects its offscreen chapter targe
   await expect(page).toHaveURL(applicationUrl);
 });
 
+test('internal navigation renders and locates an anchor inside main', async ({ page }) => {
+  const padding = '<p>标题前的正文。</p>'.repeat(40);
+  const chapter = chapterTwo.replace('<body>', `<body><main id="chapter-main">${padding}`).replace('</body>', '</main></body>');
+  await page.goto('/');
+  await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'main-link.epub', mimeType: 'application/epub+zip',
+    buffer: Buffer.from(await createFixture({ [paths.two]: chapter })) });
+  const frame = page.frameLocator('iframe[title="阅读预览"]');
+  const applicationUrl = page.url();
+  await frame.getByText('前往第二章', { exact: true }).click();
+  await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.two);
+  await expect(page.locator('.cm-content')).toContainText('<main id="chapter-main">');
+  await expect(page.locator('.sync-badge')).toHaveText('预览已同步');
+  await expect(page.locator('.reading-frame')).toHaveAttribute('aria-busy', 'false');
+  const main = frame.locator('main#chapter-main');
+  await expect(main).toBeVisible();
+  await expect(main.getByText('第二章的原始文字。', { exact: true })).toBeVisible();
+  const target = main.locator('h1#second');
+  await expect(target).toHaveText('第二章 · 保留原文');
+  expect(await target.evaluate(element => element.getBoundingClientRect().top + window.scrollY > window.innerHeight)).toBe(true);
+  await expect.poll(() => target.evaluate(element => {
+    const rect = element.getBoundingClientRect();
+    return window.scrollY > 0 && rect.top >= 0 && rect.bottom <= window.innerHeight;
+  })).toBe(true);
+  await expect(target).toHaveAttribute('data-selected', 'true');
+  await expect(page.locator('.modified')).toHaveCount(0);
+  await expect(page).toHaveURL(applicationUrl);
+});
+
 test('mobile directory shows nested headings and jumps without changing the book', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 }); await page.goto('/');
   const nested = navigation.replace('<li><a href="Text/one.xhtml#start">第一章</a></li>', '<li><span>第一部</span><ol><li><a href="Text/one.xhtml#start">第一章</a></li></ol></li>');

@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
+import { captureRenderProbePageIDs } from '../browser/renderWarnings';
 
 test('the opt-in probe records a controlled warning stack across reloads without recording content', async ({ page, browserName }, info) => {
   const logFile = info.config.metadata.renderWarningLog as string;
@@ -115,4 +116,51 @@ test('the opt-in probe records a controlled warning stack across reloads without
   await expect.poll(async () => (await readFile(logFile, 'utf8')).includes(pageIDs[1])).toBe(true);
   const reloaded = (await allEvents()).find(entry => entry.event === 'epub:probe-ready' && entry.data?.pageID === pageIDs[1]);
   expect(reloaded.data.userAgent).toBe(userAgent);
+});
+
+test('the opt-in probe links a controlled React render-phase update to its setter and page', async ({ page }, info) => {
+  const logFile = info.config.metadata.renderWarningLog as string;
+  const components = ['ProbeRenderWarningApp', 'ProbeRenderWarningPreview'];
+  const marker = '[epub-render-probe-page] ';
+  const pageIDs: string[] = [];
+  const warnings: string[] = [];
+  captureRenderProbePageIDs(page);
+  page.on('console', message => {
+    const text = message.text();
+    if (message.type() === 'info' && text.startsWith(marker)) pageIDs.push(text.slice(marker.length));
+    if (message.type() === 'error' && text.includes('Cannot update a component') && components.every(name => text.includes(name))) warnings.push(text);
+  });
+
+  await page.goto('/');
+  await expect(page.getByText('预览已同步', { exact: true })).toBeVisible();
+  await expect.poll(() => pageIDs.length).toBe(1);
+  const [pageID] = pageIDs;
+  const events = async () => (await readFile(logFile, 'utf8')).split('\n').slice(0, -1)
+    .map(line => JSON.parse(line)).filter(entry => entry.data?.pageID === pageID);
+  await expect.poll(async () => (await events()).filter(entry => entry.event === 'epub:probe-ready').length).toBe(1);
+  if (process.env.EPUB_RENDER_PROBE_PAGE_IDS === '1') {
+    expect(info.annotations.filter(entry => entry.type === 'epub-render-probe-page')).toEqual([
+      { type: 'epub-render-probe-page', description: pageID },
+    ]);
+  }
+
+  await page.evaluate(async () => {
+    const fixturePath = '/tests/diagnostics/fixtures/renderPhaseUpdate.ts';
+    const { mountRenderPhaseUpdate } = await import(fixturePath);
+    const container = document.createElement('div');
+    container.hidden = true;
+    document.body.append(container);
+    mountRenderPhaseUpdate(container);
+  });
+  await expect(page.locator('[data-controlled-render-warning]')).toHaveText('1');
+  await expect.poll(() => warnings.length).toBe(1);
+  const fixtureWarnings = async () => (await events()).filter(entry => entry.event === 'epub:render-warning' &&
+    entry.data.components?.includes(components[1]));
+  await expect.poll(async () => (await fixtureWarnings()).length).toBe(1);
+  const [warning] = await fixtureWarnings();
+  expect(warning.data.components).toEqual(components);
+  expect(warning.data.stack).toContain('/__epub_render_probe__.js');
+  expect(warning.data.stack).toMatch(/scheduleUpdateOnFiber|dispatchSetStateInternal/);
+  expect(warning.data.stack).toContain('requestProbeParentUpdate');
+  expect(warning.data.stack).toContain('/tests/diagnostics/fixtures/renderPhaseUpdate.ts');
 });

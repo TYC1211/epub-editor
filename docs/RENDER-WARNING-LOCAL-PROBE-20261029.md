@@ -25,6 +25,8 @@ npm run test:diagnostics
 
 2026-11-09 补充：运行接入测试助手的浏览器专项时，可设置 `EPUB_RENDER_PROBE_PAGE_IDS=1`，在 JSON 报告的每次测试结果中保留页面编号。只按同会话唯一用例和唯一就绪记录关联警告，见 [测试归属和 Firefox 复查](RENDER-WARNING-TEST-CORRELATION-20261109.md)。
 
+同日新增 React 开发版受控触发用例。三引擎均保留原警告、React 更新栈和测试组件触发位置，可用页面编号关联到报告。见 [执行命令和验证范围](RENDER-WARNING-REACT-TRIGGER-20261109.md)。
+
 ## 本轮验证范围
 
 | 阶段 | 实际结果与边界 |

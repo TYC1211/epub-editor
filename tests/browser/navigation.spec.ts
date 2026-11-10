@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 import { chapterOne, chapterTwo, createFixture, navigation, paths } from '../fixtures/book';
 
 test('sidebar directory opens the target chapter and anchor', async ({ page }) => {
@@ -101,6 +102,46 @@ test('internal navigation renders and locates an anchor inside main', async ({ p
   await expect(target).toHaveAttribute('data-selected', 'true');
   await expect(page.locator('.modified')).toHaveCount(0);
   await expect(page).toHaveURL(applicationUrl);
+});
+
+test('footnote links reveal an offscreen EPUB aside and return to the reference', async ({ page }) => {
+  const referenceMarkup = '<p>正文引用<a id="note-ref" epub:type="noteref" href="#note-1">脚注一</a>。</p>';
+  const noteMarkup = '<aside epub:type="footnote" id="note-1"><p>脚注一的说明。</p><p><a href="#note-ref">返回正文引用</a></p></aside>';
+  const chapter = chapterOne.replace('</h1>', `</h1>${referenceMarkup}`)
+    .replace('</body>', `${'<p>脚注之前的正文。</p>'.repeat(45)}${noteMarkup}</body>`);
+  await page.goto('/');
+  await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'footnote-backlink.epub', mimeType: 'application/epub+zip',
+    buffer: Buffer.from(await createFixture({ [paths.one]: chapter })) });
+  const frame = page.frameLocator('iframe[title="阅读预览"]');
+  await expect(frame.locator('html')).toHaveAttribute('data-preview-ready', 'true');
+  await page.getByRole('button', { name: '检查书籍', exact: true }).click();
+  await expect(page.locator('.check-title')).toContainText('基础检查通过（不代替 EPUBCheck）');
+  await page.getByRole('button', { name: '关闭检查', exact: true }).click();
+
+  const applicationUrl = page.url();
+  const reference = frame.getByRole('link', { name: '脚注一', exact: true });
+  await reference.click();
+  const note = frame.locator('aside#note-1');
+  await expect(note.getByText('脚注一的说明。', { exact: true })).toBeVisible();
+  await expect.poll(() => note.evaluate(element => {
+    const rect = element.getBoundingClientRect();
+    return window.scrollY > 1000 && rect.top >= 0 && rect.bottom <= window.innerHeight;
+  })).toBe(true);
+  await expect(note).toHaveAttribute('data-selected', 'true');
+
+  const back = note.getByRole('link', { name: '返回正文引用', exact: true });
+  await back.focus();
+  await page.keyboard.press('Enter');
+  await expect(reference).toHaveAttribute('data-selected', 'true');
+  await expect.poll(() => reference.evaluate(element => {
+    const rect = element.getBoundingClientRect();
+    return window.scrollY < 1000 && rect.top >= 0 && rect.bottom <= window.innerHeight;
+  })).toBe(true);
+  await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.one);
+  await expect(page.locator('.modified')).toHaveCount(0);
+  await expect(page).toHaveURL(applicationUrl);
+  const [backup] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '源码备份', exact: true }).click()]);
+  expect(await readFile((await backup.path())!, 'utf8')).toBe(chapter);
 });
 
 test('same-chapter root and body anchors return to the start of the preview', async ({ page }) => {

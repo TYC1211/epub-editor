@@ -6,13 +6,15 @@ import { createFixture, navigation, paths } from './fixtures/book';
 
 it('reads decoded labels, namespace aliases, nested groups and relative anchors', async () => {
   const nested = navigation.replace('xmlns:epub=', 'xmlns:ops=').replace('epub:type="toc"', 'ops:type="toc landmarks"')
-    .replace('<li><a href="Text/one.xhtml#start">第一章</a></li>', '<li><span>第一部 &amp; 序</span><ol><li><a href="Text/one.xhtml#start">第<strong>一</strong>章</a></li></ol></li>');
+    .replace('<li><a href="Text/one.xhtml#start">第一章</a></li>', '<li><span>第一部 &amp; 序</span><ol><li><a href="Text/one.xhtml#start">第<strong>一</strong>章</a></li></ol></li>')
+    .replace('Text/two.xhtml#second', 'Text/two.xhtml#');
   const book = await importEpub(await createFixture({ [paths.nav]: nested }), 'test.epub');
   const report = readNavigation(book);
   expect(report.error).toBe(''); expect(report.entries[0].label).toBe('第一部 & 序');
   expect(report.entries[0].target).toBeNull();
   expect(report.entries[0].children[0].label).toBe('第一章');
   expect(report.entries[0].children[0].target).toEqual({ path: paths.one, fragment: 'start' });
+  expect(report.entries[1].target).toEqual({ path: paths.two, fragment: '' });
 });
 it('disables remote and missing targets without removing the entries', async () => {
   const book = await importEpub(await createFixture({ [paths.nav]: navigation.replace('Text/one.xhtml#start', 'https://example.com/').replace('Text/two.xhtml#second', 'Text/missing.xhtml') }), 'test.epub');

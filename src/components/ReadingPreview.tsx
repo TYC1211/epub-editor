@@ -9,7 +9,9 @@ interface Props { html: string; selected: string | null; onSelect: (id: string) 
 
 export default function ReadingPreview({ html, selected, onSelect, onNavigate, fragment, navigationKey, initialScroll = 0, onScroll, zoom = 100, locateRequest }: Props) {
   const frame = useRef<HTMLIFrameElement>(null);
-  const callbacks = useRef({ selected, onSelect, onNavigate, fragment, navigationKey, onScroll, zoom });
+  const key = navigationKey ?? 0;
+  const navigation = fragment === '' ? `${key}#` : `${key}:${fragment ?? ''}`;
+  const callbacks = useRef({ selected, onSelect, onNavigate, fragment, navigation, onScroll, zoom });
   const [prepared, setPrepared] = useState<{ input: string; document: PreviewDocument } | null>(null);
   const document = prepared?.input === html ? prepared.document : null;
   const [readyChannel, setReadyChannel] = useState<string | null>(null);
@@ -21,7 +23,7 @@ export default function ReadingPreview({ html, selected, onSelect, onNavigate, f
   const pendingSelection = useRef<string | null>(null);
   const locatedRequest = useRef<number | null>(null);
   const captureSequence = useRef(0);
-  callbacks.current = { selected, onSelect, onNavigate, fragment, navigationKey, onScroll, zoom };
+  callbacks.current = { selected, onSelect, onNavigate, fragment, navigation, onScroll, zoom };
   // DOMParser may reenter window message handlers. Never prepare a document during
   // render; retire the previous load's listener before parsing the next one.
   useLayoutEffect(() => {
@@ -53,7 +55,7 @@ export default function ReadingPreview({ html, selected, onSelect, onNavigate, f
           const current = callbacks.current;
           // The old frame may have navigated before its selection acknowledgement
           // arrived. Do not replay that navigation over the captured manual scroll.
-          if (position.appliedNavigation === `${current.navigationKey ?? 0}:${current.fragment ?? ''}`)
+          if (position.appliedNavigation === current.navigation)
             appliedNavigation.current = position.appliedNavigation;
         }
         prepare();
@@ -77,7 +79,7 @@ export default function ReadingPreview({ html, selected, onSelect, onNavigate, f
     frame.current?.getBoundingClientRect();
     const current = callbacks.current;
     const settings: PreviewSettings = { selected: current.selected, scroll: scroll.current, anchor: anchor.current,
-      zoom: current.zoom, fragment: current.fragment, navigation: `${current.navigationKey ?? 0}:${current.fragment ?? ''}`,
+      zoom: current.zoom, fragment: current.fragment, navigation: current.navigation,
       appliedNavigation: appliedNavigation.current };
     send({ type: 'init', settings });
   }
@@ -85,8 +87,7 @@ export default function ReadingPreview({ html, selected, onSelect, onNavigate, f
     loading.current = true;
     if (!document) return;
     const recordNavigation = (navigation: string) => {
-      const current = callbacks.current;
-      if (navigation !== `${current.navigationKey ?? 0}:${current.fragment ?? ''}`) return false;
+      if (navigation !== callbacks.current.navigation) return false;
       appliedNavigation.current = navigation;
       return true;
     };
@@ -131,7 +132,7 @@ export default function ReadingPreview({ html, selected, onSelect, onNavigate, f
     locatedRequest.current = locateRequest.key;
     send({ type: 'locate-selection', id: locateRequest.id });
   }, [locateRequest, readyChannel, document]);
-  useEffect(() => { send({ type: 'locate', fragment, navigation: `${navigationKey ?? 0}:${fragment ?? ''}` }); }, [fragment, navigationKey]);
+  useEffect(() => { send({ type: 'locate', fragment, navigation }); }, [fragment, navigation]);
   useLayoutEffect(() => {
     // The bridge can apply zoom before its first position report reaches us.
     send({ type: 'zoom', zoom });

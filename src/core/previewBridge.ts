@@ -110,8 +110,8 @@ function runPreviewBridge(resolveAnchor: typeof resolveReadingAnchor, channel: s
     }
   }
   function locateFragment(fragment: string | undefined, navigation: string) {
-    if (!fragment || appliedNavigation === navigation) return;
-    const element = document.getElementById(fragment);
+    if (fragment === undefined || appliedNavigation === navigation) return;
+    const element = fragment === '' ? document.documentElement : document.getElementById(fragment);
     if (!element) return;
     appliedNavigation = navigation;
     if (element === document.documentElement || element === document.body) {

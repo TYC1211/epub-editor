@@ -142,6 +142,62 @@ test('same-chapter root and body anchors return to the start of the preview', as
   await expect(page).toHaveURL(applicationUrl);
 });
 
+test('explicit empty fragments return to chapter start while ordinary switches restore position', async ({ page }) => {
+  const padding = '<p>章节正文。</p>'.repeat(60);
+  const links = '<p><a href="#">回到本章章首</a></p><p><a href="two.xhtml">普通打开第二章</a></p>'
+    + '<p><a href="two.xhtml#">从章首打开第二章</a></p>';
+  await page.goto('/');
+  await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'empty-fragment.epub', mimeType: 'application/epub+zip',
+    buffer: Buffer.from(await createFixture({
+      [paths.one]: chapterOne.replace('</body>', `${padding}${links}</body>`),
+      [paths.two]: chapterTwo.replace('</body>', `${padding}</body>`),
+    })) });
+  const frame = page.frameLocator('iframe[title="阅读预览"]');
+  const scroll = () => frame.locator('body').evaluate(() => window.scrollY);
+  async function waitForChapter(path: string) {
+    await expect(page.locator('.breadcrumbs strong')).toHaveText(path);
+    await expect(frame.locator('html')).toHaveAttribute('data-preview-ready', 'true');
+  }
+  async function openFromSidebar(path: string) {
+    await page.locator(`.book-files button[title="${path}"]`).click();
+    await waitForChapter(path);
+  }
+
+  await waitForChapter(paths.one);
+  const applicationUrl = page.url();
+  const localLink = frame.getByRole('link', { name: '回到本章章首', exact: true });
+  await localLink.scrollIntoViewIfNeeded();
+  await expect.poll(scroll).toBeGreaterThan(1000);
+  await localLink.click();
+  const soft = expect.configure({ soft: true });
+  await soft.poll(scroll, { message: 'href="#" 应滚回本章章首' }).toBe(0);
+
+  await openFromSidebar(paths.two);
+  const savedScroll = 850;
+  await page.evaluate(position => {
+    const frameWindow = document.querySelector<HTMLIFrameElement>('iframe[title="阅读预览"]')!.contentWindow;
+    function reported(event: MessageEvent) {
+      if (event.source !== frameWindow || event.origin !== 'null' || event.data?.type !== 'position' || event.data.scroll !== position) return;
+      (window as Window & { chapterScrollReported?: boolean }).chapterScrollReported = true;
+      window.removeEventListener('message', reported);
+    }
+    window.addEventListener('message', reported);
+  }, savedScroll);
+  await frame.locator('body').evaluate((_, position) => window.scrollTo(0, position), savedScroll);
+  await expect.poll(() => page.evaluate(() => (window as Window & { chapterScrollReported?: boolean }).chapterScrollReported)).toBe(true);
+
+  await openFromSidebar(paths.one);
+  await frame.getByRole('link', { name: '普通打开第二章', exact: true }).click();
+  await waitForChapter(paths.two);
+  await expect.poll(scroll).toBe(savedScroll);
+  await openFromSidebar(paths.one);
+  await frame.getByRole('link', { name: '从章首打开第二章', exact: true }).click();
+  await waitForChapter(paths.two);
+  await soft.poll(scroll, { message: 'href="two.xhtml#" 应从第二章章首打开' }).toBe(0);
+  await expect(page.locator('.modified')).toHaveCount(0);
+  await expect(page).toHaveURL(applicationUrl);
+});
+
 test('mobile directory shows nested headings and jumps without changing the book', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 }); await page.goto('/');
   const nested = navigation.replace('<li><a href="Text/one.xhtml#start">第一章</a></li>', '<li><span>第一部</span><ol><li><a href="Text/one.xhtml#start">第一章</a></li></ol></li>');

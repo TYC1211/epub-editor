@@ -75,7 +75,7 @@ export default function App() {
   const [book, setBook] = useState<BookProject | null>(null);
   const [bookFileListKey, setBookFileListKey] = useState(0);
   const [lastChapter, setLastChapter] = useState('');
-  const [fragment, setFragment] = useState('');
+  const [fragment, setFragment] = useState<string>();
   const [navigationKey, setNavigationKey] = useState(0);
   const [busy, setBusy] = useState(false);
   const [issues, setIssues] = useState<BookIssue[] | null>(null);
@@ -377,7 +377,7 @@ export default function App() {
     if (busy || composing || readingComposing || edit || !editor.current || editor.current.view.compositionStarted) throw new Error('当前不能跳转，请先完成编辑或输入法输入。');
     if (sourceJump?.filename !== filename || sourceJump.editorKey !== editorKey) throw new Error('当前文件已变化，请关闭跳转窗口后重试。');
     const target = editor.current.gotoLine(input);
-    setSourceJump(null); setSearchTarget(null); setFragment(''); setMobileView('code');
+    setSourceJump(null); setSearchTarget(null); setFragment(undefined); setMobileView('code');
     setNotice(`已定位第 ${target.line} 行、第 ${target.column} 列，源码未改变。`);
   }
 
@@ -398,7 +398,7 @@ export default function App() {
     }
     try {
       const target = handle.gotoOffset(syntaxDiagnostic.offset);
-      setSearchTarget(null); setFragment(''); setMobileView('code'); handle.view.focus();
+      setSearchTarget(null); setFragment(undefined); setMobileView('code'); handle.view.focus();
       setNotice(`已定位解析器报告处：第 ${target.line} 行、第 ${target.column} 列。问题可能出现在此前；源码未改变。`);
     } catch (failure) { setNotice(failure instanceof Error ? failure.message : '无法定位解析错误，源码未改变。'); }
   }
@@ -422,7 +422,7 @@ export default function App() {
     const handle = editor.current;
     if (!handle || busy || composing || readingComposing || edit || modalOpen || handle.view.compositionStarted || handle.view.state.readOnly) return;
     if (!handle.selectSourceLine()) return;
-    setSearchTarget(null); setFragment(''); setMobileView('code'); handle.view.focus();
+    setSearchTarget(null); setFragment(undefined); setMobileView('code'); handle.view.focus();
     setNotice('已选中光标所在源码行（包含已有换行）；源码与修改历史未改变。');
   }
 
@@ -462,7 +462,7 @@ export default function App() {
     if (sourceRestore.filename !== filename || sourceRestore.editorKey !== editorKey || sourceRestore.revision !== revision ||
       sourceRestore.current !== editor.current.view.state.doc.toString()) throw new Error('当前文件或源码版本已变化，请取消后重新确认。');
     editor.current.replaceSource(sourceRestore.original);
-    setSourceRestore(null); setSelected(null); setSearchTarget(null); setFragment('');
+    setSourceRestore(null); setSelected(null); setSearchTarget(null); setFragment(undefined);
     setNotice('当前文件已恢复原文，其他文件未改变。可用“撤销”找回恢复前的修改。');
   }
 
@@ -495,7 +495,7 @@ export default function App() {
   function locateSourceReplacement(from: number, to: number) {
     const { handle } = replacementEditor();
     const target = handle.gotoOffset(from, to);
-    setSourceReplace(null); setSearchTarget(null); setFragment(''); setMobileView('code');
+    setSourceReplace(null); setSearchTarget(null); setFragment(undefined); setMobileView('code');
     setNotice(`已选中第 ${target.line} 行、第 ${target.column} 列的字面源码匹配；源码与历史未改变。`);
   }
 
@@ -506,7 +506,7 @@ export default function App() {
     }
     const patch = sourceReplacementPatch(handle.view.state.doc.toString(), session.source, request);
     handle.patch(patch, { anchor: patch.from, head: patch.from + patch.insert.length });
-    setSourceReplace(null); setSearchTarget(null); setFragment(''); setMobileView('code');
+    setSourceReplace(null); setSearchTarget(null); setFragment(undefined); setMobileView('code');
     setNotice('已替换当前文件的一处字面源码，可独立一次撤销；其他匹配和文件未改变，请检查语法与预览。');
   }
 
@@ -522,7 +522,7 @@ export default function App() {
     if (view.state.selection.ranges.length !== 1 || view.state.doc.toString() !== source || source !== preview.chapter.source) return false;
     const node = sourceBlockAtOffset(preview.chapter, view.state.selection.main.head);
     if (!node) { setNotice('请把源码光标放在可映射的段落或标题内，再定位阅读视图。'); return false; }
-    setSelected(node.id); setFragment('');
+    setSelected(node.id); setFragment(undefined);
     setReadingLocation({ key: ++readingLocationKey.current, id: node.id, filename, editorKey, revision, source, html: preview.html });
     setMobileView('reading');
     setNotice('已请求定位阅读视图到当前源码段落；源码、光标和撤销/重做历史未改变。');
@@ -653,7 +653,7 @@ export default function App() {
     setSource(value); setBaseline(value); setRevision(0); setPreview(null);
     setFilename(name); setSelected(null); setEdit(null); setError(''); setSyntaxDiagnostic(null);
     setNotice(''); setEditorKey(key => key + 1); setComposing(false);
-    setBook(null); setBookFileListKey(key => key + 1); sessions.current.clear(); setIssues(null); setFragment('');
+    setBook(null); setBookFileListKey(key => key + 1); sessions.current.clear(); setIssues(null); setFragment(undefined);
     setDraftSession(nextSession); setOriginCandidate(candidate); setIdentityError('');
     setManualSaveRequested(false); setCodeSelection({ anchor: 0, head: 0 }); setReadingScroll(0); readingPositions.current.clear();
     setInitialCodeSelection({ anchor: 0, head: 0 });
@@ -689,7 +689,7 @@ export default function App() {
     setSearchTarget(null); setSearchOpen(false);
     sessions.current.clear(); readingPositions.current.clear();
     setSource(saved.source); setBaseline(original); setFilename(saved.activePath); setRevision(saved.revision);
-    setBook(project); setBookFileListKey(key => key + 1); setLastChapter(saved.lastChapter); setPreview(null); setError(''); setSyntaxDiagnostic(null); setFragment('');
+    setBook(project); setBookFileListKey(key => key + 1); setLastChapter(saved.lastChapter); setPreview(null); setError(''); setSyntaxDiagnostic(null); setFragment(undefined);
     setSelected(saved.pending?.id ?? null); setCodeSelection(saved.codeSelection); setReadingScroll(saved.readingScroll);
     setInitialCodeSelection(saved.codeSelection);
     readingPositions.current.set(project ? saved.lastChapter : saved.activePath, saved.readingScroll);
@@ -769,7 +769,7 @@ export default function App() {
     finally { setBusy(false); }
   }
 
-  function switchFile(path: string, targetFragment = '') {
+  function switchFile(path: string, targetFragment?: string) {
     if (!book || busy || composing || editor.current?.view.compositionStarted) return;
     if (edit) { setNotice('请先完成或取消当前文字编辑，再切换文件。'); return; }
     if (path === filename) { setFragment(targetFragment); setNavigationKey(key => key + 1); return; }
@@ -812,7 +812,7 @@ export default function App() {
     const current = hit.path === filename ? source : book ? bookText(book, hit.path) : '';
     if (current !== hit.source) { setNotice('搜索结果已过期，请等待更新后重试。'); return false; }
     if (hit.path !== filename) switchFile(hit.path);
-    setFragment(''); setSearchTarget({ ...hit }); setMobileView('code');
+    setFragment(undefined); setSearchTarget({ ...hit }); setMobileView('code');
     return true;
   }
 
@@ -840,7 +840,7 @@ export default function App() {
 
   function locateHeading(id: string) {
     if (!synced || busy || isCss || edit || readingComposing || editor.current?.view.compositionStarted) return;
-    setSearchTarget(null); setFragment(''); selectNode(id); setMobileView('reading');
+    setSearchTarget(null); setFragment(undefined); selectNode(id); setMobileView('reading');
   }
 
   async function openEpub(file: File) {

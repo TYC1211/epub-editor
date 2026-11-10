@@ -148,7 +148,10 @@ describe('EPUB project and round trip', () => {
 
 describe('ZIP and path boundaries', () => {
   it('resolves relative paths and encoded fragments only inside the book', () => {
-    expect(resolveBookReference(paths.one, '../Images/pixel.png')).toEqual({ path: paths.image, fragment: '' });
+    expect(resolveBookReference(paths.one, '../Images/pixel.png')).toStrictEqual({ path: paths.image, fragment: undefined });
+    expect(resolveBookReference(paths.one, '#')).toEqual({ path: paths.one, fragment: '' });
+    expect(resolveBookReference(paths.one, 'two.xhtml#')).toEqual({ path: paths.two, fragment: '' });
+    expect(resolveBookReference(paths.one, 'two.xhtml#%23')).toEqual({ path: paths.two, fragment: '#' });
     expect(resolveBookReference(paths.one, 'two.xhtml#%E7%AB%A0')).toEqual({ path: paths.two, fragment: '章' });
     expect(resolveBookReference(paths.one, 'https://example.com/a')).toBeNull();
     expect(() => resolveBookReference(paths.one, '../../../escape')).toThrow();

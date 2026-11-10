@@ -6,7 +6,7 @@ interface Props { report: TocReport; activePath: string; disabled: boolean; onNa
 export default function BookContents({ report, activePath, disabled, onNavigate }: Props) {
   function item(entry: TocEntry) {
     const label = entry.target ? <button disabled={disabled} className={entry.target.path === activePath ? 'current' : ''}
-      title={`${entry.target.path}${entry.target.fragment ? '#' + entry.target.fragment : ''}`}
+      title={`${entry.target.path}${entry.target.fragment === undefined ? '' : '#' + entry.target.fragment}`}
       onClick={() => onNavigate(entry.target!)}>{entry.label}</button> : <span title={entry.issue || undefined}>{entry.label}{entry.issue && <small>（链接不可用）</small>}</span>;
     return <li key={entry.key}>{entry.children.length ? <details open><summary>{label}</summary><ol>{entry.children.map(item)}</ol></details> : label}</li>;
   }

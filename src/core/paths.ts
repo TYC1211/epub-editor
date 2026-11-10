@@ -1,4 +1,5 @@
-export interface BookReference { path: string; fragment: string }
+// An absent fragment keeps the reading position. An empty fragment targets the chapter start.
+export interface BookReference { path: string; fragment?: string }
 
 export function assertArchivePath(path: string): void {
   const parts = path.replace(/\/$/, '').split('/');
@@ -15,7 +16,7 @@ export function resolveBookReference(base: string, href: string): BookReference 
   const beforeHash = hash < 0 ? href : href.slice(0, hash);
   const pathname = beforeHash.split('?')[0];
   const decoded = decodeURIComponent(pathname);
-  const fragment = hash < 0 ? '' : decodeURIComponent(href.slice(hash + 1));
+  const fragment = hash < 0 ? undefined : decodeURIComponent(href.slice(hash + 1));
   if (decoded.startsWith('/') || decoded.includes('\\') || /[\u0000-\u001f]/.test(decoded)) {
     throw new Error(`引用不能越过书籍根目录：${href}`);
   }

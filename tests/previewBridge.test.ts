@@ -32,7 +32,9 @@ function bridgeFixture(readyState = 'complete') {
   const parent = { postMessage: (message: unknown) => messages.push(message) };
   const window = { parent, scrollY: 0, innerHeight: 600,
     addEventListener: (name: string, handler: (event?: unknown) => void) => handlers.set(name, handler),
-    scrollTo: (_x: number, y: number) => { window.scrollY = y; }, requestAnimationFrame: () => 1 };
+    scrollTo: (leftOrOptions: number | ScrollToOptions, top = 0) => {
+      window.scrollY = typeof leftOrOptions === 'number' ? top : leftOrOptions.top ?? window.scrollY;
+    }, requestAnimationFrame: () => 1 };
   const elements = [0, 1800, 3600].map((y, index) => ({
     id: `block-${index}`, textContent: `段落 ${index}`, dataset: { sourceNode: `node-${index}`, selected: '' },
     getClientRects: () => [1], getBoundingClientRect: () => ({ top: y - window.scrollY, bottom: y + 100 - window.scrollY, height: 100 }),
@@ -82,6 +84,19 @@ it('explicit fragment navigation remains independent of duplicate selection and 
   bridge.window.scrollTo(0, 850); bridge.send({ type: 'locate', fragment: 'block-0', navigation: '1:block-0' });
   expect(bridge.window.scrollY).toBe(850);
   bridge.send({ type: 'locate', fragment: 'block-0', navigation: '2:block-0' }); expect(bridge.window.scrollY).toBe(0);
+});
+
+it('an explicit empty fragment scrolls to the start once and preserves selection', () => {
+  const bridge = bridgeFixture(); bridge.send({ type: 'init', settings: bridge.settings });
+  expect(bridge.window.scrollY).toBe(850);
+  bridge.send({ type: 'locate', fragment: '', navigation: '1#' });
+  expect(bridge.window.scrollY).toBe(0);
+  expect(bridge.elements[0].dataset.selected).toBe('true');
+  expect(bridge.messages).toContainEqual({ type: 'fragment-applied', navigation: '1#', channel: 'test-channel' });
+  bridge.window.scrollTo(0, 850);
+  bridge.send({ type: 'locate', navigation: '1:' });
+  bridge.send({ type: 'locate', fragment: '', navigation: '1#' });
+  expect(bridge.window.scrollY).toBe(850);
 });
 
 it('captures an executed fragment navigation together with the subsequent manual reading position', () => {

@@ -27,7 +27,7 @@ it('connects the complete inert fragment once before layout and readiness withou
   expect(bridge.stages).toEqual(['batch', 'layout', 'message']);
   expect(bridge.messages).toEqual([{ type: 'ready', channel: 'current-load' }]);
   expect(bridge.body).toMatchObject({ id: 'book-body', lang: 'zh-CN', className: 'book-class', style: 'color:green' });
-  expect([...bridge.handlers.keys()]).toEqual(['message', 'click', 'scroll', 'load']);
+  expect([...bridge.handlers.keys()]).toEqual(['message', 'click', 'keydown', 'scroll', 'load']);
   const settings: PreviewSettings = { selected: null, scroll: 850, anchor: null, zoom: 125, navigation: '0:', appliedNavigation: null };
   bridge.send({ type: 'init', settings }); expect(bridge.messages).toHaveLength(1);
   bridge.document.readyState = 'complete'; bridge.handlers.get('load')!();

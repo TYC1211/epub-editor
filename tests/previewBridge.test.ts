@@ -144,5 +144,5 @@ it('serializes an independently executable bridge with no module-closure depende
   expect(script).not.toContain('</script');
   runInNewContext(script, { window, document: { addEventListener: window.addEventListener } });
   expect(messages).toEqual([{ data: { type: 'ready', channel: 'test-channel' }, origin: 'https://editor.example' }]);
-  expect([...handlers.keys()]).toEqual(['message', 'click', 'scroll', 'load']);
+  expect([...handlers.keys()]).toEqual(['message', 'click', 'keydown', 'scroll', 'load']);
 });

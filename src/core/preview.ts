@@ -76,7 +76,11 @@ export function buildPreviewReport(chapter: Chapter, context?: PreviewContext): 
       if (element.localName === 'a' && element.hasAttribute('href')) {
         const href = element.getAttribute('href')!;
         try {
-          if (resolveBookReference(path, href)) target.dataset.bookHref = href;
+          if (href && resolveBookReference(path, href)) {
+            target.dataset.bookHref = href;
+            target.setAttribute('role', 'link');
+            target.tabIndex = 0;
+          }
         } catch { /* Malformed links remain display-only. */ }
       }
     }
@@ -113,6 +117,7 @@ export function buildPreviewReport(chapter: Chapter, context?: PreviewContext): 
     h2 { font-size: 21px; font-weight: 500; margin-top: 36px; }
     p { margin: 16px 0; }
     a { text-decoration: underline; text-underline-offset: 4px; }
+    a[data-book-href]:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
     [data-locatable] { cursor: pointer; border-radius: 3px; transition: background .15s; }
     [data-locatable]:hover { background: #eaf0e6; }
     [data-selected] { background: #e8efe2; outline: 2px solid #b4c8a5; outline-offset: 5px; }

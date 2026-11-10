@@ -9,6 +9,42 @@ test('sidebar directory opens the target chapter and anchor', async ({ page }) =
   await expect(page.frameLocator('iframe').locator('[data-selected]')).toHaveText('第二章 · 保留原文');
 });
 
+test('keyboard navigation tabs between book links and opens the selected chapter', async ({ page }) => {
+  const firstLinks = '<p><a href="#start">回到本章标题</a></p><p><a href="https://example.invalid/">外部链接占位</a></p>';
+  const chapter = chapterOne.replace('<p><a href="two.xhtml#second">', `${firstLinks}<p><a href="two.xhtml#second">`);
+  await page.goto('/');
+  await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'keyboard-book-links.epub', mimeType: 'application/epub+zip',
+    buffer: Buffer.from(await createFixture({ [paths.one]: chapter })) });
+  const frame = page.frameLocator('iframe[title="阅读预览"]');
+  const first = frame.getByRole('link', { name: '回到本章标题', exact: true });
+  const next = frame.getByRole('link', { name: '前往第二章', exact: true });
+  for (const link of [first, next]) {
+    await expect(link).toHaveAttribute('tabindex', '0');
+    expect(await link.getAttribute('href')).toBeNull();
+  }
+  const external = frame.getByText('外部链接占位', { exact: true });
+  await expect(external).toBeVisible();
+  expect(await external.getAttribute('tabindex')).toBeNull();
+  expect(await external.getAttribute('href')).toBeNull();
+  await expect(frame.getByRole('link', { name: '外部链接占位', exact: true })).toHaveCount(0);
+
+  const applicationUrl = page.url();
+  await first.focus();
+  await expect(first).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(next).toBeFocused();
+  await expect(next).toHaveCSS('outline-style', 'solid');
+  await expect(next).toHaveCSS('outline-width', '2px');
+  expect(await next.evaluate(element => [
+    { key: ' ' }, { key: 'Enter', shiftKey: true }, { key: 'Enter', repeat: true }, { key: 'Enter', isComposing: true },
+  ].every(init => element.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }))))).toBe(true);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.two);
+  await expect(frame.locator('h1#second')).toHaveAttribute('data-selected', 'true');
+  await expect(page.locator('.modified')).toHaveCount(0);
+  await expect(page).toHaveURL(applicationUrl);
+});
+
 test('an accepted xml:id link scrolls to and selects its offscreen chapter target', async ({ page }) => {
   const padding = '<p>目标前的正文。</p>'.repeat(40);
   const destination = chapterTwo.replace('<body>', `<body>${padding}`).replace('id="second"', 'xml:id="second"');

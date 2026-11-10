@@ -170,6 +170,14 @@ function runPreviewBridge(resolveAnchor: typeof resolveReadingAnchor, channel: s
     const block = target?.closest<HTMLElement>('[data-locatable]');
     if (block?.dataset.sourceNode) send({ type: 'select', id: block.dataset.sourceNode });
   });
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Enter' || event.defaultPrevented || event.isComposing || event.repeat ||
+      event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.getModifierState('AltGraph')) return;
+    const link = event.target;
+    if (!(link instanceof HTMLAnchorElement) || !link.dataset.bookHref) return;
+    event.preventDefault();
+    send({ type: 'navigate', href: link.dataset.bookHref });
+  });
   window.addEventListener('scroll', () => {
     if (!initialized || positionFrame) return;
     positionFrame = window.requestAnimationFrame(() => { positionFrame = 0; reportPosition(); });

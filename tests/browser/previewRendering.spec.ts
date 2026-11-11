@@ -332,3 +332,37 @@ test('EPUB preview preserves XML language inheritance and explicit language clea
   expect(await backup(page)).toBe(source);
   await expect(page.locator('.modified')).toHaveCount(0);
 });
+
+test('EPUB picture previews render the supported fallback image', async ({ page }) => {
+  const marker = '图片回退原文😀';
+  const source = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<html xmlns="http://www.w3.org/1999/xhtml" lang="zh-CN">',
+    '<head><title>图片回退</title></head><body>',
+    `<h1 id="start">图片回退</h1><p id="batch-edit">${marker}</p>`,
+    '<picture id="picture-fallback">',
+    '<source type="image/png" srcset="../Images/pixel.png 2x" />',
+    '<img src="../Images/pixel.png" srcset="../Images/pixel.png 3x" alt="书内后备图片" />',
+    '</picture>',
+    '<p id="picture-following">图片之后的正文。</p>',
+    '</body></html>',
+  ].join('\r\n');
+  await page.goto('/');
+  await book(page, await createFixture({ [paths.one]: source }), marker);
+  const frame = reading(page);
+  await expect(frame.locator('#picture-following')).toBeVisible();
+
+  const picture = frame.locator('picture#picture-fallback');
+  const fallback = picture.locator(':scope > img');
+  await expect(fallback).toBeVisible();
+  await expect(fallback).toHaveAttribute('alt', '书内后备图片');
+  await expect(fallback).toHaveAttribute('src', /^data:image\/png;base64,/);
+  await expect.poll(() => fallback.evaluate(element => (element as HTMLImageElement).naturalWidth)).toBe(1);
+  await expect(picture.locator('source')).toHaveCount(0);
+  expect(await fallback.getAttribute('srcset')).toBeNull();
+
+  expect(await backup(page)).toBe(source);
+  await expect(page.locator('.modified')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '撤销', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: '重做', exact: true })).toBeDisabled();
+});

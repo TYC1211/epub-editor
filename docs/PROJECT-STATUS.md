@@ -4,6 +4,8 @@
 
 ## 当前结论
 
+第七十八轮恢复 XHTML 预览中的 `xml:lang` 及其语言继承。构建、47 项相关单元及正式包三引擎 57 项通过。见 [第七十八轮](PREVIEW-XML-LANGUAGE-ACCEPTANCE.md)。
+
 第七十七轮让 EPUB 预览遵循书内链接与内嵌样式表的媒体条件。构建、47 项相关单元及正式包三引擎 63 项通过。见 [第七十七轮](PREVIEW-STYLESHEET-MEDIA-ACCEPTANCE.md)。
 
 第七十六轮让 EPUB 预览和基础检查正确识别混合大小写的样式表关系。构建、41 项相关单元及正式包三引擎 51 项通过。见 [第七十六轮](PREVIEW-STYLESHEET-REL-ACCEPTANCE.md)。

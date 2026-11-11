@@ -14,6 +14,11 @@ function copyId(source: Element, target: Element) {
   if (id !== null) target.id = id;
 }
 
+function copyLanguage(source: Element, target: Element) {
+  const language = source.getAttributeNS(xmlNamespace, 'lang') ?? source.getAttributeNS(null, 'lang');
+  if (language !== null) target.setAttribute('lang', language);
+}
+
 export interface PreviewContext { book: BookProject; path: string; resources: BookResources }
 export interface PreviewReport { html: string; unsupportedSvgCount: number }
 
@@ -61,7 +66,8 @@ export function buildPreviewReport(chapter: Chapter, context?: PreviewContext): 
     target.dataset.sourceNode = mapped.id;
     if (['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'].includes(mapped.name)) target.dataset.locatable = 'true';
     copyId(element, target);
-    for (const attribute of ['class', 'lang', 'dir', 'title', 'alt', 'hidden']) {
+    copyLanguage(element, target);
+    for (const attribute of ['class', 'dir', 'title', 'alt', 'hidden']) {
       if (element.hasAttribute(attribute)) target.setAttribute(attribute, element.getAttribute(attribute)!);
     }
     if (element.localName === 'ol') {
@@ -102,7 +108,8 @@ export function buildPreviewReport(chapter: Chapter, context?: PreviewContext): 
   const content = copy(body);
   if (content) doc.body.replaceWith(content);
   copyId(xml.documentElement, doc.documentElement);
-  for (const attr of ['class', 'lang', 'dir', 'hidden']) {
+  copyLanguage(xml.documentElement, doc.documentElement);
+  for (const attr of ['class', 'dir', 'hidden']) {
     if (xml.documentElement.hasAttribute(attr)) doc.documentElement.setAttribute(attr, xml.documentElement.getAttribute(attr)!);
   }
   const policy = doc.createElement('meta');

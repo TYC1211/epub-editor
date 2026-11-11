@@ -298,3 +298,37 @@ test('EPUB stylesheet media filters screen and print while preserving source ord
   expect(await backup(page)).toBe(source);
   await expect(page.locator('.modified')).toHaveCount(0);
 });
+
+test('EPUB preview preserves XML language inheritance and explicit language clearing', async ({ page }) => {
+  const source = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:x="urn:example:foreign" xml:lang="ja">',
+    '<head><title>言語の確認</title></head><body xml:lang="fr">',
+    '<h1 id="batch-edit">Vérification des langues</h1>',
+    '<p id="language-inherited">Texte hérité <span id="language-nested" xml:lang="en">English</span>.</p>',
+    // The explicit XML clear takes precedence over a conflicting HTML fallback.
+    '<p id="language-cleared" xml:lang="" lang="de"><span id="language-cleared-child">Langue inconnue.</span></p>',
+    '<p id="language-fallback" lang="es">Texto en español.</p>',
+    '<p id="language-foreign" x:lang="de">Toujours en français.</p>',
+    '</body></html>',
+  ].join('\r\n');
+  await page.goto('/');
+  await book(page, await createFixture({ [paths.one]: source }), 'Vérification des langues');
+  const languages = await reading(page).locator('html, body, [id^="language-"]').evaluateAll(elements => elements.map(element => ({
+    node: element.id || element.localName,
+    lang: element.getAttribute('lang'),
+    matches: ['ja', 'fr', 'en', 'de', 'es'].filter(language => element.matches(`:lang(${language})`)),
+  })));
+  expect(languages).toEqual([
+    { node: 'html', lang: 'ja', matches: ['ja'] },
+    { node: 'body', lang: 'fr', matches: ['fr'] },
+    { node: 'language-inherited', lang: null, matches: ['fr'] },
+    { node: 'language-nested', lang: 'en', matches: ['en'] },
+    { node: 'language-cleared', lang: '', matches: [] },
+    { node: 'language-cleared-child', lang: null, matches: [] },
+    { node: 'language-fallback', lang: 'es', matches: ['es'] },
+    { node: 'language-foreign', lang: null, matches: ['fr'] },
+  ]);
+  expect(await backup(page)).toBe(source);
+  await expect(page.locator('.modified')).toHaveCount(0);
+});

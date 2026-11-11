@@ -1,5 +1,5 @@
 import { bookText, type BookProject } from './project';
-import { descendants, parseXml, type XmlElement } from './xml';
+import { descendants, parseXml, xhtmlLabelText, type XmlElement } from './xml';
 import { resolveBookReference, type BookReference } from './paths';
 
 export interface TocEntry { key: string; label: string; target: BookReference | null; issue: string; children: TocEntry[] }
@@ -9,7 +9,7 @@ const is = (element: XmlElement, name: string) => element.namespace === XHTML &&
 const normalizeLabel = (value = '') => value.replace(/\s+/g, ' ').trim();
 
 function tocLabel(node: XmlElement): string {
-  const text = normalizeLabel(node.text);
+  const text = xhtmlLabelText(node);
   if (text) return text;
   const images = descendants(node, 'img').filter(image => image.namespace === XHTML);
   const alternatives = images.map(image => normalizeLabel(image.attributes.alt) || normalizeLabel(image.attributes.title));

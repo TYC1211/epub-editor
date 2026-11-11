@@ -1,5 +1,5 @@
 import type { Chapter } from './xhtml';
-import { parseXml, type XmlElement } from './xml';
+import { parseXml, xhtmlLabelText, type XmlElement } from './xml';
 
 export interface OutlineHeading { nodeId: string; level: number; label: string }
 export interface ChapterOutline { headings: OutlineHeading[]; truncated: boolean }
@@ -16,7 +16,7 @@ export function chapterOutline(chapter: Chapter): ChapterOutline {
     if (body && xhtml && /^h[1-6]$/.test(element.name)) {
       if (report.headings.length >= 500) report.truncated = true;
       else report.headings.push({ nodeId: node.id, level: Number(element.name[1]),
-        label: element.text.replace(/\s+/g, ' ').trim() || '空标题' });
+        label: xhtmlLabelText(element) || '空标题' });
     }
     element.children.forEach(child => visit(child, body));
   }

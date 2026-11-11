@@ -10,6 +10,21 @@ it('lists heading levels, decoded inline text, empty and duplicate labels with e
   expect(new Set(outline.headings.map(item => item.nodeId)).size).toBe(4);
   for (const heading of outline.headings) expect(chapter.nodes.find(node => node.id === heading.nodeId)?.name).toBe(`h${heading.level}`);
 });
+
+it('lists continuous ruby base text without changing the heading target', () => {
+  const annotated = '<h2 id="ruby-title">前 <ruby>日<rp>（</rp><rt>に</rt><rp>）</rp>本<rt>ほん</rt></ruby> &amp; 後</h2>';
+  const ordinary = '<h3>普通 &amp; <em>标题</em></h3>';
+  const original = source(`${annotated}${ordinary}`);
+  const chapter = parseChapter(original, 3);
+  const outline = chapterOutline(chapter);
+  expect(outline.headings.map(({ level, label }) => [level, label])).toEqual([[2, '前 日本 & 後'], [3, '普通 & 标题']]);
+  const target = chapter.nodes.find(node => node.id === outline.headings[0].nodeId)!;
+  const from = original.indexOf(annotated);
+  expect(target).toMatchObject({ from, to: from + annotated.length });
+  expect(chapter.source.slice(target.from, target.to)).toBe(annotated);
+  expect(chapter.source.slice(target.from, target.textFrom)).toBe('<h2 id="ruby-title">');
+});
+
 it('excludes foreign namespace headings and non-heading content', () => {
   expect(chapterOutline(parseChapter(source('<h2 xmlns="urn:other">其他命名空间</h2><p>正文</p>'), 0)).headings).toEqual([]);
 });

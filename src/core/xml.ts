@@ -54,3 +54,29 @@ export function descendants(root: XmlElement, name: string): XmlElement[] {
   visit(root);
   return result;
 }
+
+export function rubyBaseText(element: XmlElement): string | undefined {
+  const XHTML = 'http://www.w3.org/1999/xhtml';
+  const parts: string[] = [];
+  let previousEnd = 0;
+  function visit(node: XmlElement, start: number) {
+    const ruby = node.namespace === XHTML && node.name === 'ruby';
+    for (const child of node.children) {
+      const childStart = start + child.textOffsetInParent;
+      if (ruby && child.namespace === XHTML && (child.name === 'rt' || child.name === 'rp')) {
+        parts.push(element.text.slice(previousEnd, childStart));
+        previousEnd = childStart + child.text.length;
+      } else visit(child, childStart);
+    }
+  }
+  visit(element, 0);
+  if (!parts.length) return undefined;
+  parts.push(element.text.slice(previousEnd));
+  return parts.join('');
+}
+
+export function xhtmlLabelText(element: XmlElement): string {
+  const normalize = (text: string) => text.replace(/\s+/g, ' ').trim();
+  const base = rubyBaseText(element);
+  return (base === undefined ? '' : normalize(base)) || normalize(element.text);
+}

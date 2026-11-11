@@ -4,6 +4,8 @@
 
 ## 当前结论
 
+第七十五轮让书籍目录和章节大纲使用注音标题的连续正文。构建、37 项相关单元及正式包三引擎 42 项通过。见 [第七十五轮](RUBY-NAVIGATION-LABEL-ACCEPTANCE.md)。
+
 第七十四轮让 EPUB 图像目录项显示替代文字或标题。构建、33 项相关单元及正式包三引擎 51 项通过。见 [第七十四轮](TOC-IMAGE-LABEL-ACCEPTANCE.md)。
 
 第七十三轮修复阅读预览误显示已标为隐藏的 XHTML 内容。构建、46 项相关单元及正式包三引擎 51 项通过。见 [第七十三轮](PREVIEW-HIDDEN-ACCEPTANCE.md)。

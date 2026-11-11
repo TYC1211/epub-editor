@@ -241,9 +241,10 @@ test('explicit empty fragments return to chapter start while ordinary switches r
   await expect(page).toHaveURL(applicationUrl);
 });
 
-test('mobile directory shows nested headings and jumps without changing the book', async ({ page }) => {
+test('mobile directory uses ruby base labels and jumps without changing the book', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 }); await page.goto('/');
-  const nested = navigation.replace('<li><a href="Text/one.xhtml#start">第一章</a></li>', '<li><span>第一部</span><ol><li><a href="Text/one.xhtml#start">第一章</a></li></ol></li>');
+  const nested = navigation.replace('<li><a href="Text/one.xhtml#start">第一章</a></li>', '<li><span>第一<ruby>部<rt>ぶ</rt></ruby></span><ol><li><a href="Text/one.xhtml#start">第一章</a></li></ol></li>')
+    .replace('第二章</a>', '第二<ruby>章<rt>zhāng</rt></ruby></a>');
   await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'toc.epub', mimeType: 'application/epub+zip', buffer: Buffer.from(await createFixture({ [paths.nav]: nested })) });
   await expect(page.frameLocator('iframe').getByText('第一章的原始文字。', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: '书籍目录', exact: true }).click();

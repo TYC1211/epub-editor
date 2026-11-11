@@ -1,6 +1,6 @@
 import { bookText, type BookProject } from './project';
 import { parseChapter } from './xhtml';
-import { parseXml, type XmlElement } from './xml';
+import { parseXml, rubyBaseText, type XmlElement } from './xml';
 
 export interface SearchFile { path: string; source: string }
 export interface SearchHit { path: string; from: number; to: number; text: string; nodeId: string | null; source: string }
@@ -11,25 +11,6 @@ export function sameSearchFiles(left: SearchFile[], right: SearchFile[]): boolea
 }
 const blocks = new Set(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li', 'dt', 'dd', 'blockquote']);
 const XHTML = 'http://www.w3.org/1999/xhtml';
-
-function rubyBaseText(element: XmlElement): string | undefined {
-  const parts: string[] = [];
-  let previousEnd = 0;
-  function visit(node: XmlElement, start: number) {
-    const ruby = node.namespace === XHTML && node.name === 'ruby';
-    for (const child of node.children) {
-      const childStart = start + child.textOffsetInParent;
-      if (ruby && child.namespace === XHTML && (child.name === 'rt' || child.name === 'rp')) {
-        parts.push(element.text.slice(previousEnd, childStart));
-        previousEnd = childStart + child.text.length;
-      } else visit(child, childStart);
-    }
-  }
-  visit(element, 0);
-  if (!parts.length) return undefined;
-  parts.push(element.text.slice(previousEnd));
-  return parts.join('');
-}
 
 export function searchFiles(book: BookProject | null, filename: string, source: string): SearchFile[] {
   if (!book) return [{ path: filename, source }];

@@ -7,6 +7,8 @@ export interface XmlElement {
   namespacedAttributes: Record<string, string>;
   children: XmlElement[];
   text: string;
+  /** UTF-16 offset in the parent's decoded text. */
+  textOffsetInParent: number;
 }
 
 /** Strict, non-fetching XML parser for package/navigation metadata. */
@@ -25,11 +27,12 @@ export function parseXml(source: string): XmlElement {
   });
   parser.on('opentag', tag => {
     if (stack.length >= 96 || ++count > 50_000) throw new Error('XML 节点数或嵌套深度超过处理限制。');
+    const parent = stack.at(-1);
     const node: XmlElement = { name: tag.local, namespace: tag.uri,
       attributes: Object.fromEntries(Object.values(tag.attributes).map(attribute => [attribute.name, attribute.value])),
       namespacedAttributes: Object.fromEntries(Object.values(tag.attributes).map(attribute => [`${attribute.uri}|${attribute.local}`, attribute.value])),
-      children: [], text: '' };
-    if (stack.length) stack.at(-1)!.children.push(node);
+      children: [], text: '', textOffsetInParent: parent?.text.length ?? 0 };
+    if (parent) parent.children.push(node);
     else root = node;
     stack.push(node);
   });

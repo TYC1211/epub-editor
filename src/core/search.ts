@@ -10,6 +10,26 @@ export function sameSearchFiles(left: SearchFile[], right: SearchFile[]): boolea
   return left.length === right.length && left.every((file, index) => file.path === right[index].path && file.source === right[index].source);
 }
 const blocks = new Set(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li', 'dt', 'dd', 'blockquote']);
+const XHTML = 'http://www.w3.org/1999/xhtml';
+
+function rubyBaseText(element: XmlElement): string | undefined {
+  const parts: string[] = [];
+  let previousEnd = 0;
+  function visit(node: XmlElement, start: number) {
+    const ruby = node.namespace === XHTML && node.name === 'ruby';
+    for (const child of node.children) {
+      const childStart = start + child.textOffsetInParent;
+      if (ruby && child.namespace === XHTML && (child.name === 'rt' || child.name === 'rp')) {
+        parts.push(element.text.slice(previousEnd, childStart));
+        previousEnd = childStart + child.text.length;
+      } else visit(child, childStart);
+    }
+  }
+  visit(element, 0);
+  if (!parts.length) return undefined;
+  parts.push(element.text.slice(previousEnd));
+  return parts.join('');
+}
 
 export function searchFiles(book: BookProject | null, filename: string, source: string): SearchFile[] {
   if (!book) return [{ path: filename, source }];
@@ -50,13 +70,17 @@ export function searchText(files: SearchFile[], query: string, caseSensitive = f
         let index = 0;
         function visit(element: XmlElement, inBody: boolean, hidden: boolean) {
           const node = chapter.nodes[index++];
-          const body = inBody || element.name === 'body' && element.namespace === 'http://www.w3.org/1999/xhtml';
+          const body = inBody || element.name === 'body' && element.namespace === XHTML;
           const excluded = hidden || ['script', 'style'].includes(element.name);
           const hasNestedBlock = (element: XmlElement): boolean => element.children.some(child => blocks.has(child.name) || hasNestedBlock(child));
-          if (body && !excluded && element.namespace === 'http://www.w3.org/1999/xhtml' && blocks.has(element.name) && !hasNestedBlock(element) && matches(element.text)) {
-            if (report.hits.length < 200) report.hits.push({ path: file.path, from: node.from, to: node.to,
-              text: element.text, nodeId: node.id, source: file.source });
-            else report.truncated = true;
+          if (body && !excluded && element.namespace === XHTML && blocks.has(element.name) && !hasNestedBlock(element)) {
+            let text = rubyBaseText(element);
+            if (text === undefined || !matches(text)) text = matches(element.text) ? element.text : undefined;
+            if (text !== undefined) {
+              if (report.hits.length < 200) report.hits.push({ path: file.path, from: node.from, to: node.to,
+                text, nodeId: node.id, source: file.source });
+              else report.truncated = true;
+            }
           }
           element.children.forEach(child => visit(child, body, excluded));
         }

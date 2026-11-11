@@ -8,6 +8,19 @@ it('finds decoded entities and text across inline tags while locating full sourc
   const hit = result.hits[0]; expect(source.slice(hit.from, hit.to)).toBe('<p>风 &amp; <strong>月</strong></p>');
   expect(searchText([{ path: 'a', source }], '不搜索书名').hits).toHaveLength(0);
 });
+it('finds continuous ruby base text and preserves annotation and source matches', () => {
+  const paragraph = '<p>前<ruby>日<rp>（</rp><rt>前</rt><rp>）</rp>本<rt>ほん</rt></ruby>語 &amp; 末</p>';
+  const source = book(paragraph);
+  const files = [{ path: 'a.xhtml', source }];
+  const base = searchText(files, '前日本語 & 末').hits;
+  expect(base).toHaveLength(1);
+  expect(base[0].text).toBe('前日本語 & 末');
+  expect(source.slice(base[0].from, base[0].to)).toBe(paragraph);
+  const annotation = searchText(files, 'ほん').hits;
+  expect(annotation).toEqual([{ ...base[0], text: '前日（前）本ほん語 & 末' }]);
+  expect(searchText(files, '前').hits).toEqual(base);
+  expect(searchText(files, '<rt>ほん</rt>', false, true).hits[0].text).toBe(source);
+});
 it('distinguishes repeated paragraphs and avoids counting nested list blocks twice', () => {
   const source = book('<p>相同</p><p>相同</p><li><p>相同</p></li>');
   const result = searchText([{ path: 'a', source }], '相同');

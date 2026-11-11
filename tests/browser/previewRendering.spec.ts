@@ -229,3 +229,35 @@ test('ruby previews retain base text, annotation and hidden fallback punctuation
   expect(await backup(page)).toBe(source);
   await expect(page.locator('.modified')).toHaveCount(0);
 });
+
+test('hidden XHTML content stays in the preview document without being shown', async ({ page }) => {
+  const marker = '隐藏属性原文😀';
+  const source = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<html xmlns="http://www.w3.org/1999/xhtml" lang="zh-CN">',
+    '<head><title>隐藏内容</title></head><body>',
+    `<h1 id="start">隐藏内容</h1><p id="batch-edit">${marker}</p>`,
+    '<section id="hidden-section" hidden="hidden"><p id="hidden-child">隐藏章节中的段落。</p></section>',
+    '<p id="hidden-paragraph" hidden="hidden">自身隐藏的段落。</p>',
+    '<p id="visible-sibling">正常显示的相邻段落。</p>',
+    '</body></html>',
+  ].join('\r\n');
+  await page.goto('/');
+  await book(page, await createFixture({ [paths.one]: source }), marker);
+  const frame = reading(page);
+  await expect(frame.locator('#visible-sibling')).toHaveText('正常显示的相邻段落。');
+  await expect(frame.locator('#visible-sibling')).toBeVisible();
+  const section = frame.locator('#hidden-section');
+  const child = section.locator('#hidden-child');
+  await expect(child).toHaveText('隐藏章节中的段落。');
+  await expect(child).toBeHidden();
+  const paragraph = frame.locator('#hidden-paragraph');
+  await expect(paragraph).toHaveText('自身隐藏的段落。');
+  for (const element of [section, paragraph]) {
+    await expect(element).toHaveAttribute('hidden', 'hidden');
+    expect(await element.evaluate(node => (node as HTMLElement).hidden)).toBe(true);
+    await expect(element).toBeHidden();
+  }
+  expect(await backup(page)).toBe(source);
+  await expect(page.locator('.modified')).toHaveCount(0);
+});

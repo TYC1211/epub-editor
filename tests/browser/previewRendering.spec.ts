@@ -78,3 +78,51 @@ test('standalone display keeps its existing restricted styling and full CRLF sou
   await expect(reading(page).locator('html')).toHaveCSS('zoom', '1.25'); await rendering(page, 'optimizespeed'); await expect(reading(page).locator('#batch-edit')).toHaveAttribute('data-selected', 'true');
   expect(await backup(page)).toBe(bodyBatchSource); await expect(page.locator('.modified')).toHaveCount(0); await expect(page.getByRole('button', { name: '撤销', exact: true })).toBeDisabled();
 });
+
+test('ordered list previews preserve native start, reversed, value and marker type', async ({ page }, info) => {
+  const marker = '列表编号原文😀';
+  const source = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<html xmlns="http://www.w3.org/1999/xhtml" lang="zh-CN">',
+    '<head><title>列表编号</title></head><body>',
+    `<h1 id="start">列表编号</h1><p id="batch-edit">${marker}</p>`,
+    '<div id="ordered-list-fixture" style="font-size:14px;line-height:1.2">',
+    '<ol id="continued" start="7" type="A"><li>续编号甲</li><li value="12">跳号乙</li><li>延续丙</li></ol>',
+    '<ol id="zero" start="0"><li>零起点</li><li value="-2">负值重置</li><li value="0">零值重置</li></ol>',
+    '<ol id="negative-reverse" start="-3" reversed="reversed"><li>负值倒序甲</li><li>负值倒序乙</li></ol>',
+    '<ol id="implicit-reverse" reversed="reversed"><li>倒序甲</li><li>倒序乙</li><li>倒序丙</li></ol>',
+    '</div></body></html>',
+  ].join('\r\n');
+  const expected = [
+    { id: 'continued', startAttribute: '7', start: 7, reversed: false, type: 'A', values: [null, '12', null], valueProperties: [0, 12, 0] },
+    { id: 'zero', startAttribute: '0', start: 0, reversed: false, type: '', values: [null, '-2', '0'], valueProperties: [0, -2, 0] },
+    { id: 'negative-reverse', startAttribute: '-3', start: -3, reversed: true, type: '', values: [null, null], valueProperties: [0, 0] },
+    { id: 'implicit-reverse', startAttribute: null, start: 1, reversed: true, type: '', values: [null, null, null], valueProperties: [0, 0, 0] },
+  ];
+  await page.goto('/');
+  for (const mode of ['epub', 'xhtml']) {
+    if (mode === 'epub') await book(page, await createFixture({ [paths.one]: source }), marker);
+    else {
+      await page.getByLabel('选择 XHTML 文件').setInputFiles({ name: 'ordered-lists.xhtml', mimeType: 'application/xhtml+xml', buffer: Buffer.from(source) });
+      await expect(page.locator('.breadcrumbs strong')).toHaveText('ordered-lists.xhtml');
+      await ready(page);
+    }
+    const lists = reading(page).locator('#ordered-list-fixture ol');
+    await expect(lists).toHaveCount(4);
+    // Native reflected properties describe attributes, not each item's displayed ordinal.
+    expect(await lists.evaluateAll(elements => elements.map(element => {
+      const list = element as HTMLOListElement;
+      const items = [...list.querySelectorAll('li')];
+      return { id: list.id, startAttribute: list.getAttribute('start'), start: list.start, reversed: list.reversed, type: list.type,
+        values: items.map(item => item.getAttribute('value')), valueProperties: items.map(item => item.value) };
+    }))).toEqual(expected);
+    await expect(reading(page).locator('#continued')).toHaveCSS('list-style-type', 'upper-alpha');
+    await expect(reading(page).locator('#continued li')).toHaveText(['续编号甲', '跳号乙', '延续丙']);
+    await expect(reading(page).locator('#ordered-list-fixture li')).toHaveCount(11);
+    if (mode === 'epub') await reading(page).locator('#ordered-list-fixture').screenshot({ path: info.outputPath('ordered-list-preview.png') });
+    expect(await backup(page)).toBe(source);
+    await expect(page.locator('.modified')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '撤销', exact: true })).toBeDisabled();
+    await expect(page.getByRole('button', { name: '重做', exact: true })).toBeDisabled();
+  }
+});

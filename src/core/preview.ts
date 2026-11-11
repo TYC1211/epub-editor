@@ -65,6 +65,12 @@ export function buildPreviewReport(chapter: Chapter, context?: PreviewContext): 
     for (const attribute of ['class', 'lang', 'title', 'alt']) {
       if (element.hasAttribute(attribute)) target.setAttribute(attribute, element.getAttribute(attribute)!);
     }
+    if (element.localName === 'ol') {
+      for (const attribute of ['start', 'reversed', 'type']) {
+        if (element.hasAttribute(attribute)) target.setAttribute(attribute, element.getAttribute(attribute)!);
+      }
+    }
+    if (element.localName === 'li' && element.hasAttribute('value')) target.setAttribute('value', element.getAttribute('value')!);
     if (context) {
       const { path } = context;
       if (element.hasAttribute('style')) target.setAttribute('style', sanitizeInlineStyle(element.getAttribute('style')!, path, resources!));

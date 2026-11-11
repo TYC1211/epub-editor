@@ -201,3 +201,31 @@ test('inline bidi isolation and override preserve the complete reading text', as
     await expect(page.locator('.modified')).toHaveCount(0);
   }
 });
+
+test('ruby previews retain base text, annotation and hidden fallback punctuation', async ({ page }) => {
+  const marker = '注音原文😀';
+  const source = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<html xmlns="http://www.w3.org/1999/xhtml" lang="zh-CN">',
+    '<head><title>汉字注音</title></head><body>',
+    `<h1 id="start">汉字注音</h1><p id="batch-edit">${marker}</p>`,
+    '<p id="ruby-line">前文<ruby>汉字<rp>（</rp><rt>hàn zì</rt><rp>）</rp></ruby>后文。</p>',
+    '</body></html>',
+  ].join('\r\n');
+  await page.goto('/');
+  await book(page, await createFixture({ [paths.one]: source }), marker);
+  const line = reading(page).locator('#ruby-line');
+  await expect(line).toHaveText('前文汉字（hàn zì）后文。');
+  const ruby = line.locator('ruby');
+  await expect(ruby).toHaveCSS('display', 'ruby');
+  const annotation = ruby.locator('rt');
+  await expect(annotation).toHaveText('hàn zì');
+  await expect(annotation).toBeVisible();
+  await expect(annotation).toHaveCSS('display', 'ruby-text');
+  const fallback = ruby.locator('rp');
+  await expect(fallback).toHaveText(['（', '）']);
+  await expect(fallback.first()).toHaveCSS('display', 'none');
+  await expect(fallback.last()).toHaveCSS('display', 'none');
+  expect(await backup(page)).toBe(source);
+  await expect(page.locator('.modified')).toHaveCount(0);
+});

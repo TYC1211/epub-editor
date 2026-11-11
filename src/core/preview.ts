@@ -5,7 +5,7 @@ import { resolveBookReference } from './paths';
 
 const xmlNamespace = 'http://www.w3.org/XML/1998/namespace';
 const allowed = new Set(['html', 'body', 'main', 'article', 'section', 'aside', 'nav', 'div', 'p', 'h1', 'h2', 'h3',
-  'h4', 'h5', 'h6', 'span', 'bdi', 'bdo', 'strong', 'em', 'b', 'i', 'u', 's', 'small', 'sup', 'sub',
+  'h4', 'h5', 'h6', 'span', 'bdi', 'bdo', 'ruby', 'rt', 'rp', 'strong', 'em', 'b', 'i', 'u', 's', 'small', 'sup', 'sub',
   'blockquote', 'ul', 'ol', 'li', 'dl', 'dt', 'dd', 'br', 'hr', 'pre', 'code', 'a',
   'table', 'thead', 'tbody', 'tr', 'td', 'th', 'caption', 'img', 'figure', 'figcaption']);
 

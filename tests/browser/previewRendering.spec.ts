@@ -166,3 +166,38 @@ test('nested XHTML direction overrides and auto direction survive the reading pr
     await expect(page.getByRole('button', { name: '撤销', exact: true })).toBeDisabled();
   }
 });
+
+test('inline bidi isolation and override preserve the complete reading text', async ({ page }) => {
+  const marker = '双向文字原文😀';
+  const source = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<html xmlns="http://www.w3.org/1999/xhtml" lang="zh-CN">',
+    '<head><title>双向文字</title></head><body>',
+    `<h1 id="start">双向文字</h1><p id="batch-edit">${marker}</p>`,
+    '<p id="bidi-line" dir="ltr">Before <bdi>مرحبا</bdi> between <bdo dir="rtl">ABC</bdo> after.</p>',
+    '</body></html>',
+  ].join('\r\n');
+  await page.goto('/');
+  for (const mode of ['epub', 'xhtml']) {
+    if (mode === 'epub') await book(page, await createFixture({ [paths.one]: source }), marker);
+    else {
+      await page.getByLabel('选择 XHTML 文件').setInputFiles({ name: 'inline-bidi.xhtml', mimeType: 'application/xhtml+xml', buffer: Buffer.from(source) });
+      await expect(page.locator('.breadcrumbs strong')).toHaveText('inline-bidi.xhtml');
+      await ready(page);
+    }
+    const line = reading(page).locator('#bidi-line');
+    await expect(line).toHaveText('Before مرحبا between ABC after.');
+    await expect(line).toHaveCSS('direction', 'ltr');
+    const isolation = line.locator('bdi');
+    await expect(isolation).toHaveText('مرحبا');
+    await expect(isolation).toHaveCSS('direction', 'rtl');
+    await expect(isolation).toHaveCSS('unicode-bidi', 'isolate');
+    const override = line.locator('bdo');
+    await expect(override).toHaveText('ABC');
+    await expect(override).toHaveAttribute('dir', 'rtl');
+    await expect(override).toHaveCSS('direction', 'rtl');
+    await expect(override).toHaveCSS('unicode-bidi', 'isolate-override');
+    expect(await backup(page)).toBe(source);
+    await expect(page.locator('.modified')).toHaveCount(0);
+  }
+});

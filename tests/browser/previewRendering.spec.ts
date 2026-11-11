@@ -261,3 +261,40 @@ test('hidden XHTML content stays in the preview document without being shown', a
   expect(await backup(page)).toBe(source);
   await expect(page.locator('.modified')).toHaveCount(0);
 });
+
+test('EPUB stylesheet media filters screen and print while preserving source order', async ({ page }) => {
+  const marker = '媒体样式原文😀';
+  const screen = 'rgb(20, 30, 40)';
+  const linkedPrint = 'rgb(80, 90, 100)';
+  const inlinePrint = 'rgb(130, 140, 150)';
+  const source = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<html xmlns="http://www.w3.org/1999/xhtml" lang="zh-CN">',
+    '<head><title>媒体样式</title>',
+    '<link rel="stylesheet" href="../Styles/book.css" />',
+    '<link rel="stylesheet" href="../Styles/parts/type.css" media="print" />',
+    `<style media="print">#media-color-inline, #media-color-order { color: ${inlinePrint}; }</style>`,
+    '</head><body>',
+    `<h1 id="start">媒体样式</h1><p id="batch-edit">${marker}</p>`,
+    '<p id="media-color-linked">外链打印样式。</p>',
+    '<p id="media-color-inline">内嵌打印样式。</p>',
+    '<p id="media-color-order">最后一条同级样式。</p>',
+    '</body></html>',
+  ].join('\r\n');
+  const fixture = await createFixture({
+    [paths.one]: source,
+    [paths.css]: `#media-color-linked, #media-color-inline, #media-color-order { color: ${screen}; }`,
+    [paths.importedCss]: `#media-color-linked, #media-color-order { color: ${linkedPrint}; }`,
+  });
+  await page.goto('/');
+  await page.emulateMedia({ media: 'screen' });
+  await book(page, fixture, marker);
+  const colors = () => reading(page).locator('[id^="media-color-"]').evaluateAll(elements => elements.map(element => getComputedStyle(element).color));
+  await expect.poll(colors).toEqual([screen, screen, screen]);
+  await page.emulateMedia({ media: 'print' });
+  await expect.poll(colors).toEqual([linkedPrint, inlinePrint, inlinePrint]);
+  await page.emulateMedia({ media: 'screen' });
+  await expect.poll(colors).toEqual([screen, screen, screen]);
+  expect(await backup(page)).toBe(source);
+  await expect(page.locator('.modified')).toHaveCount(0);
+});

@@ -130,22 +130,27 @@ export function buildPreviewReport(chapter: Chapter, context?: PreviewContext): 
   `;
   doc.head.append(style);
   if (context) {
-    const bookStyles: string[] = [];
     const budget = createCssBudget();
+    function appendBookStyle(source: Element, css: string) {
+      const style = doc.createElement('style');
+      const media = source.getAttribute('media');
+      if (media !== null) style.setAttribute('media', media);
+      style.textContent = css;
+      doc.head.append(style);
+    }
     for (const element of sourceElements) {
       if (svgContents.has(element)) continue;
       if (element.namespaceURI !== 'http://www.w3.org/1999/xhtml') continue;
-      if (element.localName === 'style') bookStyles.push(sanitizeCss(element.textContent ?? '', context.book, context.path, resources!, new Set(), budget));
+      if (element.localName === 'style') {
+        appendBookStyle(element, sanitizeCss(element.textContent ?? '', context.book, context.path, resources!, new Set(), budget));
+      }
       if (element.localName === 'link' && isStylesheetRel(element.getAttribute('rel'))) {
         const ref = resolveBookReference(context.path, element.getAttribute('href') ?? '');
         if (ref && context.book.manifest.some(item => item.path === ref.path && item.mediaType === 'text/css')) {
-          bookStyles.push(previewCss(context.book, ref.path, resources!, new Set(), budget));
+          appendBookStyle(element, previewCss(context.book, ref.path, resources!, new Set(), budget));
         }
       }
     }
-    const css = doc.createElement('style');
-    css.textContent = bookStyles.join('\n');
-    doc.head.append(css);
   }
   return { html: '<!doctype html>' + doc.documentElement.outerHTML, unsupportedSvgCount };
 }

@@ -20,7 +20,8 @@ async function replaceSource(page: Page, source: string) {
 test('imports spine order, local CSS imports and images', async ({ page }) => {
   const external: string[] = [];
   page.on('request', request => { if (request.url().includes('example.com')) external.push(request.url()); });
-  await importBook(page);
+  const chapter = chapterOne.replace('rel="stylesheet"', 'rel="StyleSheet"');
+  await importBook(page, await createFixture({ [paths.one]: chapter }));
   await expect(page.locator('.book-files .file-item').first()).toHaveAttribute('title', paths.one);
   await expect(frame(page).locator('.accent')).toHaveCSS('color', 'rgb(45, 110, 70)');
   await expect(frame(page).locator('body')).toHaveCSS('font-size', '18px');

@@ -54,6 +54,13 @@ describe('EPUB project and round trip', () => {
     await expect(exportEpub(edited)).rejects.toThrow('导出被阻止');
   });
 
+  it('reports a mixed-case external stylesheet relation without matching part of a token', async () => {
+    const chapter = chapterOne.replace('rel="stylesheet" href="../Styles/book.css"', 'rel="StyleSheet" href="https://example.com/style.css"');
+    const book = await importEpub(await createFixture({ [paths.one]: chapter }), 'external-style.epub');
+    expect(checkBook(book)).toEqual([{ level: 'warning', path: paths.one, message: '外部样式不会在预览中加载，导出保留原链接。' }]);
+    expect(checkBook(updateBookText(book, paths.one, chapter.replace('StyleSheet', 'notstylesheet')))).toEqual([]);
+  });
+
   it('checks inline CSS references, duplicate ids and changed encoding declarations', async () => {
     const book = await importEpub(await createFixture(), 'test.epub');
     for (const text of [chapterOne.replace('<body>', '<body style="background:url(../missing.png)">'),

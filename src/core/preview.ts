@@ -1,6 +1,6 @@
 import type { Chapter } from './xhtml';
 import type { BookProject } from './epub';
-import { budgetPreviewResources, createCssBudget, previewCss, sanitizeCss, sanitizeInlineStyle, type BookResources } from './resources';
+import { budgetPreviewResources, createCssBudget, isStylesheetRel, previewCss, sanitizeCss, sanitizeInlineStyle, type BookResources } from './resources';
 import { resolveBookReference } from './paths';
 
 const xmlNamespace = 'http://www.w3.org/XML/1998/namespace';
@@ -136,7 +136,7 @@ export function buildPreviewReport(chapter: Chapter, context?: PreviewContext): 
       if (svgContents.has(element)) continue;
       if (element.namespaceURI !== 'http://www.w3.org/1999/xhtml') continue;
       if (element.localName === 'style') bookStyles.push(sanitizeCss(element.textContent ?? '', context.book, context.path, resources!, new Set(), budget));
-      if (element.localName === 'link' && (element.getAttribute('rel') ?? '').split(/\s+/).includes('stylesheet')) {
+      if (element.localName === 'link' && isStylesheetRel(element.getAttribute('rel'))) {
         const ref = resolveBookReference(context.path, element.getAttribute('href') ?? '');
         if (ref && context.book.manifest.some(item => item.path === ref.path && item.mediaType === 'text/css')) {
           bookStyles.push(previewCss(context.book, ref.path, resources!, new Set(), budget));

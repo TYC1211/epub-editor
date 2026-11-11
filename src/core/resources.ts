@@ -5,6 +5,10 @@ import { resolveBookReference } from './paths';
 const supportedAssets = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif',
   'font/woff', 'font/woff2', 'font/ttf', 'font/otf', 'application/font-woff', 'application/vnd.ms-opentype']);
 
+export function isStylesheetRel(rel?: string | null): boolean {
+  return (rel ?? '').split(/[\t\n\f\r ]+/).some(token => token.toLowerCase() === 'stylesheet');
+}
+
 export interface BookResources {
   url: (base: string, href: string) => string | null;
   owns: (url: string) => boolean;

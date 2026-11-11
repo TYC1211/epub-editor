@@ -126,3 +126,43 @@ test('ordered list previews preserve native start, reversed, value and marker ty
     await expect(page.getByRole('button', { name: '重做', exact: true })).toBeDisabled();
   }
 });
+
+test('nested XHTML direction overrides and auto direction survive the reading preview', async ({ page }) => {
+  const marker = '文字方向原文😀';
+  const source = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<html xmlns="http://www.w3.org/1999/xhtml" lang="zh-CN">',
+    '<head><title>文字方向</title></head><body id="direction-body" dir="rtl">',
+    `<h1 id="start">文字方向</h1><p id="batch-edit">${marker}</p>`,
+    '<p id="direction-inherited">Inherits its direction.</p>',
+    '<p id="direction-ltr" dir="ltr">Explicit left to right.</p>',
+    '<p id="direction-case" dir="LtR">Mixed-case left to right.</p>',
+    '<p><span id="direction-auto-latin" dir="auto">123 Hello مرحبا</span></p>',
+    '<p><span id="direction-auto-arabic" dir="auto">123 مرحبا Hello</span></p>',
+    '</body></html>',
+  ].join('\r\n');
+  const expected = [
+    { id: 'direction-body', attribute: 'rtl', direction: 'rtl' },
+    { id: 'direction-inherited', attribute: null, direction: 'rtl' },
+    { id: 'direction-ltr', attribute: 'ltr', direction: 'ltr' },
+    { id: 'direction-case', attribute: 'LtR', direction: 'ltr' },
+    { id: 'direction-auto-latin', attribute: 'auto', direction: 'ltr' },
+    { id: 'direction-auto-arabic', attribute: 'auto', direction: 'rtl' },
+  ];
+  await page.goto('/');
+  for (const mode of ['epub', 'xhtml']) {
+    if (mode === 'epub') await book(page, await createFixture({ [paths.one]: source }), marker);
+    else {
+      await page.getByLabel('选择 XHTML 文件').setInputFiles({ name: 'reading-direction.xhtml', mimeType: 'application/xhtml+xml', buffer: Buffer.from(source) });
+      await expect(page.locator('.breadcrumbs strong')).toHaveText('reading-direction.xhtml');
+      await ready(page);
+    }
+    const directions = await reading(page).locator('[id^="direction-"]').evaluateAll(elements => elements.map(element => ({
+      id: element.id, attribute: element.getAttribute('dir'), direction: getComputedStyle(element).direction,
+    })));
+    expect(directions).toEqual(expected);
+    expect(await backup(page)).toBe(source);
+    await expect(page.locator('.modified')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '撤销', exact: true })).toBeDisabled();
+  }
+});

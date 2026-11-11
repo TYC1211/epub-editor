@@ -60,9 +60,8 @@ export function buildPreviewReport(chapter: Chapter, context?: PreviewContext): 
     const mapped = mapping.get(element)!;
     target.dataset.sourceNode = mapped.id;
     if (['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'].includes(mapped.name)) target.dataset.locatable = 'true';
-    if (element.getAttribute('dir') === 'rtl') target.dir = 'rtl';
     copyId(element, target);
-    for (const attribute of ['class', 'lang', 'title', 'alt']) {
+    for (const attribute of ['class', 'lang', 'dir', 'title', 'alt']) {
       if (element.hasAttribute(attribute)) target.setAttribute(attribute, element.getAttribute(attribute)!);
     }
     if (element.localName === 'ol') {

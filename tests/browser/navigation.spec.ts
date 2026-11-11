@@ -2,10 +2,12 @@ import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { chapterOne, chapterTwo, createFixture, navigation, paths } from '../fixtures/book';
 
-test('sidebar directory opens the target chapter and anchor', async ({ page }) => {
+test('sidebar directory uses an image label to open the target chapter and anchor', async ({ page }) => {
+  const imageLabel = navigation.replace('第二章</a>', '<img src="Images/pixel.png" alt="第二章图像目录" /></a>');
   await page.goto('/');
-  await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'toc.epub', mimeType: 'application/epub+zip', buffer: Buffer.from(await createFixture()) });
-  await page.locator('.sidebar').getByRole('navigation', { name: '书籍目录' }).getByRole('button', { name: '第二章', exact: true }).click();
+  await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'toc.epub', mimeType: 'application/epub+zip',
+    buffer: Buffer.from(await createFixture({ [paths.nav]: imageLabel })) });
+  await page.locator('.sidebar').getByRole('navigation', { name: '书籍目录' }).getByRole('button', { name: '第二章图像目录', exact: true }).click();
   await expect(page.frameLocator('iframe').getByText('第二章的原始文字。', { exact: true })).toBeVisible();
   await expect(page.frameLocator('iframe').locator('[data-selected]')).toHaveText('第二章 · 保留原文');
 });

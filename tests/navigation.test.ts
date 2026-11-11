@@ -16,6 +16,28 @@ it('reads decoded labels, namespace aliases, nested groups and relative anchors'
   expect(report.entries[0].children[0].target).toEqual({ path: paths.one, fragment: 'start' });
   expect(report.entries[1].target).toEqual({ path: paths.two, fragment: '' });
 });
+
+it('uses ordinary TOC text before image alt and title fallbacks', async () => {
+  const entries = [
+    '<li><a href="Text/one.xhtml#start" title="不用此标题"><strong><img src="Images/pixel.png" alt=" 第一章 &amp; 导读 " /></strong></a></li>',
+    '<li><a href="Text/two.xhtml#second" title=" 第二章 &amp; 备用标题 "><img src="Images/pixel.png" alt="   " /></a></li>',
+    '<li><a href="Text/one.xhtml#start" title="第一章备用标题"><img src="Images/pixel.png" /></a></li>',
+    '<li><a href="Text/one.xhtml#start" title="不用此标题"><img src="Images/pixel.png" title=" 图片标题 " /></a></li>',
+    '<li><a href="Text/two.xhtml#second" title="不用此标题"><img src="Images/pixel.png" alt="不用此图像说明" /><strong>普通</strong>文字目录</a></li>',
+  ].join('');
+  const source = navigation.replace(/<ol>.*<\/ol>/, `<ol>${entries}</ol>`);
+  const book = await importEpub(await createFixture({ [paths.nav]: source }), 'image-labels.epub');
+  const report = readNavigation(book);
+  expect(report.error).toBe('');
+  expect(report.entries.map(({ label, target, issue }) => ({ label, target, issue }))).toEqual([
+    { label: '第一章 & 导读', target: { path: paths.one, fragment: 'start' }, issue: '' },
+    { label: '第二章 & 备用标题', target: { path: paths.two, fragment: 'second' }, issue: '' },
+    { label: '第一章备用标题', target: { path: paths.one, fragment: 'start' }, issue: '' },
+    { label: '图片标题', target: { path: paths.one, fragment: 'start' }, issue: '' },
+    { label: '普通文字目录', target: { path: paths.two, fragment: 'second' }, issue: '' },
+  ]);
+});
+
 it('disables remote and missing targets without removing the entries', async () => {
   const book = await importEpub(await createFixture({ [paths.nav]: navigation.replace('Text/one.xhtml#start', 'https://example.com/').replace('Text/two.xhtml#second', 'Text/missing.xhtml') }), 'test.epub');
   const report = readNavigation(book);

@@ -6,6 +6,15 @@ export interface TocEntry { key: string; label: string; target: BookReference | 
 export interface TocReport { entries: TocEntry[]; error: string; truncated: boolean }
 const XHTML = 'http://www.w3.org/1999/xhtml';
 const is = (element: XmlElement, name: string) => element.namespace === XHTML && element.name === name;
+const normalizeLabel = (value = '') => value.replace(/\s+/g, ' ').trim();
+
+function tocLabel(node: XmlElement): string {
+  const text = normalizeLabel(node.text);
+  if (text) return text;
+  const images = descendants(node, 'img').filter(image => image.namespace === XHTML);
+  const alternatives = images.map(image => normalizeLabel(image.attributes.alt) || normalizeLabel(image.attributes.title));
+  return alternatives.filter(Boolean).join(' ') || normalizeLabel(node.attributes.title);
+}
 
 export function readNavigation(book: BookProject): TocReport {
   try {
@@ -30,7 +39,7 @@ export function readNavigation(book: BookProject): TocReport {
         if (count >= 500) { truncated = true; break; }
         const key = `toc-${count++}`;
         const labelNode = li.children.find(element => is(element, 'a') || is(element, 'span'));
-        const label = labelNode?.text.replace(/\s+/g, ' ').trim() || '未命名目录项';
+        const label = (labelNode && tocLabel(labelNode)) || '未命名目录项';
         let target: BookReference | null = null;
         let issue = '';
         if (labelNode && is(labelNode, 'a')) {

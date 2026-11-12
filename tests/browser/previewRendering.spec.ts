@@ -444,3 +444,37 @@ test('EPUB preview retains native inline semantics and locates the enclosing par
   expect(await backup(page)).toBe(source);
   await expect(page.locator('.modified')).toHaveCount(0);
 });
+
+test('EPUB table column groups preserve native spans and authored widths', async ({ page }) => {
+  const marker = '表格列宽原文😀';
+  const source = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<html xmlns="http://www.w3.org/1999/xhtml" lang="zh-CN">',
+    '<head><title>表格列宽</title><style>',
+    '#column-grid { table-layout: fixed; width: 240px; border-spacing: 0; }',
+    '#column-grid col.narrow { width: 40px; } #column-grid td { padding: 0; }',
+    '</style></head><body>',
+    `<h1 id="start">表格列宽</h1><p id="batch-edit">${marker}</p>`,
+    '<table id="column-grid"><caption>列宽示例</caption>',
+    '<colgroup id="implicit-columns" span="2"></colgroup>',
+    '<colgroup><col class="narrow" span="2" /></colgroup>',
+    '<tbody><tr><td>甲</td><td>乙</td><td>丙</td><td>丁</td></tr></tbody>',
+    '</table></body></html>',
+  ].join('\r\n');
+  await page.goto('/');
+  await book(page, await createFixture({ [paths.one]: source }), marker);
+  const table = reading(page).locator('#column-grid');
+  await expect(table.locator('caption')).toHaveText('列宽示例');
+  const cells = table.locator('td');
+  await expect(cells).toHaveText(['甲', '乙', '丙', '丁']);
+  const widths = await cells.evaluateAll(elements => elements.map(element => Math.round(element.getBoundingClientRect().width)));
+  expect(widths).toEqual([80, 80, 40, 40]);
+  const groups = table.locator(':scope > colgroup');
+  await expect(groups).toHaveCount(2);
+  await expect(groups.first()).toHaveAttribute('id', 'implicit-columns');
+  await expect(groups.first()).toHaveJSProperty('span', 2);
+  await expect(groups.first().locator(':scope > col')).toHaveCount(0);
+  await expect(groups.last().locator(':scope > col.narrow')).toHaveJSProperty('span', 2);
+  expect(await backup(page)).toBe(source);
+  await expect(page.locator('.modified')).toHaveCount(0);
+});

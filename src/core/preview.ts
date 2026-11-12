@@ -8,7 +8,7 @@ const allowed = new Set(['html', 'body', 'main', 'article', 'section', 'aside', 
   'h4', 'h5', 'h6', 'span', 'bdi', 'bdo', 'ruby', 'rt', 'rp', 'strong', 'em', 'b', 'i', 'u', 's', 'small', 'sup', 'sub',
   'abbr', 'dfn', 'cite', 'q', 'mark', 'kbd', 'samp', 'var', 'time',
   'blockquote', 'ul', 'ol', 'li', 'dl', 'dt', 'dd', 'br', 'hr', 'pre', 'code', 'a',
-  'table', 'thead', 'tbody', 'tfoot', 'tr', 'td', 'th', 'caption', 'picture', 'img', 'figure', 'figcaption']);
+  'table', 'colgroup', 'col', 'thead', 'tbody', 'tfoot', 'tr', 'td', 'th', 'caption', 'picture', 'img', 'figure', 'figcaption']);
 
 function copyId(source: Element, target: Element) {
   const id = source.getAttributeNS(null, 'id') ?? source.getAttributeNS(xmlNamespace, 'id');
@@ -80,6 +80,10 @@ export function buildPreviewReport(chapter: Chapter, context?: PreviewContext): 
     if (element.localName === 'time') {
       const dateTime = element.getAttributeNS(null, 'datetime');
       if (dateTime !== null) target.setAttribute('datetime', dateTime);
+    }
+    if (element.localName === 'colgroup' || element.localName === 'col') {
+      const span = element.getAttributeNS(null, 'span');
+      if (span !== null) target.setAttribute('span', span);
     }
     if (context) {
       const { path } = context;

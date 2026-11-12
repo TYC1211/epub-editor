@@ -3,7 +3,7 @@ import { inspectZip, readZip, ZipCompressionRatioError } from './zip';
 import { resolveBookReference } from './paths';
 import { descendants, parseXml, type XmlElement } from './xml';
 import { parseChapter } from './xhtml';
-import { checkCssReferences, checkCssTextReferences, isStylesheetRel } from './resources';
+import { checkCssReferences, checkCssTextReferences, stylesheetRelation } from './resources';
 import { bookText, type BookProject, type BookIssue } from './project';
 import { encodeSourceUtf8 } from './sourceEncoding';
 export { bookText, updateBookText } from './project';
@@ -119,7 +119,7 @@ export function checkBook(book: BookProject): BookIssue[] {
     for (const node of descendantsAll(root)) {
       if (node.name === 'style') issues.push(...checkCssTextReferences(book, path, node.text));
       if (node.attributes.style) issues.push(...checkCssTextReferences(book, path, node.attributes.style, 'declarationList'));
-      if (node.name === 'link' && isStylesheetRel(node.attributes.rel) && node.attributes.href) {
+      if (node.name === 'link' && stylesheetRelation(node.attributes.rel) && node.attributes.href) {
         try {
           if (!resolveBookReference(path, node.attributes.href)) add('warning', path, '外部样式不会在预览中加载，导出保留原链接。');
         } catch { /* The reference check below reports invalid paths. */ }

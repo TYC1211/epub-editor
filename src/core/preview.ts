@@ -1,9 +1,10 @@
 import type { Chapter } from './xhtml';
 import type { BookProject } from './epub';
-import { budgetPreviewResources, createCssBudget, isStylesheetRel, previewCss, sanitizeCss, sanitizeInlineStyle, type BookResources } from './resources';
+import { budgetPreviewResources, createCssBudget, previewCss, sanitizeCss, sanitizeInlineStyle, stylesheetRelation, type BookResources } from './resources';
 import { resolveBookReference } from './paths';
 
 const xmlNamespace = 'http://www.w3.org/XML/1998/namespace';
+const xhtmlNamespace = 'http://www.w3.org/1999/xhtml';
 const allowed = new Set(['html', 'body', 'main', 'article', 'section', 'aside', 'nav', 'header', 'hgroup', 'footer', 'div', 'p', 'h1', 'h2', 'h3',
   'h4', 'h5', 'h6', 'span', 'bdi', 'bdo', 'ruby', 'rt', 'rp', 'strong', 'em', 'b', 'i', 'u', 's', 'small', 'sup', 'sub',
   'abbr', 'dfn', 'cite', 'q', 'mark', 'kbd', 'samp', 'var', 'time',
@@ -60,7 +61,7 @@ export function buildPreviewReport(chapter: Chapter, context?: PreviewContext): 
       notice.textContent = 'SVG 内容暂不支持预览；原文件与导出内容仍保留。';
       return notice;
     }
-    if (element.namespaceURI !== 'http://www.w3.org/1999/xhtml' || !allowed.has(element.localName)) return null;
+    if (element.namespaceURI !== xhtmlNamespace || !allowed.has(element.localName)) return null;
     if (element.localName === 'img' && !context) return null;
     const target = doc.createElement(element.localName);
     const mapped = mapping.get(element)!;
@@ -160,6 +161,9 @@ export function buildPreviewReport(chapter: Chapter, context?: PreviewContext): 
   `;
   doc.head.append(style);
   if (context) {
+    const head = [...xml.documentElement.children].find(element => element.namespaceURI === xhtmlNamespace && element.localName === 'head');
+    const sheets: { source: Element; title: string; path?: string }[] = [];
+    let preferredTitle = '';
     const budget = createCssBudget();
     function appendBookStyle(source: Element, css: string) {
       const style = doc.createElement('style');
@@ -169,18 +173,35 @@ export function buildPreviewReport(chapter: Chapter, context?: PreviewContext): 
       doc.head.append(style);
     }
     for (const element of sourceElements) {
-      if (svgContents.has(element)) continue;
-      if (element.namespaceURI !== 'http://www.w3.org/1999/xhtml') continue;
-      if (element.localName === 'style') {
-        appendBookStyle(element, sanitizeCss(element.textContent ?? '', context.book, context.path, resources!, new Set(), budget));
+      if (svgContents.has(element) || element.namespaceURI !== xhtmlNamespace) continue;
+      const tag = element.localName;
+      if (tag === 'meta' && element.parentElement === head && element.getAttribute('http-equiv')?.toLowerCase() === 'default-style') {
+        preferredTitle = element.getAttribute('content') || preferredTitle;
+        continue;
       }
-      if (element.localName === 'link' && isStylesheetRel(element.getAttribute('rel'))) {
-        if (element.hasAttributeNS(null, 'disabled')) continue;
-        const ref = resolveBookReference(context.path, element.getAttribute('href') ?? '');
-        if (ref && context.book.manifest.some(item => item.path === ref.path && item.mediaType === 'text/css')) {
-          appendBookStyle(element, previewCss(context.book, ref.path, resources!, new Set(), budget));
-        }
+      if (tag !== 'style' && tag !== 'link') continue;
+      const title = element.getAttribute('title') ?? '';
+      if (tag === 'style') {
+        const type = element.getAttribute('type');
+        if (type && type.toLowerCase() !== 'text/css') continue;
+        preferredTitle ||= title;
+        sheets.push({ source: element, title });
+        continue;
       }
+      if (element.hasAttributeNS(null, 'disabled')) continue;
+      const relation = stylesheetRelation(element.getAttribute('rel'));
+      if (!relation || (relation === 'alternate' && !title)) continue;
+      const ref = resolveBookReference(context.path, element.getAttribute('href') ?? '');
+      if (!ref || !context.book.manifest.some(item => item.path === ref.path && item.mediaType === 'text/css')) continue;
+      if (relation === 'stylesheet') preferredTitle ||= title;
+      sheets.push({ source: element, title, path: ref.path });
+    }
+    for (const { source, title, path } of sheets) {
+      if (title && title !== preferredTitle) continue;
+      const css = path === undefined
+        ? sanitizeCss(source.textContent ?? '', context.book, context.path, resources!, new Set(), budget)
+        : previewCss(context.book, path, resources!, new Set(), budget);
+      appendBookStyle(source, css);
     }
   }
   return { html: '<!doctype html>' + doc.documentElement.outerHTML, unsupportedSvgCount };

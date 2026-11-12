@@ -628,3 +628,48 @@ test('disabled EPUB stylesheets stay inactive until the source enables them', as
   await ready(page);
   expect(await backup(page)).toBe(enabled);
 });
+
+test('EPUB preview applies the default named stylesheet set and persistent styles', async ({ page }) => {
+  const marker = '命名样式默认原文😀';
+  const persistent = 'rgb(35, 45, 55)';
+  const base = 'rgb(20, 30, 40)';
+  const preferred = 'rgb(61, 81, 101)';
+  const day = 'rgb(123, 45, 67)';
+  const night = 'rgb(89, 109, 129)';
+  const source = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<html xmlns="http://www.w3.org/1999/xhtml" lang="zh-CN">',
+    '<head><title>命名样式</title>',
+    `<style>#named-style-persistent { color: ${persistent}; } #named-style-preferred, #named-style-day, #named-style-night { color: ${base}; }</style>`,
+    '<link rel="stylesheet" href="../Styles/book.css" title="Night" disabled="disabled" />',
+    '<link rel="ALTERNATE StyleSheet" href="../Styles/book.css" title="Day" />',
+    `<style title="Other" type="text/less">#named-style-persistent { color: ${day}; }</style>`,
+    `<style title="Day">#named-style-preferred { color: ${preferred}; }</style>`,
+    '<link rel="alternate stylesheet" href="../Styles/parts/type.css" title="Night" />',
+    `<style title="night">#named-style-persistent { color: ${night}; }</style>`,
+    '</head><body>',
+    `<h1 id="start">命名样式</h1><p id="batch-edit">${marker}</p>`,
+    '<p id="named-style-persistent">常驻样式。</p>',
+    '<p id="named-style-preferred">默认主题样式。</p>',
+    '<p id="named-style-day">同名备用样式。</p>',
+    '<p id="named-style-night">另一主题样式。</p>',
+    '</body></html>',
+  ].join('\r\n');
+  const styles = {
+    [paths.css]: `#named-style-day { color: ${day}; }`,
+    [paths.importedCss]: `#named-style-night { color: ${night}; }`,
+  };
+  const colors = () => reading(page).locator('[id^="named-style-"]').evaluateAll(elements => elements.map(element => getComputedStyle(element).color));
+  await page.goto('/');
+  await book(page, await createFixture({ ...styles, [paths.one]: source }), marker);
+  await expect.poll(colors).toEqual([persistent, preferred, day, base]);
+  expect(await backup(page)).toBe(source);
+
+  const overrideMarker = '命名样式指定原文😀';
+  const override = source.replace('</head>', '<meta http-equiv="Default-Style" content="Night" />\r\n<meta http-equiv="default-style" content="" />\r\n</head>')
+    .replace(marker, overrideMarker);
+  await book(page, await createFixture({ ...styles, [paths.one]: override }), overrideMarker);
+  await expect.poll(colors).toEqual([persistent, base, base, night]);
+  expect(await backup(page)).toBe(override);
+  await expect(page.locator('.modified')).toHaveCount(0);
+});

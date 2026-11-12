@@ -5,8 +5,10 @@ import { resolveBookReference } from './paths';
 const supportedAssets = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif',
   'font/woff', 'font/woff2', 'font/ttf', 'font/otf', 'application/font-woff', 'application/vnd.ms-opentype']);
 
-export function isStylesheetRel(rel?: string | null): boolean {
-  return (rel ?? '').split(/[\t\n\f\r ]+/).some(token => token.toLowerCase() === 'stylesheet');
+export function stylesheetRelation(rel?: string | null): 'stylesheet' | 'alternate' | null {
+  const tokens = (rel ?? '').toLowerCase().split(/[\t\n\f\r ]+/);
+  if (!tokens.includes('stylesheet')) return null;
+  return tokens.includes('alternate') ? 'alternate' : 'stylesheet';
 }
 
 export interface BookResources {

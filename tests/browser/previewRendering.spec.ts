@@ -412,3 +412,35 @@ test('EPUB table previews retain footer totals and native row order', async ({ p
   await expect(page.getByRole('button', { name: '撤销', exact: true })).toBeDisabled();
   await expect(page.getByRole('button', { name: '重做', exact: true })).toBeDisabled();
 });
+
+test('EPUB preview retains native inline semantics and locates the enclosing paragraph', async ({ page }) => {
+  const marker = '行内语义原文😀';
+  const paragraph = '<p id="inline-semantics"><dfn><abbr title="电子出版物">EPUB</abbr></dfn> 引自 <cite>示例书</cite>。'
+    + '<q>请核对<mark>正文</mark>。</q> 按 <kbd>Enter</kbd> 后显示 <samp>完成</samp>，变量 <var>x</var>，'
+    + '日期 <time datetime="2026-11-12">11月12日</time>。</p>';
+  const source = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<html xmlns="http://www.w3.org/1999/xhtml" lang="zh-CN">',
+    '<head><title>行内语义</title></head><body>',
+    `<h1 id="start">行内语义</h1><p id="batch-edit">${marker}</p>`,
+    paragraph,
+    '</body></html>',
+  ].join('\r\n');
+  await page.goto('/');
+  await book(page, await createFixture({ [paths.one]: source }), marker);
+  const inline = reading(page).locator('#inline-semantics');
+  await expect(inline).toHaveText('EPUB 引自 示例书。请核对正文。 按 Enter 后显示 完成，变量 x，日期 11月12日。');
+  await expect(inline).toBeVisible();
+  expect(await inline.locator('*').evaluateAll(elements => elements.map(element => element.localName)))
+    .toEqual(['dfn', 'abbr', 'cite', 'q', 'mark', 'kbd', 'samp', 'var', 'time']);
+  await expect(inline.locator('dfn > abbr')).toHaveAttribute('title', '电子出版物');
+  await expect(inline.locator('time')).toHaveAttribute('datetime', '2026-11-12');
+
+  await inline.locator('q > mark').click();
+  await expect(inline).toHaveAttribute('data-selected', 'true');
+  await page.getByRole('button', { name: '在代码中编辑', exact: true }).click();
+  await expect(page.locator('.cm-content')).toBeFocused();
+  await expect(page.getByLabel('源码选区统计', { exact: true })).toHaveText(`选区 ${paragraph.length} UTF-16 · 1 行`);
+  expect(await backup(page)).toBe(source);
+  await expect(page.locator('.modified')).toHaveCount(0);
+});

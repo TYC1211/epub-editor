@@ -6,6 +6,7 @@ import { resolveBookReference } from './paths';
 const xmlNamespace = 'http://www.w3.org/XML/1998/namespace';
 const allowed = new Set(['html', 'body', 'main', 'article', 'section', 'aside', 'nav', 'header', 'hgroup', 'footer', 'div', 'p', 'h1', 'h2', 'h3',
   'h4', 'h5', 'h6', 'span', 'bdi', 'bdo', 'ruby', 'rt', 'rp', 'strong', 'em', 'b', 'i', 'u', 's', 'small', 'sup', 'sub',
+  'abbr', 'dfn', 'cite', 'q', 'mark', 'kbd', 'samp', 'var', 'time',
   'blockquote', 'ul', 'ol', 'li', 'dl', 'dt', 'dd', 'br', 'hr', 'pre', 'code', 'a',
   'table', 'thead', 'tbody', 'tfoot', 'tr', 'td', 'th', 'caption', 'picture', 'img', 'figure', 'figcaption']);
 
@@ -76,6 +77,10 @@ export function buildPreviewReport(chapter: Chapter, context?: PreviewContext): 
       }
     }
     if (element.localName === 'li' && element.hasAttribute('value')) target.setAttribute('value', element.getAttribute('value')!);
+    if (element.localName === 'time') {
+      const dateTime = element.getAttributeNS(null, 'datetime');
+      if (dateTime !== null) target.setAttribute('datetime', dateTime);
+    }
     if (context) {
       const { path } = context;
       if (element.hasAttribute('style')) target.setAttribute('style', sanitizeInlineStyle(element.getAttribute('style')!, path, resources!));

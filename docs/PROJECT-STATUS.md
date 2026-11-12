@@ -4,6 +4,8 @@
 
 ## 当前结论
 
+第八十二轮恢复缩写、引文、日期和按键等内联正文及其浏览器语义。构建、47 项相关单元及正式包三引擎 39 项通过。见 [第八十二轮](PREVIEW-INLINE-SEMANTICS-ACCEPTANCE.md)。
+
 第八十一轮恢复阅读预览中的表尾合计与说明。构建、47 项相关单元及正式包三引擎 36 项通过。见 [第八十一轮](PREVIEW-TABLE-FOOTER-ACCEPTANCE.md)。
 
 第八十轮恢复阅读预览中的章首标题组和页脚，书内链接可跳到章首标题。构建、47 项相关单元及正式包三引擎 60 项通过。见 [第八十轮](PREVIEW-CHAPTER-LANDMARKS-ACCEPTANCE.md)。

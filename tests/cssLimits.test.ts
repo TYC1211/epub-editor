@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import JSZip from 'jszip';
 import { bookText, checkBook, exportEpub, importEpub, updateBookText } from '../src/core/epub';
 import { createBookResources, createCssBudget, PreviewResourceError, previewCss, sanitizeCss } from '../src/core/resources';
-import { paths } from './fixtures/book';
+import { createFixture, paths } from './fixtures/book';
 import { accentCss, createCssLimitFixture, cssCharacterLimit, cssFileLimit, cssImportRule, cssLoadLimit, sizedCss } from './fixtures/cssLimits';
 
 it('accepts 64 loads including the root and counts repeated imports instead of treating them as global deduplication', async () => {
@@ -42,6 +42,26 @@ it('shares the same budget across separate linked and embedded stylesheet calls,
     expect(() => sanitizeCss(accentCss, book, paths.one, resources, new Set(), budget)).toThrow('预览样式数量或导入展开大小');
     const next = createCssBudget(); expect(previewCss(book, paths.css, resources, new Set(), next)).toContain('color:rgb(45,110,70)');
     expect(next).toEqual({ loads: 1, characters: accentCss.length }); expect(book.changes.size).toBe(0);
+  } finally { resources.dispose(); }
+});
+
+it('counts media imports in the shared budget and reports unsupported import conditions', async () => {
+  const root = '@import "parts/type.css" print, screen and (max-width: 600px);';
+  const imported = '.accent { background-image: url("../../Images/pixel.png"); }';
+  const book = await importEpub(await createFixture({ [paths.css]: root, [paths.importedCss]: imported }), 'media-import.epub');
+  const resources = createBookResources(book);
+  try {
+    const budget = createCssBudget();
+    const output = previewCss(book, paths.css, resources, new Set(), budget);
+    expect(output).toMatch(/^@media print,screen and \(max-width:600px\)\{\.accent\{background-image:url\(data:image\/png;base64,/);
+    expect(budget).toEqual({ loads: 2, characters: root.length + imported.length });
+    expect(checkBook(book)).toEqual([]);
+
+    for (const condition of ['layer(theme) print', 'supports(display: grid) print', '(width < 20px)']) {
+      const changed = updateBookText(book, paths.css, `@import "parts/type.css" ${condition};`);
+      expect(previewCss(changed, paths.css, resources)).toBe('');
+      expect(checkBook(changed)).toEqual([{ level: 'warning', path: paths.css, message: '此 CSS @import 条件暂不参与预览，导出保留原内容。' }]);
+    }
   } finally { resources.dispose(); }
 });
 

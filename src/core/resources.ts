@@ -71,6 +71,13 @@ function importHref(rule: css.Atrule): string | null {
   return first?.type === 'String' || first?.type === 'Url' ? first.value : null;
 }
 
+function importMedia(rule: css.Atrule): css.MediaQueryList | null {
+  if (rule.block || rule.prelude?.type !== 'AtrulePrelude' || rule.prelude.children.size !== 2) return null;
+  const media = rule.prelude.children.last;
+  // The preview serializer escapes literal '<' in embedded CSS.
+  return media?.type === 'MediaQueryList' && !css.generate(media).includes('<') ? media : null;
+}
+
 export interface CssBudget { loads: number; characters: number }
 export const createCssBudget = (): CssBudget => ({ loads: 0, characters: 0 });
 
@@ -95,14 +102,20 @@ export function sanitizeCss(source: string, book: BookProject, path: string, res
         let ref;
         try { ref = href ? resolveBookReference(path, href) : null; } catch { ref = null; }
         const imported = ref && book.manifest.find(item => item.path === ref.path && item.mediaType === 'text/css');
-        if (imported && node.prelude?.type === 'AtrulePrelude' && node.prelude.children.size === 1) {
+        const media = tree.type === 'StyleSheet' && list === tree.children ? importMedia(node) : null;
+        const unconditional = node.prelude?.type === 'AtrulePrelude' && node.prelude.children.size === 1;
+        if (imported && item && list && (unconditional || media)) {
           // Keep the same structural parsing rules when reparsing sanitized imports.
           const stylesheet = css.parse(previewCss(book, imported.path, resources, nextSeen, budget), {
             parseCustomProperty: true, onParseError: error => { throw error; },
           });
-          // Conservative: imported sheets with media/layer/supports conditions are not applied.
-          if (node.prelude?.type === 'AtrulePrelude' && node.prelude.children.size === 1 && stylesheet.type === 'StyleSheet' && list) {
-            list.insertList(stylesheet.children, item);
+          if (stylesheet.type === 'StyleSheet') {
+            if (media) {
+              list.insertData({ type: 'Atrule', name: 'media',
+                prelude: { type: 'AtrulePrelude', children: new css.List<css.CssNode>().appendData(media) },
+                block: { type: 'Block', children: stylesheet.children },
+              }, item);
+            } else list.insertList(stylesheet.children, item);
           }
         }
       }
@@ -146,14 +159,15 @@ export function checkCssTextReferences(book: BookProject, path: string, source: 
     const tree = css.parse(source, { context, parseCustomProperty: true, onParseError: error => { throw error; } });
     const hrefs: string[] = [];
     let raw = false;
-    css.walk(tree, node => {
+    css.walk(tree, (node, _item, list) => {
       if (node.type === 'Raw') raw = true;
       if (node.type === 'Url') hrefs.push(node.value);
       if (node.type === 'Atrule' && node.name.toLowerCase() === 'import') {
         const href = importHref(node);
         if (href) hrefs.push(href);
-        if (node.prelude?.type === 'AtrulePrelude' && node.prelude.children.size > 1) {
-          issues.push({ level: 'warning', path, message: '带条件的 CSS @import 暂不参与预览，导出保留原内容。' });
+        if (node.prelude?.type === 'AtrulePrelude' && node.prelude.children.size > 1 &&
+          !(tree.type === 'StyleSheet' && list === tree.children && importMedia(node))) {
+          issues.push({ level: 'warning', path, message: '此 CSS @import 条件暂不参与预览，导出保留原内容。' });
         }
       }
       if (node.type === 'Atrule' && node.name.toLowerCase() === 'charset' && node.prelude?.type === 'AtrulePrelude') {

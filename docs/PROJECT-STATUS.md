@@ -4,6 +4,8 @@
 
 ## 当前结论
 
+第八十九轮让书内 CSS 的媒体条件随导入一起进入预览。构建、55 项相关单元及正式包三引擎 63 项通过。见 [第八十九轮](PREVIEW-CSS-IMPORT-MEDIA-ACCEPTANCE.md)。
+
 第八十八轮让预览按章节指定的主题或源码中的首选样式集加载书内 CSS。构建、47 项相关单元及正式包三引擎 60 项通过。见 [第八十八轮](PREVIEW-STYLESHEET-SETS-ACCEPTANCE.md)。
 
 第八十七轮让预览跳过明确禁用的样式表链接。构建、47 项相关单元及正式包三引擎 57 项通过。见 [第八十七轮](PREVIEW-DISABLED-STYLESHEET-ACCEPTANCE.md)。

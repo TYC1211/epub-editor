@@ -673,3 +673,44 @@ test('EPUB preview applies the default named stylesheet set and persistent style
   expect(await backup(page)).toBe(override);
   await expect(page.locator('.modified')).toHaveCount(0);
 });
+
+test('conditional EPUB CSS imports honor print media and later parent rules', async ({ page }) => {
+  const marker = '条件导入原文😀';
+  const screen = 'rgb(30, 40, 50)';
+  const printed = 'rgb(85, 95, 105)';
+  const parent = 'rgb(130, 140, 150)';
+  const source = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<html xmlns="http://www.w3.org/1999/xhtml" lang="zh-CN">',
+    '<head><title>条件导入</title>',
+    `<style>#conditional-import { color: ${screen}; }</style>`,
+    '<link rel="stylesheet" href="../Styles/book.css" />',
+    '</head><body>',
+    `<h1 id="start">条件导入</h1><p id="batch-edit">${marker}</p>`,
+    '<p id="conditional-import">只在打印时应用导入样式。</p>',
+    '<p id="import-source-order">后写的主样式优先。</p>',
+    '</body></html>',
+  ].join('\r\n');
+  const css = `@import "parts/type.css" print;\r\n#import-source-order { color: ${parent}; }\r\n`;
+  const fixture = await createFixture({
+    [paths.one]: source,
+    [paths.css]: css,
+    [paths.importedCss]: `#conditional-import, #import-source-order { color: ${printed}; }`,
+  });
+  await page.goto('/');
+  await page.emulateMedia({ media: 'screen' });
+  await book(page, fixture, marker);
+  const colors = () => reading(page).locator('#conditional-import, #import-source-order')
+    .evaluateAll(elements => elements.map(element => getComputedStyle(element).color));
+  await expect.poll(colors).toEqual([screen, parent]);
+  await page.emulateMedia({ media: 'print' });
+  await expect.poll(colors).toEqual([printed, parent]);
+  await page.emulateMedia({ media: 'screen' });
+  await expect.poll(colors).toEqual([screen, parent]);
+
+  await page.locator(`.book-files button[title="${paths.css}"]`).click();
+  await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.css);
+  await ready(page);
+  expect(await backup(page)).toBe(css);
+  await expect(page.locator('.modified')).toHaveCount(0);
+});

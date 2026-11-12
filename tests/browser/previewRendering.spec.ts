@@ -366,3 +366,49 @@ test('EPUB picture previews render the supported fallback image', async ({ page 
   await expect(page.getByRole('button', { name: '撤销', exact: true })).toBeDisabled();
   await expect(page.getByRole('button', { name: '重做', exact: true })).toBeDisabled();
 });
+
+test('EPUB table previews retain footer totals and native row order', async ({ page }) => {
+  const marker = '表格合计原文😀';
+  const source = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<html xmlns="http://www.w3.org/1999/xhtml" lang="zh-CN">',
+    '<head><title>章节统计</title></head><body>',
+    `<h1 id="start">章节统计</h1><p id="batch-edit">${marker}</p>`,
+    '<table id="chapter-totals">',
+    '<caption>统计明细</caption>',
+    '<thead><tr><th scope="col">项目</th><th scope="col">数量</th></tr></thead>',
+    '<tbody><tr><td>正文</td><td>2</td></tr><tr><td>附录</td><td>1</td></tr></tbody>',
+    '<tfoot id="chapter-total-footer"><tr><td colspan="2">合计 3</td></tr></tfoot>',
+    '</table></body></html>',
+  ].join('\r\n');
+  await page.goto('/');
+  await book(page, await createFixture({ [paths.one]: source }), marker);
+  const table = reading(page).locator('#chapter-totals');
+  await expect(table.locator('caption')).toHaveText('统计明细');
+  await expect(table.getByText('合计 3', { exact: true })).toBeVisible();
+  const structure = await table.evaluate(element => {
+    const nativeTable = element as HTMLTableElement;
+    return {
+      footerId: nativeTable.tFoot?.id,
+      totalSpan: nativeTable.tFoot?.rows[0]?.cells[0]?.colSpan,
+      rows: Array.from(nativeTable.rows, row => ({
+        section: row.parentElement?.localName,
+        cells: Array.from(row.cells, cell => cell.textContent),
+      })),
+    };
+  });
+  expect(structure).toEqual({
+    footerId: 'chapter-total-footer',
+    totalSpan: 2,
+    rows: [
+      { section: 'thead', cells: ['项目', '数量'] },
+      { section: 'tbody', cells: ['正文', '2'] },
+      { section: 'tbody', cells: ['附录', '1'] },
+      { section: 'tfoot', cells: ['合计 3'] },
+    ],
+  });
+  expect(await backup(page)).toBe(source);
+  await expect(page.locator('.modified')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '撤销', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: '重做', exact: true })).toBeDisabled();
+});

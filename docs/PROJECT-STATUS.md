@@ -4,6 +4,8 @@
 
 ## 当前结论
 
+第八十一轮恢复阅读预览中的表尾合计与说明。构建、47 项相关单元及正式包三引擎 36 项通过。见 [第八十一轮](PREVIEW-TABLE-FOOTER-ACCEPTANCE.md)。
+
 第八十轮恢复阅读预览中的章首标题组和页脚，书内链接可跳到章首标题。构建、47 项相关单元及正式包三引擎 60 项通过。见 [第八十轮](PREVIEW-CHAPTER-LANDMARKS-ACCEPTANCE.md)。
 
 第七十九轮恢复 EPUB `<picture>` 内通过资源检查的 `img` 回退图。构建、47 项相关单元及正式包三引擎 60 项通过。见 [第七十九轮](PREVIEW-PICTURE-FALLBACK-ACCEPTANCE.md)。

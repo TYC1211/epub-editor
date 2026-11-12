@@ -7,7 +7,7 @@ const xmlNamespace = 'http://www.w3.org/XML/1998/namespace';
 const allowed = new Set(['html', 'body', 'main', 'article', 'section', 'aside', 'nav', 'header', 'hgroup', 'footer', 'div', 'p', 'h1', 'h2', 'h3',
   'h4', 'h5', 'h6', 'span', 'bdi', 'bdo', 'ruby', 'rt', 'rp', 'strong', 'em', 'b', 'i', 'u', 's', 'small', 'sup', 'sub',
   'blockquote', 'ul', 'ol', 'li', 'dl', 'dt', 'dd', 'br', 'hr', 'pre', 'code', 'a',
-  'table', 'thead', 'tbody', 'tr', 'td', 'th', 'caption', 'picture', 'img', 'figure', 'figcaption']);
+  'table', 'thead', 'tbody', 'tfoot', 'tr', 'td', 'th', 'caption', 'picture', 'img', 'figure', 'figcaption']);
 
 function copyId(source: Element, target: Element) {
   const id = source.getAttributeNS(null, 'id') ?? source.getAttributeNS(xmlNamespace, 'id');

@@ -4,6 +4,8 @@
 
 ## 当前结论
 
+第八十四轮恢复书内图片的尺寸提示并保留响应式缩放。构建、47 项相关单元及正式包三引擎 45 项通过。见 [第八十四轮](PREVIEW-IMAGE-DIMENSIONS-ACCEPTANCE.md)。
+
 第八十三轮恢复表格列组、列跨度与列宽样式的预览。构建、47 项相关单元及正式包三引擎 42 项通过。见 [第八十三轮](PREVIEW-TABLE-COLUMNS-ACCEPTANCE.md)。
 
 第八十二轮恢复缩写、引文、日期和按键等内联正文及其浏览器语义。构建、47 项相关单元及正式包三引擎 39 项通过。见 [第八十二轮](PREVIEW-INLINE-SEMANTICS-ACCEPTANCE.md)。

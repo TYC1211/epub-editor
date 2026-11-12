@@ -90,8 +90,13 @@ export function buildPreviewReport(chapter: Chapter, context?: PreviewContext): 
       if (element.hasAttribute('style')) target.setAttribute('style', sanitizeInlineStyle(element.getAttribute('style')!, path, resources!));
       if (element.localName === 'img') {
         const url = resources!.url(path, element.getAttribute('src') ?? '');
-        if (url) target.setAttribute('src', url);
-        else target.setAttribute('alt', element.getAttribute('alt') || '图片格式暂不支持预览');
+        if (url) {
+          for (const attribute of ['width', 'height']) {
+            const dimension = element.getAttributeNS(null, attribute);
+            if (dimension !== null) target.setAttribute(attribute, dimension);
+          }
+          target.setAttribute('src', url);
+        } else target.setAttribute('alt', element.getAttribute('alt') || '图片格式暂不支持预览');
       }
       if (element.localName === 'a' && element.hasAttribute('href')) {
         const href = element.getAttribute('href')!;

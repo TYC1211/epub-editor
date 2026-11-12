@@ -478,3 +478,34 @@ test('EPUB table column groups preserve native spans and authored widths', async
   expect(await backup(page)).toBe(source);
   await expect(page.locator('.modified')).toHaveCount(0);
 });
+
+test('EPUB preview honors image dimensions within responsive limits', async ({ page }) => {
+  const marker = '图片尺寸原文😀';
+  const source = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<html xmlns="http://www.w3.org/1999/xhtml" lang="zh-CN">',
+    '<head><title>图片尺寸</title><style>#image-limit { width: 96px; } #image-size-css { width: 36px; }</style></head><body>',
+    `<h1 id="start">图片尺寸</h1><p id="batch-edit">${marker}</p>`,
+    '<p><img id="image-size-normal" src="../Images/pixel.png" alt="作者尺寸" width="72" height="72" /></p>',
+    '<div id="image-limit"><img id="image-size-capped" src="../Images/pixel.png" alt="容器限宽" width="160" height="160" /></div>',
+    '<p><img id="image-size-css" src="../Images/pixel.png" alt="样式表尺寸" width="90" /></p>',
+    '</body></html>',
+  ].join('\r\n');
+  await page.goto('/');
+  await book(page, await createFixture({ [paths.one]: source }), marker);
+  const frame = reading(page);
+  await expect(frame.locator('#image-limit')).toHaveCSS('width', '96px');
+  const images = frame.locator('img[id^="image-size-"]');
+  await expect.poll(() => images.evaluateAll(elements => elements.map(element => {
+    const image = element as HTMLImageElement;
+    const rect = image.getBoundingClientRect();
+    return { id: image.id, widthHint: image.getAttribute('width'), heightHint: image.getAttribute('height'),
+      natural: [image.naturalWidth, image.naturalHeight], rendered: [Math.round(rect.width), Math.round(rect.height)] };
+  }))).toEqual([
+    { id: 'image-size-normal', widthHint: '72', heightHint: '72', natural: [1, 1], rendered: [72, 72] },
+    { id: 'image-size-capped', widthHint: '160', heightHint: '160', natural: [1, 1], rendered: [96, 96] },
+    { id: 'image-size-css', widthHint: '90', heightHint: null, natural: [1, 1], rendered: [36, 36] },
+  ]);
+  expect(await backup(page)).toBe(source);
+  await expect(page.locator('.modified')).toHaveCount(0);
+});

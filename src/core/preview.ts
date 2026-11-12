@@ -175,6 +175,7 @@ export function buildPreviewReport(chapter: Chapter, context?: PreviewContext): 
         appendBookStyle(element, sanitizeCss(element.textContent ?? '', context.book, context.path, resources!, new Set(), budget));
       }
       if (element.localName === 'link' && isStylesheetRel(element.getAttribute('rel'))) {
+        if (element.hasAttributeNS(null, 'disabled')) continue;
         const ref = resolveBookReference(context.path, element.getAttribute('href') ?? '');
         if (ref && context.book.manifest.some(item => item.path === ref.path && item.mediaType === 'text/css')) {
           appendBookStyle(element, previewCss(context.book, ref.path, resources!, new Set(), budget));

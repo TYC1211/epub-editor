@@ -4,6 +4,8 @@
 
 ## 当前结论
 
+第八十七轮让预览跳过明确禁用的样式表链接。构建、47 项相关单元及正式包三引擎 57 项通过。见 [第八十七轮](PREVIEW-DISABLED-STYLESHEET-ACCEPTANCE.md)。
+
 第八十六轮恢复表格 `rowspan="0"` 跨到当前行组末尾的行为。构建、47 项相关单元及正式包三引擎 51 项通过。见 [第八十六轮](PREVIEW-TABLE-ROWSPAN-ZERO-ACCEPTANCE.md)。
 
 第八十五轮恢复表头的范围、简写与单元格关联。构建、47 项相关单元及正式包三引擎 48 项通过。见 [第八十五轮](PREVIEW-TABLE-HEADERS-ACCEPTANCE.md)。

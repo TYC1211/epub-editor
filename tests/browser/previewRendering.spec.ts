@@ -588,3 +588,43 @@ test('EPUB table zero rowspan spans only its own row group', async ({ page }) =>
   expect(await backup(page)).toBe(source);
   await expect(page.locator('.modified')).toHaveCount(0);
 });
+
+test('disabled EPUB stylesheets stay inactive until the source enables them', async ({ page }) => {
+  const marker = '样式表停用原文😀';
+  const disabled = ' disabled="disabled"';
+  const source = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<html xmlns="http://www.w3.org/1999/xhtml" lang="zh-CN">',
+    '<head><title>样式表停用</title>',
+    '<link rel="StyleSheet" href="../Styles/book.css" />',
+    `<link rel="stylesheet" href="../Styles/parts/type.css"${disabled} />`,
+    '</head><body>',
+    `<h1 id="start">样式表停用</h1><p id="batch-edit">${marker}</p>`,
+    '<p id="sheet-color">检查样式颜色。</p><p id="sheet-size">检查样式字号。</p>',
+    '</body></html>',
+  ].join('\n');
+  const enabled = source.replace(disabled, '');
+  const baseColor = 'rgb(21, 51, 71)';
+  const laterColor = 'rgb(111, 22, 55)';
+  const fixture = await createFixture({
+    [paths.one]: source,
+    [paths.css]: `#sheet-color { color: ${baseColor}; } #sheet-size { font-size: 19px; }`,
+    [paths.importedCss]: `#sheet-color { color: ${laterColor}; } #sheet-size { font-size: 27px; }`,
+  });
+  await page.goto('/');
+  await book(page, fixture, marker);
+  const styles = () => reading(page).locator('#sheet-color, #sheet-size').evaluateAll(elements => elements.map(element => {
+    const style = getComputedStyle(element);
+    return element.id === 'sheet-color' ? style.color : style.fontSize;
+  }));
+  await expect.poll(styles).toEqual([baseColor, '19px']);
+  expect(await backup(page)).toBe(source);
+  await expect(page.locator('.modified')).toHaveCount(0);
+
+  await page.locator('.cm-content').focus();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.insertText(enabled);
+  await expect.poll(styles).toEqual([laterColor, '27px']);
+  await ready(page);
+  expect(await backup(page)).toBe(enabled);
+});

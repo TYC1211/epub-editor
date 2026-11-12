@@ -110,7 +110,11 @@ export function buildPreviewReport(chapter: Chapter, context?: PreviewContext): 
       }
     }
     if (['td', 'th'].includes(element.localName)) {
-      for (const attr of ['colspan', 'rowspan']) if (/^[1-9]\d{0,2}$/.test(element.getAttribute(attr) ?? '')) target.setAttribute(attr, element.getAttribute(attr)!);
+      for (const attribute of ['colspan', 'rowspan']) {
+        const span = element.getAttributeNS(null, attribute) ?? '';
+        const spansRemainingRows = attribute === 'rowspan' && /^0+$/.test(span);
+        if (spansRemainingRows || /^[1-9]\d{0,2}$/.test(span)) target.setAttribute(attribute, span);
+      }
       const headerAttributes = element.localName === 'th' ? ['headers', 'scope', 'abbr'] : ['headers'];
       for (const attribute of headerAttributes) {
         const value = element.getAttributeNS(null, attribute);

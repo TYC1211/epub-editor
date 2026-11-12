@@ -552,3 +552,39 @@ test('EPUB table previews preserve header scope and cell associations', async ({
   expect(await backup(page)).toBe(source);
   await expect(page.locator('.modified')).toHaveCount(0);
 });
+
+test('EPUB table zero rowspan spans only its own row group', async ({ page }) => {
+  const marker = '跨行分组原文😀';
+  const source = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<html xmlns="http://www.w3.org/1999/xhtml" lang="zh-CN">',
+    '<head><title>跨行分组</title><style>#row-groups { table-layout: fixed; width: 240px; border-spacing: 0; }</style></head><body>',
+    `<h1 id="start">跨行分组</h1><p id="batch-edit">${marker}</p>`,
+    '<table id="row-groups"><caption>分组记录</caption>',
+    '<thead><tr><th scope="col">分组</th><th scope="col">记录</th></tr></thead>',
+    '<tbody id="first-row-group">',
+    '<tr><th id="spanning-header" scope="rowgroup" rowspan="0">第一组</th><td id="first-record">甲</td></tr>',
+    '<tr><td id="second-record">乙</td></tr></tbody>',
+    '<tbody><tr><th id="following-header" scope="row">第二组</th><td id="following-record">丙</td></tr>',
+    '<tr><th scope="row">另一行</th><td>丁</td></tr></tbody>',
+    '</table></body></html>',
+  ].join('\r\n');
+  await page.goto('/');
+  await book(page, await createFixture({ [paths.one]: source }), marker);
+  const table = reading(page).locator('#row-groups');
+  const geometry = await table.evaluate(element => {
+    const bounds = (id: string) => element.querySelector(`#${id}`)!.getBoundingClientRect();
+    const spanning = bounds('spanning-header');
+    return {
+      offsets: ['first-record', 'second-record', 'following-header', 'following-record']
+        .map(id => Math.round(bounds(id).left - spanning.left)),
+      spaceBelowSpan: Math.round(bounds('first-row-group').bottom - spanning.bottom),
+    };
+  });
+  expect(geometry).toEqual({ offsets: [120, 120, 0, 120], spaceBelowSpan: 0 });
+  const header = table.locator('#spanning-header');
+  await expect(header).toHaveAttribute('rowspan', '0');
+  await expect(header).toHaveJSProperty('rowSpan', 0);
+  expect(await backup(page)).toBe(source);
+  await expect(page.locator('.modified')).toHaveCount(0);
+});

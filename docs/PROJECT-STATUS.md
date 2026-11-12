@@ -4,6 +4,8 @@
 
 ## 当前结论
 
+第八十六轮恢复表格 `rowspan="0"` 跨到当前行组末尾的行为。构建、47 项相关单元及正式包三引擎 51 项通过。见 [第八十六轮](PREVIEW-TABLE-ROWSPAN-ZERO-ACCEPTANCE.md)。
+
 第八十五轮恢复表头的范围、简写与单元格关联。构建、47 项相关单元及正式包三引擎 48 项通过。见 [第八十五轮](PREVIEW-TABLE-HEADERS-ACCEPTANCE.md)。
 
 第八十四轮恢复书内图片的尺寸提示并保留响应式缩放。构建、47 项相关单元及正式包三引擎 45 项通过。见 [第八十四轮](PREVIEW-IMAGE-DIMENSIONS-ACCEPTANCE.md)。

@@ -111,6 +111,11 @@ export function buildPreviewReport(chapter: Chapter, context?: PreviewContext): 
     }
     if (['td', 'th'].includes(element.localName)) {
       for (const attr of ['colspan', 'rowspan']) if (/^[1-9]\d{0,2}$/.test(element.getAttribute(attr) ?? '')) target.setAttribute(attr, element.getAttribute(attr)!);
+      const headerAttributes = element.localName === 'th' ? ['headers', 'scope', 'abbr'] : ['headers'];
+      for (const attribute of headerAttributes) {
+        const value = element.getAttributeNS(null, attribute);
+        if (value !== null) target.setAttribute(attribute, value);
+      }
     }
     for (const child of element.childNodes) {
       const result = copy(child);

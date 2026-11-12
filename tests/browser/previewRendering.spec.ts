@@ -509,3 +509,46 @@ test('EPUB preview honors image dimensions within responsive limits', async ({ p
   expect(await backup(page)).toBe(source);
   await expect(page.locator('.modified')).toHaveCount(0);
 });
+
+test('EPUB table previews preserve header scope and cell associations', async ({ page }) => {
+  const marker = '表头关联原文😀';
+  const source = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<html xmlns="http://www.w3.org/1999/xhtml" lang="zh-CN">',
+    '<head><title>表头关联</title></head><body>',
+    `<h1 id="start">表头关联</h1><p id="batch-edit">${marker}</p>`,
+    '<table id="header-associations"><caption>附录统计</caption>',
+    '<thead><tr><th id="item-column" scope="col">项目</th><th id="count-column" scope="col" abbr="总数">条目总数</th><th scope="col">备注</th></tr></thead>',
+    '<tbody><tr><th id="appendix-row" scope="row" headers="item-column">附录</th>',
+    '<td id="appendix-count" headers="appendix-row count-column">3</td><td id="unassociated-note" headers="">另见说明</td></tr></tbody>',
+    '</table></body></html>',
+  ].join('\r\n');
+  await page.goto('/');
+  await book(page, await createFixture({ [paths.one]: source }), marker);
+  const table = reading(page).locator('#header-associations');
+  const column = table.locator('#count-column');
+  const row = table.locator('#appendix-row');
+  const count = table.locator('#appendix-count');
+  await expect(column).toHaveAttribute('scope', 'col');
+  await expect(row).toHaveAttribute('scope', 'row');
+  await expect(row).toHaveAttribute('headers', 'item-column');
+  await expect(count).toHaveAttribute('headers', 'appendix-row count-column');
+  await expect(table.locator('#unassociated-note')).toHaveAttribute('headers', '');
+  await expect(column).toHaveJSProperty('abbr', '总数');
+  const linkedHeaders = await table.locator('[headers]').evaluateAll(elements => elements.map(element => {
+    const cell = element as HTMLTableCellElement;
+    return { id: cell.id, headings: cell.headers.split(/\s+/).filter(Boolean).map(id => {
+      const heading = document.getElementById(id);
+      return { id, tag: heading?.localName, text: heading?.textContent };
+    }) };
+  }));
+  expect(linkedHeaders).toEqual([
+    { id: 'appendix-row', headings: [{ id: 'item-column', tag: 'th', text: '项目' }] },
+    { id: 'appendix-count', headings: [{ id: 'appendix-row', tag: 'th', text: '附录' }, { id: 'count-column', tag: 'th', text: '条目总数' }] },
+    { id: 'unassociated-note', headings: [] },
+  ]);
+  await expect(table.getByRole('columnheader')).toHaveCount(3);
+  await expect(table.getByRole('rowheader')).toHaveText('附录');
+  expect(await backup(page)).toBe(source);
+  await expect(page.locator('.modified')).toHaveCount(0);
+});

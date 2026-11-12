@@ -4,6 +4,8 @@
 
 ## 当前结论
 
+第八十轮恢复阅读预览中的章首标题组和页脚，书内链接可跳到章首标题。构建、47 项相关单元及正式包三引擎 60 项通过。见 [第八十轮](PREVIEW-CHAPTER-LANDMARKS-ACCEPTANCE.md)。
+
 第七十九轮恢复 EPUB `<picture>` 内通过资源检查的 `img` 回退图。构建、47 项相关单元及正式包三引擎 60 项通过。见 [第七十九轮](PREVIEW-PICTURE-FALLBACK-ACCEPTANCE.md)。
 
 第七十八轮恢复 XHTML 预览中的 `xml:lang` 及其语言继承。构建、47 项相关单元及正式包三引擎 57 项通过。见 [第七十八轮](PREVIEW-XML-LANGUAGE-ACCEPTANCE.md)。

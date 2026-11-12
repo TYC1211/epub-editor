@@ -256,3 +256,31 @@ test('mobile directory uses ruby base labels and jumps without changing the book
   await expect(page.locator('.modified')).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
+
+test('EPUB chapter links reach a header heading and retain footer text', async ({ page }) => {
+  const title = '<h1 id="second">第二章 · 保留原文</h1>';
+  const header = `<header id="chapter-header"><hgroup>${title}<p>第二章的附属标题。</p></hgroup></header>`;
+  const footer = '<footer id="chapter-footer"><p>第二章的页脚文字。</p></footer>';
+  const source = chapterTwo.replace(title, `${header}<p id="batch-edit">章节页眉和页脚原文😀</p>`)
+    .replace('</body>', `${footer}</body>`).replaceAll('\n', '\r\n');
+  await page.goto('/');
+  await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'preview-landmarks.epub', mimeType: 'application/epub+zip',
+    buffer: Buffer.from(await createFixture({ [paths.two]: source })) });
+  const frame = page.frameLocator('iframe[title="阅读预览"]');
+  const applicationUrl = page.url();
+  await frame.getByRole('link', { name: '前往第二章', exact: true }).click();
+  await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.two);
+  await expect(frame.locator('#batch-edit')).toHaveText('章节页眉和页脚原文😀');
+  await expect(frame.locator('html')).toHaveAttribute('data-preview-ready', 'true');
+  const heading = frame.locator('header#chapter-header hgroup h1#second');
+  await expect(heading).toHaveText('第二章 · 保留原文');
+  await expect(heading).toHaveAttribute('data-selected', 'true');
+  await expect(heading).toBeInViewport();
+  await expect(frame.locator('header#chapter-header hgroup').getByText('第二章的附属标题。', { exact: true })).toBeVisible();
+  await expect(frame.locator('footer#chapter-footer').getByText('第二章的页脚文字。', { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(applicationUrl);
+  await expect(page.locator('.modified')).toHaveCount(0);
+
+  const [backup] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '源码备份', exact: true }).click()]);
+  expect(await readFile((await backup.path())!, 'utf8')).toBe(source);
+});

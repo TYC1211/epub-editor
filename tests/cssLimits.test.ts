@@ -45,7 +45,7 @@ it('shares the same budget across separate linked and embedded stylesheet calls,
   } finally { resources.dispose(); }
 });
 
-it('counts media imports in the shared budget and reports unsupported import conditions', async () => {
+it('counts media imports in the shared budget', async () => {
   const root = '@import "parts/type.css" print, screen and (max-width: 600px);';
   const imported = '.accent { background-image: url("../../Images/pixel.png"); }';
   const book = await importEpub(await createFixture({ [paths.css]: root, [paths.importedCss]: imported }), 'media-import.epub');
@@ -56,12 +56,29 @@ it('counts media imports in the shared budget and reports unsupported import con
     expect(output).toMatch(/^@media print,screen and \(max-width:600px\)\{\.accent\{background-image:url\(data:image\/png;base64,/);
     expect(budget).toEqual({ loads: 2, characters: root.length + imported.length });
     expect(checkBook(book)).toEqual([]);
+  } finally { resources.dispose(); }
+});
 
-    for (const condition of ['layer(theme) print', 'layer(theme) supports(display: grid) print']) {
-      const changed = updateBookText(book, paths.css, `@import "parts/type.css" ${condition};`);
-      expect(previewCss(changed, paths.css, resources)).toBe('');
-      expect(checkBook(changed)).toEqual([{ level: 'warning', path: paths.css, message: '此 CSS @import 条件暂不参与预览，导出保留原内容。' }]);
-    }
+it('preserves named and anonymous import layers without charging for unavailable sheets', async () => {
+  const root = [
+    '@import "missing.css" layer(base);',
+    '@import "parts/type.css" layer(base.theme) supports((display: grid) and selector(p)) print;',
+    '@import "parts/type.css" layer;',
+    '@import "parts/type.css" layer;',
+    'p { color: blue; }',
+    '@import "parts/type.css" layer(late);',
+  ].join('\n');
+  const imported = 'p { color: red; }';
+  const book = await importEpub(await createFixture({ [paths.css]: root, [paths.importedCss]: imported }), 'layer-import.epub');
+  const resources = createBookResources(book);
+  try {
+    const budget = createCssBudget();
+    expect(previewCss(book, paths.css, resources, new Set(), budget)).toBe(
+      '@layer base{}@supports (display:grid) and selector(p){@media print{@layer base.theme{p{color:red}}}}' +
+      '@layer{p{color:red}}@layer{p{color:red}}p{color:blue}',
+    );
+    expect(budget).toEqual({ loads: 4, characters: root.length + imported.length * 3 });
+    expect(checkBook(book)).toEqual([{ level: 'error', path: paths.css, message: 'CSS 引用的资源不存在：missing.css' }]);
   } finally { resources.dispose(); }
 });
 

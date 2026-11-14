@@ -118,7 +118,7 @@
 
 - “上一章 / 下一章”按 spine 阅读顺序（含非主线条目）切换，CSS 编辑时以最近阅读章节为起点；不在 spine 的正文/导航文件禁用前后切换。未完成文字编辑或输入法组合输入期间禁用切换。
 
-- 显示书内栅格图片与非混淆字体。书内 CSS 的 `@import` 支持无条件导入、媒体查询和功能条件，包括 `selector()` 及常见的 `not`、`and`、`or` 写法。编辑 CSS 时可预览最近打开的章节。[媒体条件](PREVIEW-CSS-IMPORT-MEDIA-ACCEPTANCE.md) · [功能条件范围](PREVIEW-CSS-IMPORT-LOGICAL-SUPPORTS-ACCEPTANCE.md)
+- 显示书内栅格图片与非混淆字体。书内 CSS 的 `@import` 支持媒体查询、功能条件和层叠层。编辑 CSS 时可预览最近打开的章节。[媒体条件](PREVIEW-CSS-IMPORT-MEDIA-ACCEPTANCE.md) · [功能条件范围](PREVIEW-CSS-IMPORT-LOGICAL-SUPPORTS-ACCEPTANCE.md) · [分层导入](PREVIEW-CSS-IMPORT-LAYERS-ACCEPTANCE.md)
 
 - 内嵌 SVG 替换为不可编辑提示，阅读面板外层另有书内 CSS 无法隐藏的限制说明及占位数量。数量只对应此份有效预览生成的提示，不是全书资源统计或 CSS 可见数量，嵌套 SVG 不重复；未同步时明确这是旧预览的说明，切章/恢复草稿重新生成。CSS 编辑时说明最近阅读章节，不改源码、历史或导出；SVG 图形仍不显示。
 

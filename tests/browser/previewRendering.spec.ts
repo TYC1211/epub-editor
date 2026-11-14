@@ -836,3 +836,43 @@ test('EPUB CSS imports accept compound supports conditions', async ({ page }) =>
   expect(await backup(page)).toBe(css);
   await expect(page.locator('.modified')).toHaveCount(0);
 });
+
+test('EPUB CSS imports preserve named cascade layers', async ({ page }) => {
+  const marker = '导入级联层原文😀';
+  const imported = 'rgb(34, 54, 74)';
+  const overrides = 'rgb(84, 104, 124)';
+  const unlayered = 'rgb(134, 154, 174)';
+  const source = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<html xmlns="http://www.w3.org/1999/xhtml" lang="zh-CN">',
+    '<head><title>导入级联层</title><link rel="stylesheet" href="../Styles/book.css" /></head><body>',
+    `<h1 id="start">导入级联层</h1><p id="batch-edit">${marker}</p>`,
+    '<p id="layer-imported">导入的主题颜色。</p>',
+    '<p id="layer-overridden" class="layer-override">后声明层的颜色。</p>',
+    '<p id="layer-unlayered" class="layer-plain">未分层规则的颜色。</p>',
+    '</body></html>',
+  ].join('\r\n');
+  const css = [
+    '@layer book.theme, overrides;',
+    '@import "parts/type.css" layer(book.theme);',
+    `@layer overrides { .layer-override { color: ${overrides}; } }`,
+    `.layer-plain { color: ${unlayered}; }`,
+    '',
+  ].join('\r\n');
+  const fixture = await createFixture({
+    [paths.one]: source,
+    [paths.css]: css,
+    [paths.importedCss]: `#layer-imported, #layer-overridden, #layer-unlayered { color: ${imported}; }`,
+  });
+  await page.goto('/');
+  await book(page, fixture, marker);
+  const colors = () => reading(page).locator('[id^="layer-"]')
+    .evaluateAll(elements => elements.map(element => getComputedStyle(element).color));
+  await expect.poll(colors).toEqual([imported, overrides, unlayered]);
+
+  await page.locator(`.book-files button[title="${paths.css}"]`).click();
+  await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.css);
+  await ready(page);
+  expect(await backup(page)).toBe(css);
+  await expect(page.locator('.modified')).toHaveCount(0);
+});

@@ -4,6 +4,8 @@
 
 ## 当前结论
 
+第九十三轮让书内 CSS 导入进入指定层，保留层间优先级。构建、59 项相关单元及正式包三引擎 75 项通过。见 [第九十三轮](PREVIEW-CSS-IMPORT-LAYERS-ACCEPTANCE.md)。
+
 第九十二轮让书内 CSS 导入支持常见逻辑功能条件及 `selector()`。构建、58 项相关单元及正式包三引擎 72 项通过。见 [第九十二轮](PREVIEW-CSS-IMPORT-LOGICAL-SUPPORTS-ACCEPTANCE.md)。
 
 第九十一轮让书内 CSS 导入按单条功能声明和媒体查询决定是否应用。构建、57 项相关单元及正式包三引擎 69 项通过。见 [第九十一轮](PREVIEW-CSS-IMPORT-SUPPORTS-ACCEPTANCE.md)。

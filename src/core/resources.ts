@@ -89,20 +89,33 @@ function isSupportedImportCondition(condition: css.Condition): boolean {
 
 function importConditions(rule: css.Atrule) {
   if (rule.block || rule.prelude?.type !== 'AtrulePrelude') return null;
-  const [, first, second, extra] = rule.prelude.children.toArray();
-  if (extra) return null;
-  if (first?.type === 'MediaQueryList' && !second) return { media: first };
-  if (first?.type !== 'Function' || first.name.toLowerCase() !== 'supports' || first.children.size !== 1) return null;
-  if (second && second.type !== 'MediaQueryList') return null;
-  const condition = first.children.first;
-  if (condition?.type === 'Declaration') {
-    const supports: css.SupportsDeclaration = { type: 'SupportsDeclaration', declaration: condition };
-    return { supports, media: second };
+  const [href, ...qualifiers] = rule.prelude.children.toArray();
+  if (href?.type !== 'String' && href?.type !== 'Url') return null;
+  let layer: css.Layer | null | undefined;
+  const first = qualifiers[0];
+  if (first?.type === 'Identifier' && first.name.toLowerCase() === 'layer') {
+    qualifiers.shift();
+    layer = null;
+  } else if (first?.type === 'Function' && first.name.toLowerCase() === 'layer') {
+    const name = first.children.first;
+    if (first.children.size !== 1 || name?.type !== 'Layer') return null;
+    qualifiers.shift();
+    layer = name;
   }
-  if (condition?.type === 'Condition' && condition.kind === 'supports' && isSupportedImportCondition(condition)) {
-    return { supports: condition, media: second };
+
+  let supports: css.SupportsDeclaration | css.Condition | undefined;
+  const feature = qualifiers[0];
+  if (feature?.type === 'Function' && feature.name.toLowerCase() === 'supports') {
+    if (feature.children.size !== 1) return null;
+    const condition = feature.children.first;
+    if (condition?.type === 'Declaration') supports = { type: 'SupportsDeclaration', declaration: condition };
+    else if (condition?.type === 'Condition' && condition.kind === 'supports' && isSupportedImportCondition(condition)) supports = condition;
+    else return null;
+    qualifiers.shift();
   }
-  return null;
+  const [media] = qualifiers;
+  if (qualifiers.length > 1 || (media && media.type !== 'MediaQueryList')) return null;
+  return { layer, supports, media };
 }
 
 function parseBookCss(source: string, context: 'stylesheet' | 'declarationList' = 'stylesheet') {
@@ -123,9 +136,9 @@ function parseBookCss(source: string, context: 'stylesheet' | 'declarationList' 
   return tree;
 }
 
-function wrapCssRules(name: string, condition: css.CssNode, rules: css.List<css.CssNode>) {
+function wrapCssRules(name: string, prelude: css.CssNode | null, rules: css.List<css.CssNode>) {
   return new css.List<css.CssNode>().appendData({ type: 'Atrule', name,
-    prelude: { type: 'AtrulePrelude', children: new css.List<css.CssNode>().appendData(condition) },
+    prelude: prelude && { type: 'AtrulePrelude', children: new css.List<css.CssNode>().appendData(prelude) },
     block: { type: 'Block', children: rules },
   });
 }
@@ -162,6 +175,16 @@ export function sanitizeCss(source: string, book: BookProject, path: string, res
   if (++budget.loads > 64 || budget.characters > 4_000_000) throw new PreviewResourceError('预览样式数量或导入展开大小超过安全限制。');
   const nextSeen = new Set(seen).add(path);
   const tree = parseBookCss(source);
+  const leadingImports = new Set<css.CssNode>();
+  if (tree.type === 'StyleSheet') {
+    for (const node of tree.children) {
+      if (node.type === 'Comment') continue;
+      if (node.type !== 'Atrule') break;
+      const name = node.name.toLowerCase();
+      if (name === 'import') leadingImports.add(node);
+      else if (name !== 'charset' && name !== 'supports-condition' && !(name === 'layer' && !node.block)) break;
+    }
+  }
   css.walk(tree, {
     visit: 'Atrule',
     enter(node, item, list) {
@@ -173,17 +196,23 @@ export function sanitizeCss(source: string, book: BookProject, path: string, res
         const imported = ref && book.manifest.find(item => item.path === ref.path && item.mediaType === 'text/css');
         const conditions = tree.type === 'StyleSheet' && list === tree.children ? importConditions(node) : null;
         const unconditional = node.prelude?.type === 'AtrulePrelude' && node.prelude.children.size === 1;
-        if (imported && item && list && (unconditional || conditions)) {
-          // Keep the same structural parsing rules when reparsing sanitized imports.
-          const stylesheet = css.parse(previewCss(book, imported.path, resources, nextSeen, budget), {
-            parseCustomProperty: true, onParseError: error => { throw error; },
-          });
-          if (stylesheet.type === 'StyleSheet') {
-            let rules = stylesheet.children;
-            if (conditions?.media) rules = wrapCssRules('media', conditions.media, rules);
-            if (conditions?.supports) rules = wrapCssRules('supports', conditions.supports, rules);
-            list.insertList(rules, item);
+        const layer = conditions?.layer;
+        if (item && list && (layer === undefined ? imported && (unconditional || conditions) : leadingImports.has(node))) {
+          let rules = new css.List<css.CssNode>();
+          if (imported && (layer === undefined || book.originalEntries.has(imported.path))) {
+            // Keep the same structural parsing rules when reparsing sanitized imports.
+            const stylesheet = css.parse(previewCss(book, imported.path, resources, nextSeen, budget), {
+              parseCustomProperty: true, onParseError: error => { throw error; },
+            });
+            if (stylesheet.type === 'StyleSheet') rules = stylesheet.children;
           }
+          if (layer !== undefined) {
+            const names: css.LayerList | null = layer ? { type: 'LayerList', children: new css.List<css.CssNode>().appendData(layer) } : null;
+            rules = wrapCssRules('layer', names, rules);
+          }
+          if (conditions?.media) rules = wrapCssRules('media', conditions.media, rules);
+          if (conditions?.supports) rules = wrapCssRules('supports', conditions.supports, rules);
+          list.insertList(rules, item);
         }
       }
       if (item && list) list.remove(item);

@@ -57,11 +57,24 @@ it('counts media imports in the shared budget and reports unsupported import con
     expect(budget).toEqual({ loads: 2, characters: root.length + imported.length });
     expect(checkBook(book)).toEqual([]);
 
-    for (const condition of ['layer(theme) print', 'supports(display: grid) print']) {
+    for (const condition of ['layer(theme) print', 'layer(theme) supports(display: grid) print']) {
       const changed = updateBookText(book, paths.css, `@import "parts/type.css" ${condition};`);
       expect(previewCss(changed, paths.css, resources)).toBe('');
       expect(checkBook(changed)).toEqual([{ level: 'warning', path: paths.css, message: '此 CSS @import 条件暂不参与预览，导出保留原内容。' }]);
     }
+  } finally { resources.dispose(); }
+});
+
+it('wraps import declarations in supports rules while sharing the CSS expansion budget', async () => {
+  const root = '@import "parts/type.css" SuPpOrTs(display: grid) print;';
+  const imported = '.accent { color: red; }';
+  const book = await importEpub(await createFixture({ [paths.css]: root, [paths.importedCss]: imported }), 'supports-import.epub');
+  const resources = createBookResources(book);
+  try {
+    const budget = createCssBudget();
+    expect(previewCss(book, paths.css, resources, new Set(), budget)).toBe('@supports (display:grid){@media print{.accent{color:red}}}');
+    expect(budget).toEqual({ loads: 2, characters: root.length + imported.length });
+    expect(checkBook(book)).toEqual([]);
   } finally { resources.dispose(); }
 });
 

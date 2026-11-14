@@ -4,6 +4,8 @@
 
 ## 当前结论
 
+第九十一轮让书内 CSS 导入按单条功能声明和媒体查询决定是否应用。构建、57 项相关单元及正式包三引擎 69 项通过。见 [第九十一轮](PREVIEW-CSS-IMPORT-SUPPORTS-ACCEPTANCE.md)。
+
 第九十轮恢复 EPUB 预览中媒体查询的 `<`、`<=` 和链式区间。构建、56 项相关单元及正式包三引擎 66 项通过。见 [第九十轮](PREVIEW-CSS-MEDIA-RANGES-ACCEPTANCE.md)。
 
 第八十九轮让书内 CSS 的媒体条件随导入一起进入预览。构建、55 项相关单元及正式包三引擎 63 项通过。见 [第八十九轮](PREVIEW-CSS-IMPORT-MEDIA-ACCEPTANCE.md)。

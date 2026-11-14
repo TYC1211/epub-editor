@@ -71,10 +71,22 @@ function importHref(rule: css.Atrule): string | null {
   return first?.type === 'String' || first?.type === 'Url' ? first.value : null;
 }
 
-function importMedia(rule: css.Atrule): css.MediaQueryList | null {
-  if (rule.block || rule.prelude?.type !== 'AtrulePrelude' || rule.prelude.children.size !== 2) return null;
-  const media = rule.prelude.children.last;
-  return media?.type === 'MediaQueryList' ? media : null;
+function importConditions(rule: css.Atrule) {
+  if (rule.block || rule.prelude?.type !== 'AtrulePrelude') return null;
+  const [, first, second, extra] = rule.prelude.children.toArray();
+  if (extra) return null;
+  if (first?.type === 'MediaQueryList' && !second) return { media: first };
+  if (first?.type !== 'Function' || first.name.toLowerCase() !== 'supports' || first.children.size !== 1) return null;
+  const declaration = first.children.first;
+  if (declaration?.type !== 'Declaration' || (second && second.type !== 'MediaQueryList')) return null;
+  return { declaration, media: second };
+}
+
+function wrapCssRules(name: string, condition: css.CssNode, rules: css.List<css.CssNode>) {
+  return new css.List<css.CssNode>().appendData({ type: 'Atrule', name,
+    prelude: { type: 'AtrulePrelude', children: new css.List<css.CssNode>().appendData(condition) },
+    block: { type: 'Block', children: rules },
+  });
 }
 
 function reverseMediaRange(range: css.FeatureRange) {
@@ -118,20 +130,18 @@ export function sanitizeCss(source: string, book: BookProject, path: string, res
         let ref;
         try { ref = href ? resolveBookReference(path, href) : null; } catch { ref = null; }
         const imported = ref && book.manifest.find(item => item.path === ref.path && item.mediaType === 'text/css');
-        const media = tree.type === 'StyleSheet' && list === tree.children ? importMedia(node) : null;
+        const conditions = tree.type === 'StyleSheet' && list === tree.children ? importConditions(node) : null;
         const unconditional = node.prelude?.type === 'AtrulePrelude' && node.prelude.children.size === 1;
-        if (imported && item && list && (unconditional || media)) {
+        if (imported && item && list && (unconditional || conditions)) {
           // Keep the same structural parsing rules when reparsing sanitized imports.
           const stylesheet = css.parse(previewCss(book, imported.path, resources, nextSeen, budget), {
             parseCustomProperty: true, onParseError: error => { throw error; },
           });
           if (stylesheet.type === 'StyleSheet') {
-            if (media) {
-              list.insertData({ type: 'Atrule', name: 'media',
-                prelude: { type: 'AtrulePrelude', children: new css.List<css.CssNode>().appendData(media) },
-                block: { type: 'Block', children: stylesheet.children },
-              }, item);
-            } else list.insertList(stylesheet.children, item);
+            let rules = stylesheet.children;
+            if (conditions?.media) rules = wrapCssRules('media', conditions.media, rules);
+            if (conditions?.declaration) rules = wrapCssRules('supports', { type: 'SupportsDeclaration', declaration: conditions.declaration }, rules);
+            list.insertList(rules, item);
           }
         }
       }
@@ -184,7 +194,7 @@ export function checkCssTextReferences(book: BookProject, path: string, source: 
         const href = importHref(node);
         if (href) hrefs.push(href);
         if (node.prelude?.type === 'AtrulePrelude' && node.prelude.children.size > 1 &&
-          !(tree.type === 'StyleSheet' && list === tree.children && importMedia(node))) {
+          !(tree.type === 'StyleSheet' && list === tree.children && importConditions(node))) {
           issues.push({ level: 'warning', path, message: '此 CSS @import 条件暂不参与预览，导出保留原内容。' });
         }
       }

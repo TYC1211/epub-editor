@@ -57,11 +57,22 @@ it('counts media imports in the shared budget and reports unsupported import con
     expect(budget).toEqual({ loads: 2, characters: root.length + imported.length });
     expect(checkBook(book)).toEqual([]);
 
-    for (const condition of ['layer(theme) print', 'supports(display: grid) print', '(width < 20px)']) {
+    for (const condition of ['layer(theme) print', 'supports(display: grid) print']) {
       const changed = updateBookText(book, paths.css, `@import "parts/type.css" ${condition};`);
       expect(previewCss(changed, paths.css, resources)).toBe('');
       expect(checkBook(changed)).toEqual([{ level: 'warning', path: paths.css, message: '此 CSS @import 条件暂不参与预览，导出保留原内容。' }]);
     }
+  } finally { resources.dispose(); }
+});
+
+it('preserves media range endpoints through recursive CSS serialization', async () => {
+  const root = '@import "parts/type.css" (width < 600px);';
+  const imported = '@media (300px < width <= 500px) { .accent { color: red; } }';
+  const book = await importEpub(await createFixture({ [paths.css]: root, [paths.importedCss]: imported }), 'media-range.epub');
+  const resources = createBookResources(book);
+  try {
+    expect(previewCss(book, paths.css, resources)).toBe('@media (600px>width){@media (500px>=width>300px){.accent{color:red}}}');
+    expect(checkBook(book)).toEqual([]);
   } finally { resources.dispose(); }
 });
 

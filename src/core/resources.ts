@@ -74,8 +74,24 @@ function importHref(rule: css.Atrule): string | null {
 function importMedia(rule: css.Atrule): css.MediaQueryList | null {
   if (rule.block || rule.prelude?.type !== 'AtrulePrelude' || rule.prelude.children.size !== 2) return null;
   const media = rule.prelude.children.last;
-  // The preview serializer escapes literal '<' in embedded CSS.
-  return media?.type === 'MediaQueryList' && !css.generate(media).includes('<') ? media : null;
+  return media?.type === 'MediaQueryList' ? media : null;
+}
+
+function reverseMediaRange(range: css.FeatureRange) {
+  const { left, middle, right, leftComparison, rightComparison } = range;
+  if (range.kind !== 'media' || (leftComparison !== '<' && leftComparison !== '<=')) return;
+
+  const reversedLeft = leftComparison === '<' ? '>' : '>=';
+  if (!right) {
+    range.left = middle;
+    range.middle = left;
+    range.leftComparison = reversedLeft;
+  } else if (rightComparison === '<' || rightComparison === '<=') {
+    range.left = right;
+    range.right = left;
+    range.leftComparison = rightComparison === '<' ? '>' : '>=';
+    range.rightComparison = reversedLeft;
+  }
 }
 
 export interface CssBudget { loads: number; characters: number }
@@ -126,6 +142,8 @@ export function sanitizeCss(source: string, book: BookProject, path: string, res
     enter(node: css.CssNode) {
       if (node.type === 'Raw') throw new Error(`样式包含无法安全解析的内容：${path}`);
       if (node.type === 'Url' && !resources.owns(node.value)) node.value = resources.url(path, node.value) ?? 'about:blank';
+      // Reverse ascending media comparisons before escaping '<' for the HTML style element.
+      if (node.type === 'FeatureRange') reverseMediaRange(node);
     },
   });
   return css.generate(tree).replaceAll('<', '\\3c ');

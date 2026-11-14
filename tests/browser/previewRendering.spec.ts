@@ -714,3 +714,45 @@ test('conditional EPUB CSS imports honor print media and later parent rules', as
   expect(await backup(page)).toBe(css);
   await expect(page.locator('.modified')).toHaveCount(0);
 });
+
+test('EPUB CSS media ranges retain comparison operators in the preview', async ({ page }) => {
+  const marker = '媒体范围原文😀';
+  const screen = 'rgb(31, 41, 51)';
+  const importedPrint = 'rgb(72, 82, 92)';
+  const rangePrint = 'rgb(113, 123, 133)';
+  const source = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<html xmlns="http://www.w3.org/1999/xhtml" lang="zh-CN">',
+    '<head><title>媒体范围</title><link rel="stylesheet" href="../Styles/book.css" /></head><body>',
+    `<h1 id="start">媒体范围</h1><p id="batch-edit">${marker}</p>`,
+    '<p id="import-range">导入的媒体范围。</p><p id="rule-range">主样式表中的媒体范围。</p>',
+    '</body></html>',
+  ].join('\r\n');
+  const css = [
+    '@import "parts/type.css" print and (width < 100000px);',
+    `#import-range, #rule-range { color: ${screen}; }`,
+    `@media print and (1px <= width <= 100000px) { #rule-range { color: ${rangePrint}; } }`,
+    '',
+  ].join('\r\n');
+  const fixture = await createFixture({
+    [paths.one]: source,
+    [paths.css]: css,
+    [paths.importedCss]: `#import-range { color: ${importedPrint} !important; }`,
+  });
+  await page.goto('/');
+  await page.emulateMedia({ media: 'screen' });
+  await book(page, fixture, marker);
+  const colors = () => reading(page).locator('#import-range, #rule-range')
+    .evaluateAll(elements => elements.map(element => getComputedStyle(element).color));
+  await expect.poll(colors).toEqual([screen, screen]);
+  await page.emulateMedia({ media: 'print' });
+  await expect.poll(colors).toEqual([importedPrint, rangePrint]);
+  await page.emulateMedia({ media: 'screen' });
+  await expect.poll(colors).toEqual([screen, screen]);
+
+  await page.locator(`.book-files button[title="${paths.css}"]`).click();
+  await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.css);
+  await ready(page);
+  expect(await backup(page)).toBe(css);
+  await expect(page.locator('.modified')).toHaveCount(0);
+});

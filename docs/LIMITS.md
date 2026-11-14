@@ -8,7 +8,7 @@
 
 - 仅支持 UTF-8 文本、单一 rendition、XHTML 阅读顺序；不支持 EPUB 2、固定版式、加密/DRM、字体混淆、ZIP64 或多卷 ZIP。
 
-- 图片预览支持 PNG/JPEG/GIF/WebP/AVIF。SVG、音视频、带 `layer`、`supports` 或 `<` 比较运算符的 CSS `@import` 以及部分特殊 XHTML/CSS 暂不参与预览，导出保留原资源。含 `xml:base` 的章节仅支持源码编辑，基础检查提示需另行验证。
+- 图片预览支持 PNG/JPEG/GIF/WebP/AVIF。SVG、音视频、带 `layer` 或 `supports` 的 CSS `@import` 以及部分特殊 XHTML/CSS 暂不参与预览，导出保留原资源。含 `xml:base` 的章节仅支持源码编辑，基础检查提示需另行验证。
 
 - 基础检查并非完整 EPUB 规范校验，预览也不等同于所有阅读器的实际排版。
 

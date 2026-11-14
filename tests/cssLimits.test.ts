@@ -78,6 +78,28 @@ it('wraps import declarations in supports rules while sharing the CSS expansion 
   } finally { resources.dispose(); }
 });
 
+it('accepts structured import conditions and preserves unrelated parse errors', async () => {
+  const root = '@import "parts/type.css" supports((display: grid) or (color: red));';
+  const imported = '.accent { color: red; }';
+  const book = await importEpub(await createFixture({ [paths.css]: root, [paths.importedCss]: imported }), 'compound-import.epub');
+  const resources = createBookResources(book);
+  try {
+    expect(previewCss(book, paths.css, resources)).toBe('@supports (display:grid) or (color:red){.accent{color:red}}');
+    expect(checkBook(book)).toEqual([]);
+
+    for (const invalid of [
+      '@import "parts/type.css" supports(foo);',
+      '@import "parts/type.css" supports((display: grid) and or (color: red));',
+      '@import "parts/type.css" supports(color: ???);',
+      '@media print { @import "parts/type.css" supports(not (display: grid)); }',
+    ]) {
+      const changed = updateBookText(book, paths.css, invalid);
+      expect(() => previewCss(changed, paths.css, resources)).toThrow();
+      expect(checkBook(changed)).toEqual([expect.objectContaining({ level: 'error', path: paths.css })]);
+    }
+  } finally { resources.dispose(); }
+});
+
 it('preserves media range endpoints through recursive CSS serialization', async () => {
   const root = '@import "parts/type.css" (width < 600px);';
   const imported = '@media (300px < width <= 500px) { .accent { color: red; } }';

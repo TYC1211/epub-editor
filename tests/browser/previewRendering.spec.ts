@@ -796,3 +796,43 @@ test('EPUB CSS import supports conditions combine with print media', async ({ pa
   expect(await backup(page)).toBe(css);
   await expect(page.locator('.modified')).toHaveCount(0);
 });
+
+test('EPUB CSS imports accept compound supports conditions', async ({ page }) => {
+  const marker = '复合条件原文😀';
+  const base = 'rgb(33, 53, 73)';
+  const imported = 'rgb(83, 103, 123)';
+  const source = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<html xmlns="http://www.w3.org/1999/xhtml" lang="zh-CN">',
+    '<head><title>复合条件</title><link rel="stylesheet" href="../Styles/book.css" /></head><body>',
+    `<h1 id="start">复合条件</h1><p id="batch-edit">${marker}</p>`,
+    '<p id="compound-supports">多个条件成立时应用打印样式。</p>',
+    '</body></html>',
+  ].join('\r\n');
+  const css = [
+    '@import "parts/type.css" supports((display: grid) and selector(p)) print;',
+    '@import "parts/type.css" supports(not (display: grid));',
+    `#compound-supports { color: ${base}; }`,
+    '',
+  ].join('\r\n');
+  const fixture = await createFixture({
+    [paths.one]: source,
+    [paths.css]: css,
+    [paths.importedCss]: `#compound-supports { color: ${imported} !important; }`,
+  });
+  await page.goto('/');
+  await page.emulateMedia({ media: 'screen' });
+  await book(page, fixture, marker);
+  const target = reading(page).locator('#compound-supports');
+  await expect(target).toHaveCSS('color', base);
+  await page.emulateMedia({ media: 'print' });
+  await expect(target).toHaveCSS('color', imported);
+  await page.emulateMedia({ media: 'screen' });
+  await expect(target).toHaveCSS('color', base);
+
+  await page.locator(`.book-files button[title="${paths.css}"]`).click();
+  await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.css);
+  await ready(page);
+  expect(await backup(page)).toBe(css);
+  await expect(page.locator('.modified')).toHaveCount(0);
+});

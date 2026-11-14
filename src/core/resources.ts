@@ -71,15 +71,56 @@ function importHref(rule: css.Atrule): string | null {
   return first?.type === 'String' || first?.type === 'Url' ? first.value : null;
 }
 
+function isSupportedImportCondition(condition: css.Condition): boolean {
+  const terms = condition.children.toArray();
+  function isTerm(node: css.CssNode) {
+    return node.type === 'SupportsDeclaration' ||
+      (node.type === 'FeatureFunction' && node.feature.toLowerCase() === 'selector' && node.value.type === 'Selector');
+  }
+  if (terms.length === 1) return isTerm(terms[0]);
+  const [first, second] = terms;
+  if (terms.length === 2) return first.type === 'Identifier' && first.name.toLowerCase() === 'not' && isTerm(second);
+  if (terms.length % 2 === 0 || second.type !== 'Identifier') return false;
+  const operator = second.name.toLowerCase();
+  return (operator === 'and' || operator === 'or') && terms.every((node, index) => index % 2 === 0
+    ? isTerm(node)
+    : node.type === 'Identifier' && node.name.toLowerCase() === operator);
+}
+
 function importConditions(rule: css.Atrule) {
   if (rule.block || rule.prelude?.type !== 'AtrulePrelude') return null;
   const [, first, second, extra] = rule.prelude.children.toArray();
   if (extra) return null;
   if (first?.type === 'MediaQueryList' && !second) return { media: first };
   if (first?.type !== 'Function' || first.name.toLowerCase() !== 'supports' || first.children.size !== 1) return null;
-  const declaration = first.children.first;
-  if (declaration?.type !== 'Declaration' || (second && second.type !== 'MediaQueryList')) return null;
-  return { declaration, media: second };
+  if (second && second.type !== 'MediaQueryList') return null;
+  const condition = first.children.first;
+  if (condition?.type === 'Declaration') {
+    const supports: css.SupportsDeclaration = { type: 'SupportsDeclaration', declaration: condition };
+    return { supports, media: second };
+  }
+  if (condition?.type === 'Condition' && condition.kind === 'supports' && isSupportedImportCondition(condition)) {
+    return { supports: condition, media: second };
+  }
+  return null;
+}
+
+function parseBookCss(source: string, context: 'stylesheet' | 'declarationList' = 'stylesheet') {
+  const fallbacks = new Map<css.Condition, css.SyntaxParseError>();
+  const tree = css.parse(source, { context, parseCustomProperty: true, onParseError(error, fallback) {
+    // css-tree tries a declaration first in import supports(), then parses a condition.
+    if (fallback?.type !== 'Condition' || fallback.kind !== 'supports') throw error;
+    fallbacks.set(fallback, error);
+  } });
+  if (fallbacks.size && tree.type === 'StyleSheet') {
+    for (const rule of tree.children) {
+      if (rule.type !== 'Atrule' || rule.name.toLowerCase() !== 'import') continue;
+      const condition = importConditions(rule)?.supports;
+      if (condition?.type === 'Condition') fallbacks.delete(condition);
+    }
+  }
+  for (const error of fallbacks.values()) throw error;
+  return tree;
 }
 
 function wrapCssRules(name: string, condition: css.CssNode, rules: css.List<css.CssNode>) {
@@ -120,7 +161,7 @@ export function sanitizeCss(source: string, book: BookProject, path: string, res
   budget.characters += source.length;
   if (++budget.loads > 64 || budget.characters > 4_000_000) throw new PreviewResourceError('预览样式数量或导入展开大小超过安全限制。');
   const nextSeen = new Set(seen).add(path);
-  const tree = css.parse(source, { parseCustomProperty: true, onParseError: error => { throw error; } });
+  const tree = parseBookCss(source);
   css.walk(tree, {
     visit: 'Atrule',
     enter(node, item, list) {
@@ -140,7 +181,7 @@ export function sanitizeCss(source: string, book: BookProject, path: string, res
           if (stylesheet.type === 'StyleSheet') {
             let rules = stylesheet.children;
             if (conditions?.media) rules = wrapCssRules('media', conditions.media, rules);
-            if (conditions?.declaration) rules = wrapCssRules('supports', { type: 'SupportsDeclaration', declaration: conditions.declaration }, rules);
+            if (conditions?.supports) rules = wrapCssRules('supports', conditions.supports, rules);
             list.insertList(rules, item);
           }
         }
@@ -184,7 +225,7 @@ export function checkCssTextReferences(book: BookProject, path: string, source: 
   const issues: BookIssue[] = [];
   try {
     if (source.length > 1_000_000) throw new Error('CSS 超过 100 万字符的处理限制。');
-    const tree = css.parse(source, { context, parseCustomProperty: true, onParseError: error => { throw error; } });
+    const tree = parseBookCss(source, context);
     const hrefs: string[] = [];
     let raw = false;
     css.walk(tree, (node, _item, list) => {

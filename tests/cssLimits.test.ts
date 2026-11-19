@@ -59,6 +59,28 @@ it('counts media imports in the shared budget', async () => {
   } finally { resources.dispose(); }
 });
 
+it('ignores misplaced imports without charging or applying their child styles', async () => {
+  const imported = 'p { color: red !important; }';
+  const book = await importEpub(await createFixture({ [paths.importedCss]: imported }), 'misplaced-import.epub');
+  const resources = createBookResources(book);
+  try {
+    for (const source of [
+      'p { color: blue; } @import "parts/type.css";',
+      'p { color: blue; } @import "parts/type.css" screen;',
+      '@media screen { @import "parts/type.css"; }',
+    ]) {
+      const changed = updateBookText(book, paths.css, source);
+      const budget = createCssBudget();
+      const output = previewCss(changed, paths.css, resources, new Set(), budget);
+      expect(output).not.toContain('red');
+      expect(output).not.toContain('@import');
+      expect(budget).toEqual({ loads: 1, characters: source.length });
+      expect(checkBook(changed)).toEqual([{ level: 'warning', path: paths.css,
+        message: 'CSS @import 位置无效；请放在样式表开头，预览忽略此导入。' }]);
+    }
+  } finally { resources.dispose(); }
+});
+
 it('preserves named and anonymous import layers without charging for unavailable sheets', async () => {
   const root = [
     '@import "missing.css" layer(base);',
@@ -78,7 +100,10 @@ it('preserves named and anonymous import layers without charging for unavailable
       '@layer{p{color:red}}@layer{p{color:red}}p{color:blue}',
     );
     expect(budget).toEqual({ loads: 4, characters: root.length + imported.length * 3 });
-    expect(checkBook(book)).toEqual([{ level: 'error', path: paths.css, message: 'CSS 引用的资源不存在：missing.css' }]);
+    expect(checkBook(book)).toEqual([
+      { level: 'warning', path: paths.css, message: 'CSS @import 位置无效；请放在样式表开头，预览忽略此导入。' },
+      { level: 'error', path: paths.css, message: 'CSS 引用的资源不存在：missing.css' },
+    ]);
   } finally { resources.dispose(); }
 });
 

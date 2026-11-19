@@ -120,6 +120,8 @@
 
 - 显示书内栅格图片与非混淆字体。书内 CSS 的 `@import` 支持媒体查询、功能条件和层叠层。编辑 CSS 时可预览最近打开的章节。[媒体条件](PREVIEW-CSS-IMPORT-MEDIA-ACCEPTANCE.md) · [功能条件范围](PREVIEW-CSS-IMPORT-LOGICAL-SUPPORTS-ACCEPTANCE.md) · [分层导入](PREVIEW-CSS-IMPORT-LAYERS-ACCEPTANCE.md)
 
+- CSS 导入应位于样式表开头。预览忽略后置和分组内的导入，基础检查提供位置提示，修正源码并同步后生效。[导入位置验收](PREVIEW-CSS-IMPORT-POSITION-ACCEPTANCE.md)
+
 - 内嵌 SVG 替换为不可编辑提示，阅读面板外层另有书内 CSS 无法隐藏的限制说明及占位数量。数量只对应此份有效预览生成的提示，不是全书资源统计或 CSS 可见数量，嵌套 SVG 不重复；未同步时明确这是旧预览的说明，切章/恢复草稿重新生成。CSS 编辑时说明最近阅读章节，不改源码、历史或导出；SVG 图形仍不显示。
 
 - 查看导航文件；点击内部章节链接可切换文件并定位到目标。阅读预览保留 XHTML 的 `<main>` 容器及其符合现有预览规则的内容。`<html>` 和保留的正文元素支持普通 `id`，缺少时使用 `xml:id`。命中 `<html>` 或 `<body>` 的链接回到章首，保留当前源码选区。见 [主内容容器验收](PREVIEW-MAIN-ACCEPTANCE.md)和[章首跳转验收](PREVIEW-CHAPTER-START-ACCEPTANCE.md)。

@@ -136,6 +136,19 @@ function parseBookCss(source: string, context: 'stylesheet' | 'declarationList' 
   return tree;
 }
 
+function leadingCssImports(tree: css.CssNode) {
+  const imports = new Set<css.CssNode>();
+  if (tree.type !== 'StyleSheet') return imports;
+  for (const node of tree.children) {
+    if (node.type === 'Comment') continue;
+    if (node.type !== 'Atrule') break;
+    const name = node.name.toLowerCase();
+    if (name === 'import') imports.add(node);
+    else if (name !== 'charset' && name !== 'supports-condition' && !(name === 'layer' && !node.block)) break;
+  }
+  return imports;
+}
+
 function wrapCssRules(name: string, prelude: css.CssNode | null, rules: css.List<css.CssNode>) {
   return new css.List<css.CssNode>().appendData({ type: 'Atrule', name,
     prelude: prelude && { type: 'AtrulePrelude', children: new css.List<css.CssNode>().appendData(prelude) },
@@ -175,16 +188,7 @@ export function sanitizeCss(source: string, book: BookProject, path: string, res
   if (++budget.loads > 64 || budget.characters > 4_000_000) throw new PreviewResourceError('预览样式数量或导入展开大小超过安全限制。');
   const nextSeen = new Set(seen).add(path);
   const tree = parseBookCss(source);
-  const leadingImports = new Set<css.CssNode>();
-  if (tree.type === 'StyleSheet') {
-    for (const node of tree.children) {
-      if (node.type === 'Comment') continue;
-      if (node.type !== 'Atrule') break;
-      const name = node.name.toLowerCase();
-      if (name === 'import') leadingImports.add(node);
-      else if (name !== 'charset' && name !== 'supports-condition' && !(name === 'layer' && !node.block)) break;
-    }
-  }
+  const leadingImports = leadingCssImports(tree);
   css.walk(tree, {
     visit: 'Atrule',
     enter(node, item, list) {
@@ -197,7 +201,7 @@ export function sanitizeCss(source: string, book: BookProject, path: string, res
         const conditions = tree.type === 'StyleSheet' && list === tree.children ? importConditions(node) : null;
         const unconditional = node.prelude?.type === 'AtrulePrelude' && node.prelude.children.size === 1;
         const layer = conditions?.layer;
-        if (item && list && (layer === undefined ? imported && (unconditional || conditions) : leadingImports.has(node))) {
+        if (item && list && leadingImports.has(node) && (unconditional || conditions) && (imported || layer !== undefined)) {
           let rules = new css.List<css.CssNode>();
           if (imported && (layer === undefined || book.originalEntries.has(imported.path))) {
             // Keep the same structural parsing rules when reparsing sanitized imports.
@@ -255,6 +259,7 @@ export function checkCssTextReferences(book: BookProject, path: string, source: 
   try {
     if (source.length > 1_000_000) throw new Error('CSS 超过 100 万字符的处理限制。');
     const tree = parseBookCss(source, context);
+    const leadingImports = leadingCssImports(tree);
     const hrefs: string[] = [];
     let raw = false;
     css.walk(tree, (node, _item, list) => {
@@ -263,7 +268,9 @@ export function checkCssTextReferences(book: BookProject, path: string, source: 
       if (node.type === 'Atrule' && node.name.toLowerCase() === 'import') {
         const href = importHref(node);
         if (href) hrefs.push(href);
-        if (node.prelude?.type === 'AtrulePrelude' && node.prelude.children.size > 1 &&
+        if (!leadingImports.has(node)) {
+          issues.push({ level: 'warning', path, message: 'CSS @import 位置无效；请放在样式表开头，预览忽略此导入。' });
+        } else if (node.prelude?.type === 'AtrulePrelude' && node.prelude.children.size > 1 &&
           !(tree.type === 'StyleSheet' && list === tree.children && importConditions(node))) {
           issues.push({ level: 'warning', path, message: '此 CSS @import 条件暂不参与预览，导出保留原内容。' });
         }

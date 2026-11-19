@@ -4,6 +4,8 @@
 
 ## 当前结论
 
+第九十五轮统一普通、媒体条件和分层 CSS 导入的位置检查，基础检查会提示后置和嵌套导入。构建、60 项相关单元及正式包三引擎 78 项通过。见 [第九十五轮](PREVIEW-CSS-IMPORT-POSITION-ACCEPTANCE.md)。
+
 第九十四轮用新下载的 Standard Ebooks Alice 完成三引擎搜索、编辑、保存刷新恢复、导出和重导入。构建、三项扩展流程和六份导出的独立字节核对通过。EPUBCheck 5.3.0 九份报告零错误、零警告，5.4.0 的导航 ERROR 与原书逐项一致。桌面阅读器和 P0 待办继续保留。见 [第九十四轮](REAL-BOOK-WORKFLOW-20261119.md)。
 
 第九十三轮让书内 CSS 导入进入指定层，保留层间优先级。构建、59 项相关单元及正式包三引擎 75 项通过。见 [第九十三轮](PREVIEW-CSS-IMPORT-LAYERS-ACCEPTANCE.md)。

@@ -876,3 +876,45 @@ test('EPUB CSS imports preserve named cascade layers', async ({ page }) => {
   expect(await backup(page)).toBe(css);
   await expect(page.locator('.modified')).toHaveCount(0);
 });
+
+test('misplaced EPUB CSS imports stay inactive until their source order is corrected', async ({ page }) => {
+  const marker = '导入位置原文😀';
+  const base = 'rgb(36, 56, 76)';
+  const imported = 'rgb(86, 106, 126)';
+  const source = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<html xmlns="http://www.w3.org/1999/xhtml" lang="zh-CN">',
+    '<head><title>导入位置</title><link rel="stylesheet" href="../Styles/book.css" /></head><body>',
+    `<h1 id="start">导入位置</h1><p id="batch-edit">${marker}</p>`,
+    '<p id="import-placement">核对导入顺序。</p>',
+    '</body></html>',
+  ].join('\n');
+  const rule = `#import-placement { color: ${base}; }`;
+  const css = [rule, '@import "parts/type.css";', '@import "parts/type.css" print;',
+    '@media screen { @import "parts/type.css"; }', ''].join('\n');
+  await page.goto('/');
+  await page.emulateMedia({ media: 'screen' });
+  await book(page, await createFixture({ [paths.one]: source, [paths.css]: css,
+    [paths.importedCss]: `#import-placement { color: ${imported} !important; }` }), marker);
+  const target = reading(page).locator('#import-placement');
+  await expect(target).toHaveCSS('color', base);
+  await page.emulateMedia({ media: 'print' });
+  await expect(target).toHaveCSS('color', base);
+  await page.emulateMedia({ media: 'screen' });
+
+  await page.locator(`.book-files button[title="${paths.css}"]`).click();
+  await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.css);
+  await ready(page);
+  expect(await backup(page)).toBe(css);
+  const corrected = `@import "parts/type.css";\n${rule}\n`;
+  await page.locator('.cm-content').focus();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.insertText(corrected);
+  await expect(target).toHaveCSS('color', imported);
+  await ready(page);
+  expect(await backup(page)).toBe(corrected);
+  await page.getByRole('button', { name: '撤销', exact: true }).click();
+  await expect(target).toHaveCSS('color', base);
+  await ready(page);
+  expect(await backup(page)).toBe(css);
+});

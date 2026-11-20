@@ -156,9 +156,9 @@ function wrapCssRules(name: string, prelude: css.CssNode | null, rules: css.List
   });
 }
 
-function reverseMediaRange(range: css.FeatureRange) {
+function reverseFeatureRange(range: css.FeatureRange) {
   const { left, middle, right, leftComparison, rightComparison } = range;
-  if (range.kind !== 'media' || (leftComparison !== '<' && leftComparison !== '<=')) return;
+  if ((range.kind !== 'media' && range.kind !== 'container') || (leftComparison !== '<' && leftComparison !== '<=')) return;
 
   const reversedLeft = leftComparison === '<' ? '>' : '>=';
   if (!right) {
@@ -226,8 +226,8 @@ export function sanitizeCss(source: string, book: BookProject, path: string, res
     enter(node: css.CssNode) {
       if (node.type === 'Raw') throw new Error(`样式包含无法安全解析的内容：${path}`);
       if (node.type === 'Url' && !resources.owns(node.value)) node.value = resources.url(path, node.value) ?? 'about:blank';
-      // Reverse ascending media comparisons before escaping '<' for the HTML style element.
-      if (node.type === 'FeatureRange') reverseMediaRange(node);
+      // Reverse size comparisons before escaping '<' for the HTML style element.
+      if (node.type === 'FeatureRange') reverseFeatureRange(node);
     },
   });
   return css.generate(tree).replaceAll('<', '\\3c ');

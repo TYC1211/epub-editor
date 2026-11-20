@@ -918,3 +918,38 @@ test('misplaced EPUB CSS imports stay inactive until their source order is corre
   await ready(page);
   expect(await backup(page)).toBe(css);
 });
+
+test('EPUB container width ranges preserve inclusive and exclusive boundaries', async ({ page }) => {
+  const marker = '容器范围原文😀';
+  const base = 'rgb(37, 57, 77)';
+  const narrow = 'rgb(87, 107, 127)';
+  const source = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<html xmlns="http://www.w3.org/1999/xhtml" lang="zh-CN">',
+    '<head><title>容器范围</title><link rel="stylesheet" href="../Styles/book.css" /></head><body>',
+    `<h1 id="start">容器范围</h1><p id="batch-edit">${marker}</p>`,
+    ...[80, 120, 160, 240].map(width => `<section class="range-container" style="width: ${width}px"><p class="range-colour">${width} 像素容器</p><p class="range-chain">区间文字。</p></section>`),
+    '</body></html>',
+  ].join('\r\n');
+  const css = [
+    '@import "parts/type.css";',
+    '.range-container { container-type: inline-size; container-name: note; }',
+    `.range-colour { color: ${base}; } .range-chain { font-weight: 400; }`,
+    '@container note (80px <= width < 160px) { .range-chain { font-weight: 700; } }',
+    '',
+  ].join('\r\n');
+  await page.goto('/');
+  await book(page, await createFixture({ [paths.one]: source, [paths.css]: css,
+    [paths.importedCss]: `@container note (width < 160px) { .range-colour { color: ${narrow} !important; } }` }), marker);
+  const frame = reading(page);
+  await expect.poll(() => frame.locator('.range-colour').evaluateAll(elements => elements.map(element => getComputedStyle(element).color)))
+    .toEqual([narrow, narrow, base, base]);
+  await expect.poll(() => frame.locator('.range-chain').evaluateAll(elements => elements.map(element => getComputedStyle(element).fontWeight)))
+    .toEqual(['700', '700', '400', '400']);
+  expect(await backup(page)).toBe(source);
+  await page.locator(`.book-files button[title="${paths.css}"]`).click();
+  await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.css);
+  await ready(page);
+  expect(await backup(page)).toBe(css);
+  await expect(page.locator('.modified')).toHaveCount(0);
+});

@@ -153,6 +153,19 @@ it('preserves media range endpoints through recursive CSS serialization', async 
   } finally { resources.dispose(); }
 });
 
+it('preserves container range endpoints through imported CSS without exposing literal HTML delimiters', async () => {
+  const root = '@import "parts/type.css";';
+  const imported = '@container note (80px <= width < 160px) { p { color: red; --label: "<note>"; } }';
+  const book = await importEpub(await createFixture({ [paths.css]: root, [paths.importedCss]: imported }), 'container-range.epub');
+  const resources = createBookResources(book);
+  try {
+    const output = previewCss(book, paths.css, resources);
+    expect(output).toBe('@container note (160px>width>=80px){p{color:red;--label:"\\3c note>"}}');
+    expect(output).not.toContain('<');
+    expect(checkBook(book)).toEqual([]);
+  } finally { resources.dispose(); }
+});
+
 it('keeps the individual one-million-unit CSS source limit separate from preview expansion errors', async () => {
   const fixture = await createCssLimitFixture('loads'), book = await importEpub(fixture.bytes, 'css-file-limit.epub'), resources = createBookResources(book);
   try {

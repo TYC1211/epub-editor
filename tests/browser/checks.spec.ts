@@ -50,3 +50,26 @@ test('missing binary resources are not opened as source and pending visual edits
   await page.getByRole('button', { name: '编辑文字', exact: true }).click();
   await expect(results.getByRole('button', { name: `打开检查文件 ${paths.one}`, exact: true })).toBeDisabled();
 });
+
+test('missing image-set string candidates are reported and corrected through CSS source', async ({ page }) => {
+  const css = '.accent { background-image: image-set("../Images/absent.png" 1x, "../Images/pixel.png" 2x type("image/png")); }';
+  await page.goto('/');
+  await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'image-set-check.epub', mimeType: 'application/epub+zip', buffer: Buffer.from(await createFixture({ [paths.css]: css })) });
+  await expect(page.frameLocator('iframe').getByText('第一章的原始文字。', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '检查书籍', exact: true }).click();
+  const results = page.getByRole('region', { name: '检查结果' });
+  await expect(results).toContainText('CSS 引用的资源不存在：../Images/absent.png');
+  await results.getByRole('button', { name: `打开检查文件 ${paths.css}`, exact: true }).click();
+  await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.css);
+  await page.locator('.cm-content').focus();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.insertText(css.replace('absent.png', 'pixel.png'));
+  await expect(results).toHaveCount(0);
+  await expect(page.locator('.sync-badge')).toHaveText('预览已同步');
+  await page.getByRole('button', { name: '检查书籍', exact: true }).click();
+  await expect(results).toContainText('基础检查通过');
+  await page.getByRole('button', { name: '关闭检查', exact: true }).click();
+  await page.getByRole('button', { name: '撤销', exact: true }).click();
+  await page.getByRole('button', { name: '检查书籍', exact: true }).click();
+  await expect(results).toContainText('CSS 引用的资源不存在：../Images/absent.png');
+});

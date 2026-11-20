@@ -4,6 +4,8 @@
 
 ## 当前结论
 
+第九十九轮让 `image-set()` 和 `-webkit-image-set()` 的字符串图片路径参与预览资源转换及基础检查。缺失候选会阻止导出，外部资源拦截和原预算继续生效。构建、67 项相关单元及正式包三引擎 111 项通过，三份显示截图已核对。见 [第九十九轮](PREVIEW-CSS-IMAGE-SET-ACCEPTANCE.md)。
+
 第九十八轮保留主表和导入子表各自的 CSS 命名空间作用域，兼容递归、分层和条件导入。构建、64 项相关单元及正式包三引擎 96 项通过；派生隔离样式另受累计 1600 万 URL 字符预算约束。见 [第九十八轮](PREVIEW-CSS-IMPORT-NAMESPACE-SCOPE-ACCEPTANCE.md)。
 
 第九十七轮保留 CSS 命名空间 URL，恢复相应选择器并修正基础检查误报。构建、62 项相关单元及正式包三引擎 84 项通过。见 [第九十七轮](PREVIEW-CSS-NAMESPACE-URL-ACCEPTANCE.md)。

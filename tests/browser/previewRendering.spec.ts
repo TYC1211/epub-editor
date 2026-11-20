@@ -1086,3 +1086,42 @@ test('EPUB recursive namespace imports preserve earlier siblings and block untru
   expect(await backup(page)).toBe(source);
   await expect(page.locator('.modified')).toHaveCount(0);
 });
+
+test('EPUB image-set string candidates resolve in linked, imported, embedded and inline styles', async ({ page }, info) => {
+  const marker = '候选图片原文😀';
+  const source = [
+    '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>候选图片</title>',
+    '<style>.image-set-sample { width:64px; height:32px; background-size:32px 32px; }',
+    '.embedded-set { background-image: image-set("../Images/pixel.png" type("image/png") 1x); }</style>',
+    '<link rel="stylesheet" href="../Styles/book.css" /></head><body>',
+    `<h1 id="start">候选图片</h1><p id="batch-edit">${marker}</p>`,
+    '<section id="image-set-fixture">',
+    ...['linked', 'imported', 'embedded', 'webkit', 'external'].map(name => `<div class="image-set-sample ${name}-set"></div>`),
+    '<div class="image-set-sample inline-set" style="background-image:image-set(\'../Images/pixel.png\' 1x)"></div>',
+    '</section></body></html>',
+  ].join('\r\n');
+  const css = '@import "parts/type.css";\r\n@namespace book "http://www.w3.org/1999/xhtml";\r\n' +
+    '.linked-set { background-image: ImAgE-SeT("../Images/pixel.png" 1x, url("../Images/pixel.png") 2x); }\r\n' +
+    '.webkit-set { background-image: -webkit-image-set("../Images/pixel.png" 1x); }\r\n' +
+    '.external-set { background-image: image-set("https://example.com/pixel.png" 1x); }\r\n';
+  const child = '.imported-set { background-image: image-set("../../Images/pixel.png" type("image/png") 1x); }\r\n';
+  const external: string[] = [];
+  page.on('request', request => { if (request.url().includes('example.com')) external.push(request.url()); });
+  await page.goto('/');
+  await book(page, await createFixture({ [paths.one]: source, [paths.css]: css, [paths.importedCss]: child }), marker);
+  for (const name of ['linked', 'imported', 'embedded', 'inline', 'webkit']) {
+    await expect(reading(page).locator(`.${name}-set`)).toHaveCSS('background-image', /data:image\/png;base64,/);
+  }
+  await expect(reading(page).locator('.imported-set')).toHaveCSS('background-image', /image\/png/);
+  await expect(reading(page).locator('.external-set')).toHaveCSS('background-image', /about:blank/);
+  await reading(page).locator('#image-set-fixture').screenshot({ path: info.outputPath('image-set-preview.png') });
+  expect(external).toEqual([]);
+  expect(await backup(page)).toBe(source);
+  for (const [path, original] of [[paths.css, css], [paths.importedCss, child]]) {
+    await page.locator(`.book-files button[title="${path}"]`).click();
+    await expect(page.locator('.breadcrumbs strong')).toHaveText(path);
+    await ready(page);
+    expect(await backup(page)).toBe(original);
+  }
+  await expect(page.locator('.modified')).toHaveCount(0);
+});

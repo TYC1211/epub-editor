@@ -76,6 +76,13 @@ function isNamespaceName(node: css.CssNode, rule: css.Atrule | null): boolean {
     rule.prelude.children.last === node;
 }
 
+function isResourceReference(node: css.CssNode, context: css.WalkContext): node is css.Url | css.StringNode {
+  if (node.type === 'Url') return !isNamespaceName(node, context.atrule);
+  // Only image-set's image strings are URLs; type() and ordinary strings are metadata.
+  return node.type === 'String' && context.function?.type === 'Function' &&
+    ['image-set', '-webkit-image-set'].includes(context.function.name.toLowerCase());
+}
+
 function isSupportedImportCondition(condition: css.Condition): boolean {
   const terms = condition.children.toArray();
   function isTerm(node: css.CssNode) {
@@ -260,7 +267,7 @@ export function sanitizeCss(source: string, book: BookProject, path: string, res
   css.walk(tree, {
     enter(this: css.WalkContext, node: css.CssNode) {
       if (node.type === 'Raw') throw new Error(`样式包含无法安全解析的内容：${path}`);
-      if (node.type === 'Url' && !isolatedUrls.has(node) && !isNamespaceName(node, this.atrule) && !resources.owns(node.value)) {
+      if (!isolatedUrls.has(node) && isResourceReference(node, this) && !resources.owns(node.value)) {
         node.value = resources.url(path, node.value) ?? 'about:blank';
       }
       // Reverse size comparisons before escaping '<' for the HTML style element.
@@ -272,9 +279,9 @@ export function sanitizeCss(source: string, book: BookProject, path: string, res
 
 export function sanitizeInlineStyle(source: string, path: string, resources: BookResources): string {
   const tree = css.parse(source, { context: 'declarationList', parseCustomProperty: true, onParseError: error => { throw error; } });
-  css.walk(tree, node => {
+  css.walk(tree, function(node) {
     if (node.type === 'Raw') throw new Error('内联样式含无法安全解析的内容。');
-    if (node.type === 'Url') node.value = resources.url(path, node.value) ?? 'about:blank';
+    if (isResourceReference(node, this)) node.value = resources.url(path, node.value) ?? 'about:blank';
   });
   return css.generate(tree);
 }
@@ -301,7 +308,7 @@ export function checkCssTextReferences(book: BookProject, path: string, source: 
     let raw = false;
     css.walk(tree, function(node, _item, list) {
       if (node.type === 'Raw') raw = true;
-      if (node.type === 'Url' && !isNamespaceName(node, this.atrule)) hrefs.push(node.value);
+      if (isResourceReference(node, this)) hrefs.push(node.value);
       if (node.type === 'Atrule' && node.name.toLowerCase() === 'import') {
         const href = importHref(node);
         if (href) hrefs.push(href);

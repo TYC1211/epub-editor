@@ -195,7 +195,7 @@ export function createPreviewDocument(html: string, parentOrigin: string): Previ
   const doc = new DOMParser().parseFromString(html, 'text/html');
   const channel = [...crypto.getRandomValues(new Uint8Array(24))].map(byte => byte.toString(16).padStart(2, '0')).join('');
   const policy = doc.querySelector<HTMLMetaElement>('meta[http-equiv="Content-Security-Policy"]')!;
-  policy.content = `default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; script-src 'nonce-${channel}'; base-uri 'none'; form-action 'none'`;
+  policy.content = `default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline' data:; script-src 'nonce-${channel}'; base-uri 'none'; form-action 'none'`;
   // Capture identities from the complete sanitized tree before making its body
   // inert for the iframe parser. Never derive these sets from template wrappers.
   const nodes = new Set([...doc.querySelectorAll<HTMLElement>('[data-source-node]')].map(element => element.dataset.sourceNode!));

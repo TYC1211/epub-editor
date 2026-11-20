@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+import JSZip from 'jszip';
 import { createFixture, paths } from '../fixtures/book';
 import { bodyBatchSource, createBodyBatchFixture } from '../fixtures/previewBodyBatch';
 
@@ -989,5 +990,99 @@ test('EPUB CSS namespace URLs preserve qualified selectors without network reque
   await ready(page);
   expect(await backup(page)).toBe(css);
   expect(namespaceRequests).toEqual([]);
+  await expect(page.locator('.modified')).toHaveCount(0);
+});
+
+test('EPUB imported CSS keeps conflicting namespace prefixes local to each stylesheet', async ({ page }) => {
+  const marker = '导入命名空间原文😀';
+  const parentColour = 'rgb(39, 59, 79)', childColour = 'rgb(89, 109, 129)';
+  const source = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<html xmlns="http://www.w3.org/1999/xhtml" lang="zh-CN">',
+    '<head><title>导入作用域</title><link rel="stylesheet" href="../Styles/book.css" /></head><body>',
+    `<h1 id="start">导入作用域</h1><p id="batch-edit">${marker}</p>`,
+    '<p class="parent-scope">主表前缀。</p><p class="child-scope">子表前缀。</p>',
+    '</body></html>',
+  ].join('\r\n');
+  const css = '@import "parts/type.css";\r\n@namespace book "http://www.w3.org/1999/xhtml";\r\n' +
+    `book|p.parent-scope { color: ${parentColour}; }\r\n`;
+  const child = '@namespace book url("urn:foreign");\r\n@namespace local url("http://www.w3.org/1999/xhtml");\r\n' +
+    `local|p.child-scope { color: ${childColour}; background-image: url("../../Images/pixel.png"); }\r\n` +
+    'book|p.child-scope { color: red !important; }\r\n';
+  await page.goto('/');
+  await book(page, await createFixture({ [paths.one]: source, [paths.css]: css, [paths.importedCss]: child }), marker);
+  const frame = reading(page);
+  await expect(frame.locator('.parent-scope')).toHaveCSS('color', parentColour);
+  await expect(frame.locator('.child-scope')).toHaveCSS('color', childColour);
+  await expect(frame.locator('.child-scope')).toHaveCSS('background-image', /^url\("?data:image\/png;base64,/);
+  expect(await backup(page)).toBe(source);
+  for (const [path, original] of [[paths.css, css], [paths.importedCss, child]]) {
+    await page.locator(`.book-files button[title="${path}"]`).click();
+    await expect(page.locator('.breadcrumbs strong')).toHaveText(path);
+    await ready(page);
+    expect(await backup(page)).toBe(original);
+  }
+  await expect(page.locator('.modified')).toHaveCount(0);
+});
+
+test('EPUB default namespaces stay local across layered conditional imports', async ({ page }) => {
+  const base = 'rgb(40, 60, 80)', imported = 'rgb(90, 110, 130)';
+  await page.goto('/');
+  for (const ownDefault of [true, false]) {
+    const marker = `默认作用域${ownDefault}😀`;
+    const source = [
+      '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>默认作用域</title>',
+      `<style>p { color: ${base}; }</style><link rel="stylesheet" href="../Styles/book.css" /></head><body>`,
+      `<h1 id="start">默认作用域</h1><p id="batch-edit">${marker}</p>`,
+      '<p class="parent-scope">主表规则。</p><p class="child-scope">子表规则。</p>',
+      '</body></html>',
+    ].join('\r\n');
+    const css = '@import "parts/type.css" layer(book) supports((display: grid) and selector(p)) screen;\r\n' +
+      (ownDefault ? '@namespace "urn:foreign";\r\np.parent-scope { color: red; }' : `p.parent-scope { color: ${base}; }`);
+    const child = ownDefault ? `p.child-scope { color: ${imported} !important; }` :
+      '@namespace "urn:foreign";\r\np.parent-scope { color: red !important; }\r\n' +
+      `*|p.child-scope { color: ${imported} !important; }`;
+    await page.emulateMedia({ media: 'screen' });
+    await book(page, await createFixture({ [paths.one]: source, [paths.css]: css, [paths.importedCss]: child }), marker);
+    await expect(reading(page).locator('.parent-scope')).toHaveCSS('color', base);
+    await expect(reading(page).locator('.child-scope')).toHaveCSS('color', imported);
+    await page.emulateMedia({ media: 'print' });
+    await expect(reading(page).locator('.child-scope')).toHaveCSS('color', base);
+    await page.emulateMedia({ media: 'screen' });
+    await expect(reading(page).locator('.child-scope')).toHaveCSS('color', imported);
+    expect(await backup(page)).toBe(source);
+    await expect(page.locator('.modified')).toHaveCount(0);
+  }
+});
+
+test('EPUB recursive namespace imports preserve earlier siblings and block untrusted stylesheet URLs', async ({ page }) => {
+  const marker = '递归作用域原文😀', colour = 'rgb(41, 61, 81)';
+  const source = `<html xmlns="http://www.w3.org/1999/xhtml"><head><title>递归作用域</title><link rel="stylesheet" href="../Styles/book.css" /></head>` +
+    `<body><h1 id="start">递归作用域</h1><p id="batch-edit">${marker}</p><p class="sibling">普通子表。</p>` +
+    '<p class="child">中间表。</p><p class="leaf">叶子表。</p></body></html>';
+  const root = '@import "plain.css"; @import "parts/type.css"; .child { font-weight: 700; }';
+  const child = '@import "../leaf.css" supports((display: grid) and selector(p)); .child { font-style: italic; }';
+  const leaf = '@import "https://example.com/remote.css";' +
+    '@import "data:text/css,.leaf%7Bcolor:red!important%7D";' +
+    '@namespace "urn:foreign"; p.child { font-weight: 400 !important; }' +
+    `*|p.leaf { color: ${colour}; background-image: url("https://example.com/remote.png"); }`;
+  const zip = await JSZip.loadAsync(await createFixture({ [paths.one]: source, [paths.css]: root, [paths.importedCss]: child }));
+  zip.file('OPS/Styles/plain.css', '.sibling { font-weight: 700; }');
+  zip.file('OPS/Styles/leaf.css', leaf);
+  const opf = await zip.file('OPS/book.opf')!.async('string');
+  zip.file('OPS/book.opf', opf.replace('</manifest>',
+    '<item id="plain" href="Styles/plain.css" media-type="text/css"/><item id="leaf" href="Styles/leaf.css" media-type="text/css"/></manifest>'));
+  const external: string[] = [];
+  page.on('request', request => { if (request.url().includes('example.com')) external.push(request.url()); });
+  await page.goto('/');
+  await book(page, await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' }), marker);
+  const frame = reading(page);
+  await expect(frame.locator('.sibling')).toHaveCSS('font-weight', '700');
+  await expect(frame.locator('.child')).toHaveCSS('font-weight', '700');
+  await expect(frame.locator('.child')).toHaveCSS('font-style', 'italic');
+  await expect(frame.locator('.leaf')).toHaveCSS('color', colour);
+  await expect(frame.locator('script:not([data-preview-bridge])')).toHaveCount(0);
+  expect(external).toEqual([]);
+  expect(await backup(page)).toBe(source);
   await expect(page.locator('.modified')).toHaveCount(0);
 });

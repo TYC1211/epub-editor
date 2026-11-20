@@ -138,7 +138,7 @@ export function buildPreviewReport(chapter: Chapter, context?: PreviewContext): 
   }
   const policy = doc.createElement('meta');
   policy.httpEquiv = 'Content-Security-Policy';
-  policy.content = "default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'";
+  policy.content = "default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline' data:; base-uri 'none'; form-action 'none'";
   doc.head.append(policy);
   const style = doc.createElement('style');
   style.textContent = `

@@ -1,9 +1,21 @@
 import { expect, it } from 'vitest';
+import * as css from 'css-tree';
 import JSZip from 'jszip';
 import { bookText, checkBook, exportEpub, importEpub, updateBookText } from '../src/core/epub';
-import { createBookResources, createCssBudget, PreviewResourceError, previewCss, sanitizeCss } from '../src/core/resources';
+import { createBookResources, createCssBudget, MAX_PREVIEW_RESOURCE_CHARACTERS, PreviewResourceError, previewCss, sanitizeCss } from '../src/core/resources';
 import { createFixture, paths } from './fixtures/book';
 import { accentCss, createCssLimitFixture, cssCharacterLimit, cssFileLimit, cssImportRule, cssLoadLimit, sizedCss } from './fixtures/cssLimits';
+
+function isolatedImports(source: string) {
+  const tree = css.parse(source);
+  if (tree.type !== 'StyleSheet') throw new Error('Expected stylesheet');
+  return tree.children.toArray().filter((node): node is css.Atrule => node.type === 'Atrule' && node.name === 'import').map(node => {
+    const href = node.prelude?.type === 'AtrulePrelude' && node.prelude.children.first;
+    if (!href || (href.type !== 'String' && href.type !== 'Url')) throw new Error('Expected import URL');
+    expect(href.value).toMatch(/^data:text\/css;charset=utf-8;base64,/);
+    return { text: Buffer.from(href.value.split(',')[1], 'base64').toString('utf8'), url: href.value };
+  });
+}
 
 it('accepts 64 loads including the root and counts repeated imports instead of treating them as global deduplication', async () => {
   const fixture = await createCssLimitFixture('loads'), book = await importEpub(fixture.bytes, 'css-loads.epub'), resources = createBookResources(book);
@@ -179,6 +191,56 @@ it('preserves namespace identifiers while resolving actual CSS resource URLs', a
     expect(output).toContain('.remote{background-image:url(about:blank)}');
     expect(checkBook(book)).toEqual([{ level: 'warning', path: paths.css,
       message: '预览不加载外部样式资源：https://example.com/remote.png' }]);
+  } finally { resources.dispose(); }
+});
+
+it('isolates all sibling and recursive namespace imports while retaining conditions, resource paths and source bytes', async () => {
+  const root = '@import "plain.css"; @import url("parts/type.css") layer(book) supports((display: grid) and selector(p)) screen; ' +
+    '@import "missing.css" layer(reserved); @namespace parent "http://www.w3.org/1999/xhtml"; parent|p { color: blue; }';
+  const child = '@import "../leaf.css"; @namespace child "urn:foreign"; child|p { color: red; }';
+  const plain = '.plain { background-image: url("../Images/pixel.png"); }';
+  const leaf = '@namespace "urn:leaf"; *|p { color: green; --label: "中文😀"; }';
+  const initial = await importEpub(await createFixture({ [paths.css]: root, [paths.importedCss]: child }), 'namespace-import.epub');
+  const entries = new Map(initial.originalEntries), manifest = [...initial.manifest];
+  for (const [name, text] of [['plain', plain], ['leaf', leaf]]) {
+    const path = `OPS/Styles/${name}.css`;
+    entries.set(path, new TextEncoder().encode(text));
+    manifest.push({ id: name, path, mediaType: 'text/css', properties: [] });
+  }
+  const book = { ...initial, originalEntries: entries, manifest }, resources = createBookResources(book);
+  try {
+    const budget = createCssBudget(), output = previewCss(book, paths.css, resources, new Set(), budget);
+    const sheets = isolatedImports(output);
+    expect(sheets).toHaveLength(3);
+    expect(sheets[0].text).toContain('background-image:url(data:image/png;base64,');
+    expect(sheets[1].text).toContain('@namespace child"urn:foreign";');
+    expect(isolatedImports(sheets[1].text)[0].text).toContain('--label:"中文😀"');
+    expect(sheets[2].text).toBe('');
+    expect(output).toContain('layer(book) supports((display:grid) and selector(p)) screen;');
+    expect(output).toContain('@namespace parent"http://www.w3.org/1999/xhtml";parent|p{color:blue}');
+    expect(budget.loads).toBe(4);
+    expect(budget.characters).toBe(root.length + child.length + plain.length + leaf.length);
+    expect(checkBook(book)).toEqual([{ level: 'error', path: paths.css, message: 'CSS 引用的资源不存在：missing.css' }]);
+    for (const [path, bytes] of initial.originalEntries) expect(book.originalEntries.get(path)).toEqual(bytes);
+    expect(book.changes.size).toBe(0);
+  } finally { resources.dispose(); }
+});
+
+it('bounds generated namespace stylesheet URLs across calls without changing source or export limits', async () => {
+  const root = '@import "parts/type.css"; @namespace "urn:parent";';
+  const child = 'p { color: red; }';
+  const book = await importEpub(await createFixture({ [paths.css]: root, [paths.importedCss]: child }), 'namespace-budget.epub');
+  const resources = createBookResources(book);
+  try {
+    const urlLength = isolatedImports(previewCss(book, paths.css, resources))[0].url.length;
+    const budget = { ...createCssBudget(), embeddedCharacters: MAX_PREVIEW_RESOURCE_CHARACTERS - urlLength };
+    previewCss(book, paths.css, resources, new Set(), budget);
+    expect(budget.embeddedCharacters).toBe(MAX_PREVIEW_RESOURCE_CHARACTERS);
+    expect(() => previewCss(book, paths.css, resources, new Set(), budget)).toThrow(PreviewResourceError);
+    expect(checkBook(book)).toEqual([]);
+    const exported = await JSZip.loadAsync(await exportEpub(book));
+    for (const [path, bytes] of book.originalEntries) expect(await exported.file(path)!.async('uint8array')).toEqual(bytes);
+    expect(book.changes.size).toBe(0);
   } finally { resources.dispose(); }
 });
 

@@ -178,8 +178,19 @@ function reverseFeatureRange(range: css.FeatureRange) {
   }
 }
 
-export interface CssBudget { loads: number; characters: number }
+export interface CssBudget { loads: number; characters: number; embeddedCharacters?: number }
 export const createCssBudget = (): CssBudget => ({ loads: 0, characters: 0 });
+
+function isolatedCssUrl(rules: css.List<css.CssNode>, budget: CssBudget) {
+  const bytes = new TextEncoder().encode(css.generate({ type: 'StyleSheet', children: rules }));
+  const prefix = 'data:text/css;charset=utf-8;base64,';
+  const characters = (budget.embeddedCharacters ?? 0) + prefix.length + Math.ceil(bytes.length / 3) * 4;
+  if (characters > MAX_PREVIEW_RESOURCE_CHARACTERS) throw new PreviewResourceError('预览隔离样式展开超过安全限制。');
+  budget.embeddedCharacters = characters;
+  let binary = '';
+  for (let from = 0; from < bytes.length; from += 32_768) binary += String.fromCharCode(...bytes.subarray(from, from + 32_768));
+  return prefix + btoa(binary);
+}
 
 /** Parse CSS structurally; no remote @imports or raw URL tokens enter the iframe. */
 export function previewCss(book: BookProject, path: string, resources: BookResources, seen = new Set<string>(), budget = createCssBudget()): string {
@@ -194,6 +205,8 @@ export function sanitizeCss(source: string, book: BookProject, path: string, res
   const nextSeen = new Set(seen).add(path);
   const tree = parseBookCss(source);
   const leadingImports = leadingCssImports(tree);
+  const imports: { node: css.Atrule; item: css.ListItem<css.CssNode>; list: css.List<css.CssNode>;
+    rules: css.List<css.CssNode>; conditions: NonNullable<ReturnType<typeof importConditions>> }[] = [];
   css.walk(tree, {
     visit: 'Atrule',
     enter(node, item, list) {
@@ -204,33 +217,50 @@ export function sanitizeCss(source: string, book: BookProject, path: string, res
         try { ref = href ? resolveBookReference(path, href) : null; } catch { ref = null; }
         const imported = ref && book.manifest.find(item => item.path === ref.path && item.mediaType === 'text/css');
         const conditions = tree.type === 'StyleSheet' && list === tree.children ? importConditions(node) : null;
-        const unconditional = node.prelude?.type === 'AtrulePrelude' && node.prelude.children.size === 1;
         const layer = conditions?.layer;
-        if (item && list && leadingImports.has(node) && (unconditional || conditions) && (imported || layer !== undefined)) {
+        if (item && list && leadingImports.has(node) && conditions && (imported || layer !== undefined)) {
           let rules = new css.List<css.CssNode>();
           if (imported && (layer === undefined || book.originalEntries.has(imported.path))) {
             // Keep the same structural parsing rules when reparsing sanitized imports.
-            const stylesheet = css.parse(previewCss(book, imported.path, resources, nextSeen, budget), {
-              parseCustomProperty: true, onParseError: error => { throw error; },
-            });
+            const stylesheet = parseBookCss(previewCss(book, imported.path, resources, nextSeen, budget));
             if (stylesheet.type === 'StyleSheet') rules = stylesheet.children;
           }
-          if (layer !== undefined) {
-            const names: css.LayerList | null = layer ? { type: 'LayerList', children: new css.List<css.CssNode>().appendData(layer) } : null;
-            rules = wrapCssRules('layer', names, rules);
-          }
-          if (conditions?.media) rules = wrapCssRules('media', conditions.media, rules);
-          if (conditions?.supports) rules = wrapCssRules('supports', conditions.supports, rules);
-          list.insertList(rules, item);
+          imports.push({ node, item, list, rules, conditions });
+          return;
         }
       }
       if (item && list) list.remove(item);
     },
   });
+  const hasNamespace = (node: css.CssNode) => node.type === 'Atrule' && node.name.toLowerCase() === 'namespace';
+  // Decide for the whole sheet before inserting rules: a flattened sibling must
+  // not put an ordinary rule before a later, isolated native import.
+  const isolate = tree.type === 'StyleSheet' && (tree.children.some(hasNamespace) || imports.some(({ rules }) =>
+    rules.some(node => hasNamespace(node) || (node.type === 'Atrule' && node.name.toLowerCase() === 'import'))));
+  const isolatedUrls = new Set<css.CssNode>();
+  for (const { node, item, list, conditions, rules: importedRules } of imports) {
+    if (isolate && node.prelude?.type === 'AtrulePrelude') {
+      const href = node.prelude.children.first!;
+      if (href.type === 'String' || href.type === 'Url') {
+        href.value = isolatedCssUrl(importedRules, budget);
+        isolatedUrls.add(href);
+      }
+    } else {
+      let rules = importedRules;
+      const { layer, media, supports } = conditions;
+      if (layer !== undefined) {
+        const names: css.LayerList | null = layer ? { type: 'LayerList', children: new css.List<css.CssNode>().appendData(layer) } : null;
+        rules = wrapCssRules('layer', names, rules);
+      }
+      if (media) rules = wrapCssRules('media', media, rules);
+      if (supports) rules = wrapCssRules('supports', supports, rules);
+      list.replace(item, rules);
+    }
+  }
   css.walk(tree, {
     enter(this: css.WalkContext, node: css.CssNode) {
       if (node.type === 'Raw') throw new Error(`样式包含无法安全解析的内容：${path}`);
-      if (node.type === 'Url' && !isNamespaceName(node, this.atrule) && !resources.owns(node.value)) {
+      if (node.type === 'Url' && !isolatedUrls.has(node) && !isNamespaceName(node, this.atrule) && !resources.owns(node.value)) {
         node.value = resources.url(path, node.value) ?? 'about:blank';
       }
       // Reverse size comparisons before escaping '<' for the HTML style element.

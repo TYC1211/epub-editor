@@ -170,12 +170,14 @@ function parseBookCss(source: string, context: 'stylesheet' | 'declarationList' 
 function leadingCssImports(tree: css.CssNode) {
   const imports = new Set<css.CssNode>();
   if (tree.type !== 'StyleSheet') return imports;
+  let seenImport = false;
   for (const node of tree.children) {
     if (node.type === 'Comment') continue;
     if (node.type !== 'Atrule') break;
     const name = node.name.toLowerCase();
-    if (name === 'import') imports.add(node);
-    else if (name !== 'charset' && name !== 'supports-condition' && !(name === 'layer' && !node.block)) break;
+    if (name === 'import') { imports.add(node); seenImport = true; }
+    // Layer order statements may precede all imports, but cannot separate them.
+    else if (name !== 'charset' && name !== 'supports-condition' && !(name === 'layer' && !node.block && !seenImport)) break;
   }
   return imports;
 }

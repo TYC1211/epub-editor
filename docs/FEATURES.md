@@ -124,6 +124,8 @@
 
 - CSS 导入应位于样式表开头。预览忽略后置和分组内的导入，基础检查提供位置提示，修正源码并同步后生效。[导入位置验收](PREVIEW-CSS-IMPORT-POSITION-ACCEPTANCE.md)
 
+- 用于预先排序的 `@layer name;` 应放在所有导入前。夹在两条导入之间时，后续导入不参与预览，并提示位置无效；修正顺序后可生效。[层声明位置验收](PREVIEW-CSS-IMPORT-LAYER-POSITION-ACCEPTANCE.md)
+
 - CSS 规则和函数名称中的转义，如 `@\69mport`、`u\72l()`，会按实际名称进入现有结构解析和资源检查。源文件保留原写法，普通字符串及含特殊分隔符的名称保留原有含义。[转义名称验收](PREVIEW-CSS-ESCAPED-NAMES-ACCEPTANCE.md)
 
 - CSS 选择器中的 `\<` 可正确匹配包含小于号的类名或 id；主表、导入和内嵌样式在安全输出到预览时保留转义含义。[小于号转义验收](PREVIEW-CSS-LESS-THAN-ESCAPE-ACCEPTANCE.md)

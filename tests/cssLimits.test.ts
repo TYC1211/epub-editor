@@ -93,6 +93,55 @@ it('ignores misplaced imports without charging or applying their child styles', 
   } finally { resources.dispose(); }
 });
 
+it('stops imports after an interleaved layer statement while allowing layer order before all imports', async () => {
+  const child = 'p { color: red !important; }';
+  const book = await importEpub(await createFixture({ [paths.importedCss]: child }), 'interleaved-layer.epub');
+  const resources = createBookResources(book);
+  try {
+    for (const [layer, serialized] of [['@layer later;', '@layer later;'], ['@LaYeR later;', '@LaYeR later;'], [String.raw`@\6c ayer later;`, '@layer later;']]) {
+      for (const qualifier of ['', 'screen', 'layer(later)', 'layer(later) supports(display: grid) screen']) {
+        const first = '@import "parts/type.css" supports(not (display: grid));';
+        const last = `@import "parts/type.css" ${qualifier};`;
+        const source = `${first} ${layer} ${last}`;
+        const changed = updateBookText(book, paths.css, source), budget = createCssBudget();
+        expect(previewCss(changed, paths.css, resources, new Set(), budget)).toBe(
+          '@supports not (display:grid){p{color:red!important}}' + serialized,
+        );
+        expect(budget).toEqual({ loads: 2, characters: source.length + child.length });
+        expect(checkBook(changed)).toEqual([{ level: 'warning', path: paths.css,
+          message: 'CSS @import 位置无效；请放在样式表开头，预览忽略此导入。' }]);
+
+        const corrected = `${layer} ${first} ${last} @layer tail;`;
+        const accepted = updateBookText(book, paths.css, corrected), validBudget = createCssBudget();
+        expect(previewCss(accepted, paths.css, resources, new Set(), validBudget).match(/color:red/g)).toHaveLength(2);
+        expect(validBudget).toEqual({ loads: 3, characters: corrected.length + child.length * 2 });
+        expect(checkBook(accepted)).toEqual([]);
+      }
+    }
+  } finally { resources.dispose(); }
+});
+
+it('retains reference diagnostics and original bytes for imports made inactive by a layer statement', async () => {
+  const source = '@import "parts/type.css"; @layer later; @import "missing.css";';
+  const book = await importEpub(await createFixture({ [paths.css]: source }), 'interleaved-reference.epub');
+  const resources = createBookResources(book);
+  try {
+    previewCss(book, paths.css, resources);
+    expect(checkBook(book)).toEqual([
+      { level: 'warning', path: paths.css, message: 'CSS @import 位置无效；请放在样式表开头，预览忽略此导入。' },
+      { level: 'error', path: paths.css, message: 'CSS 引用的资源不存在：missing.css' },
+    ]);
+    const valid = updateBookText(book, paths.css, source.replace('missing.css', 'parts/type.css'));
+    const exported = await JSZip.loadAsync(await exportEpub(valid));
+    for (const [path, bytes] of book.originalEntries) {
+      expect(await exported.file(path)!.async('uint8array')).toEqual(path === paths.css
+        ? new TextEncoder().encode(bookText(valid, path)) : bytes);
+    }
+    expect(bookText(book, paths.css)).toBe(source);
+    expect(book.changes.size).toBe(0);
+  } finally { resources.dispose(); }
+});
+
 it('preserves named and anonymous import layers without charging for unavailable sheets', async () => {
   const root = [
     '@import "missing.css" layer(base);',

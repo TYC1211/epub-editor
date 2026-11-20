@@ -1228,3 +1228,63 @@ test('CSS escaped less-than selectors retain matching styles through imports and
     await expect(page.locator('.modified')).toHaveCount(0);
   }
 });
+
+test('layer statements between CSS imports disable later imports until their order is corrected', async ({ page }) => {
+  const marker = '层声明顺序原文😀', firstColour = 'rgb(45, 65, 85)', laterColour = 'rgb(95, 115, 135)';
+  const source = [
+    '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>层声明顺序</title>',
+    '<link rel="stylesheet" href="../Styles/book.css" /></head><body>',
+    `<h1 id="start">层声明顺序</h1><p id="batch-edit">${marker}</p>`,
+    '<p id="layer-position">核对导入与层声明。</p></body></html>',
+  ].join('\r\n');
+  const first = `#layer-position { color: ${firstColour}; font-style: italic; }`;
+  const later = `#layer-position { color: ${laterColour} !important; }`;
+  const css = '@layer seed;\r\n@import "parts/type.css";\r\n@layer later;\r\n@import "later.css" layer(later) screen;\r\n';
+  await page.goto('/');
+  await page.emulateMedia({ media: 'screen' });
+  // Native stylesheets provide a reference independent of the editor's import expansion.
+  const native = await page.evaluate(async ({ css, first, later }) => {
+    const frame = document.createElement('iframe');
+    const loaded = new Promise<void>(resolve => { frame.onload = () => resolve(); });
+    const nativeCss = css.replace('parts/type.css', `data:text/css,${encodeURIComponent(first)}`)
+      .replace('later.css', `data:text/css,${encodeURIComponent(later)}`);
+    frame.srcdoc = `<style>${nativeCss}</style><p id="layer-position">native</p>`;
+    document.body.append(frame);
+    try {
+      await loaded;
+      const style = frame.contentWindow!.getComputedStyle(frame.contentDocument!.querySelector('#layer-position')!);
+      return { colour: style.color, fontStyle: style.fontStyle };
+    } finally { frame.remove(); }
+  }, { css, first, later });
+  expect(native).toEqual({ colour: firstColour, fontStyle: 'italic' });
+  const zip = await JSZip.loadAsync(await createFixture({ [paths.one]: source, [paths.css]: css, [paths.importedCss]: first }));
+  zip.file('OPS/Styles/later.css', later);
+  const opf = await zip.file('OPS/book.opf')!.async('string');
+  zip.file('OPS/book.opf', opf.replace('</manifest>', '<item id="later" href="Styles/later.css" media-type="text/css"/></manifest>'));
+  await book(page, await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' }), marker);
+  const target = reading(page).locator('#layer-position');
+  await expect(target).toHaveCSS('color', firstColour);
+  await expect(target).toHaveCSS('font-style', 'italic');
+  expect(await backup(page)).toBe(source);
+  await page.getByRole('button', { name: '检查书籍', exact: true }).click();
+  const results = page.getByRole('region', { name: '检查结果' });
+  await expect(results).toContainText('CSS @import 位置无效');
+  await results.getByRole('button', { name: `打开检查文件 ${paths.css}`, exact: true }).click();
+  await ready(page);
+  expect(await backup(page)).toBe(css);
+  // Use explicit LF for synthetic typing; Firefox normalizes injected CRLF.
+  const corrected = '@layer seed;\n@layer later;\n@import "parts/type.css";\n@import "later.css" layer(later) screen;\n';
+  await page.locator('.cm-content').focus();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.insertText(corrected);
+  await expect(target).toHaveCSS('color', laterColour);
+  await ready(page);
+  expect(await backup(page)).toBe(corrected);
+  await page.getByRole('button', { name: '检查书籍', exact: true }).click();
+  await expect(results).toContainText('基础检查通过');
+  await page.getByRole('button', { name: '关闭检查', exact: true }).click();
+  await page.getByRole('button', { name: '撤销', exact: true }).click();
+  await expect(target).toHaveCSS('color', firstColour);
+  await ready(page);
+  expect(await backup(page)).toBe(css);
+});

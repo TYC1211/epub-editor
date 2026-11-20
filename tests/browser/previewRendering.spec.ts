@@ -1191,3 +1191,40 @@ test('escaped CSS rule and function names retain local imports, namespace scope,
   await expect(page.getByRole('region', { name: '检查结果' })).toContainText('基础检查通过');
   await expect(page.locator('.modified')).toHaveCount(0);
 });
+
+test('CSS escaped less-than selectors retain matching styles through imports and safe HTML embedding', async ({ page }) => {
+  const marker = '小于号样式原文😀', colour = 'rgb(44, 64, 84)';
+  const embedded = String.raw`.embedded\<note { font-style: italic; }`;
+  const source = [
+    '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>小于号样式</title>',
+    `<style>${embedded.replaceAll('<', '&lt;')}</style><link rel="stylesheet" href="../Styles/book.css" /></head><body>`,
+    `<h1 id="start">小于号样式</h1><p id="batch-edit">${marker}</p>`,
+    '<p class="chapter&lt;wide embedded&lt;note" id="chapter&lt;id">转义名称。</p>',
+    '<p class="imported&lt;note">导入样式。</p><p id="string-probe">字符串内容。</p>',
+    '</body></html>',
+  ].join('\r\n');
+  const child = String.raw`.imported\<note { font-weight: 700; }` + '\r\n';
+  const rules = String.raw`.chapter\<wide { color: ${colour}; } #chapter\<id { letter-spacing: 2px; }` + '\r\n' +
+    String.raw`#string-probe::before { content: "\\<note></style><script>bad</script>"; }` + '\r\n';
+  await page.goto('/');
+  for (const isolated of [false, true]) {
+    const css = '@import "parts/type.css";\r\n' + (isolated ? '@namespace book "http://www.w3.org/1999/xhtml";\r\n' : '') + rules;
+    await book(page, await createFixture({ [paths.one]: source.replace(marker, `${marker}${isolated}`), [paths.css]: css, [paths.importedCss]: child }), `${marker}${isolated}`);
+    const target = reading(page).locator('[id="chapter<id"]');
+    await expect(target).toHaveCSS('color', colour);
+    await expect(target).toHaveCSS('letter-spacing', '2px');
+    await expect(target).toHaveCSS('font-style', 'italic');
+    await expect(reading(page).locator('[class="imported<note"]')).toHaveCSS('font-weight', '700');
+    expect(await reading(page).locator('#string-probe').evaluate(element => getComputedStyle(element, '::before').content))
+      .toBe('"\\\\<note></style><script>bad</script>"');
+    await expect(reading(page).locator('script:not([data-preview-bridge])')).toHaveCount(0);
+    expect(await backup(page)).toBe(source.replace(marker, `${marker}${isolated}`));
+    for (const [path, original] of [[paths.css, css], [paths.importedCss, child]]) {
+      await page.locator(`.book-files button[title="${path}"]`).click();
+      await expect(page.locator('.breadcrumbs strong')).toHaveText(path);
+      await ready(page);
+      expect(await backup(page)).toBe(original);
+    }
+    await expect(page.locator('.modified')).toHaveCount(0);
+  }
+});

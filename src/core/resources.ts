@@ -293,7 +293,13 @@ export function sanitizeCss(source: string, book: BookProject, path: string, res
       if (node.type === 'FeatureRange') reverseFeatureRange(node);
     },
   });
-  return css.generate(tree).replaceAll('<', '\\3c ');
+  const output = css.generate(tree);
+  return output.replace(/</g, (_match, at: number) => {
+    let from = at;
+    while (from > 0 && output[from - 1] === '\\') from--;
+    // Reuse an existing escape; doubling it would change selector/function names.
+    return (at - from) % 2 ? '3c ' : '\\3c ';
+  });
 }
 
 export function sanitizeInlineStyle(source: string, path: string, resources: BookResources): string {

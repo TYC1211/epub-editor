@@ -84,3 +84,49 @@ it('preserves string and comment boundaries and re-escapes delimiters without de
     expect(() => sanitizeInlineStyle(String.raw`--unsafe: image\2d set(???);`, paths.one, resources)).toThrow();
   } finally { resources.dispose(); }
 });
+
+it('preserves less-than escapes in selector and function names without exposing HTML delimiters', async () => {
+  const source = String.raw`.chapter\<wide, #chapter\<id { --name: test\<function("value"); color: red; }`;
+  const book = await importEpub(await createFixture({ [paths.css]: source }), 'less-than-names.epub');
+  const resources = createBookResources(book);
+  const names = (text: string) => {
+    const result: string[] = [];
+    css.walk(css.parse(text, { parseCustomProperty: true }), node => {
+      if (node.type === 'ClassSelector' || node.type === 'IdSelector' || node.type === 'Function') result.push(css.ident.decode(node.name));
+    });
+    return result;
+  };
+  try {
+    const output = previewCss(book, paths.css, resources);
+    expect(output).not.toContain('<');
+    expect(names(source)).toEqual(['chapter<wide', 'chapter<id', 'test<function']);
+    expect(names(output)).toEqual(names(source));
+    expect(sanitizeCss(output, book, paths.css, resources)).toBe(output);
+    expect(checkBook(book)).toEqual([]);
+    const exported = await JSZip.loadAsync(await exportEpub(book));
+    for (const [path, bytes] of book.originalEntries) expect(await exported.file(path)!.async('uint8array')).toEqual(bytes);
+    expect(book.changes.size).toBe(0);
+  } finally { resources.dispose(); }
+});
+
+it('retains string values across backslash parity and handles long escape runs without literal HTML delimiters', async () => {
+  const book = await importEpub(await createFixture(), 'less-than-strings.epub');
+  const resources = createBookResources(book);
+  const strings = (text: string) => {
+    const values: string[] = [];
+    css.walk(css.parse(text, { parseCustomProperty: true }), node => { if (node.type === 'String') values.push(node.value); });
+    return values;
+  };
+  try {
+    for (const count of [0, 1, 2, 3, 4, 31, 32]) {
+      const source = `p { --text: "${'\\'.repeat(count)}<note>"; --boundary: "</style><script>bad</script>"; }`;
+      const output = sanitizeCss(source, book, paths.css, resources);
+      expect(output).not.toContain('<');
+      expect(strings(output)).toEqual(strings(source));
+    }
+    const long = 'p { --long: "' + '\\'.repeat(100_000) + '"; --name: test\\<function("value"); }';
+    const output = sanitizeCss(long, book, paths.css, resources);
+    expect(output).not.toContain('<');
+    expect(strings(output)).toEqual(strings(long));
+  } finally { resources.dispose(); }
+});

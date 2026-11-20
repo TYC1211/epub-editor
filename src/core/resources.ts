@@ -71,6 +71,11 @@ function importHref(rule: css.Atrule): string | null {
   return first?.type === 'String' || first?.type === 'Url' ? first.value : null;
 }
 
+function isNamespaceName(node: css.CssNode, rule: css.Atrule | null): boolean {
+  return rule?.name.toLowerCase() === 'namespace' && rule.prelude?.type === 'AtrulePrelude' &&
+    rule.prelude.children.last === node;
+}
+
 function isSupportedImportCondition(condition: css.Condition): boolean {
   const terms = condition.children.toArray();
   function isTerm(node: css.CssNode) {
@@ -223,9 +228,11 @@ export function sanitizeCss(source: string, book: BookProject, path: string, res
     },
   });
   css.walk(tree, {
-    enter(node: css.CssNode) {
+    enter(this: css.WalkContext, node: css.CssNode) {
       if (node.type === 'Raw') throw new Error(`样式包含无法安全解析的内容：${path}`);
-      if (node.type === 'Url' && !resources.owns(node.value)) node.value = resources.url(path, node.value) ?? 'about:blank';
+      if (node.type === 'Url' && !isNamespaceName(node, this.atrule) && !resources.owns(node.value)) {
+        node.value = resources.url(path, node.value) ?? 'about:blank';
+      }
       // Reverse size comparisons before escaping '<' for the HTML style element.
       if (node.type === 'FeatureRange') reverseFeatureRange(node);
     },
@@ -262,9 +269,9 @@ export function checkCssTextReferences(book: BookProject, path: string, source: 
     const leadingImports = leadingCssImports(tree);
     const hrefs: string[] = [];
     let raw = false;
-    css.walk(tree, (node, _item, list) => {
+    css.walk(tree, function(node, _item, list) {
       if (node.type === 'Raw') raw = true;
-      if (node.type === 'Url') hrefs.push(node.value);
+      if (node.type === 'Url' && !isNamespaceName(node, this.atrule)) hrefs.push(node.value);
       if (node.type === 'Atrule' && node.name.toLowerCase() === 'import') {
         const href = importHref(node);
         if (href) hrefs.push(href);

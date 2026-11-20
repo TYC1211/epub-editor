@@ -953,3 +953,41 @@ test('EPUB container width ranges preserve inclusive and exclusive boundaries', 
   expect(await backup(page)).toBe(css);
   await expect(page.locator('.modified')).toHaveCount(0);
 });
+
+test('EPUB CSS namespace URLs preserve qualified selectors without network requests', async ({ page }) => {
+  const marker = '命名空间原文😀';
+  const colour = 'rgb(38, 58, 78)';
+  const source = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<html xmlns="http://www.w3.org/1999/xhtml" lang="zh-CN">',
+    '<head><title>样式命名空间</title><link rel="stylesheet" href="../Styles/book.css" /></head><body>',
+    `<h1 id="start">样式命名空间</h1><p id="batch-edit">${marker}</p>`,
+    '<p class="namespace-url">URL 形式的命名空间。</p>',
+    '<p class="namespace-string">字符串形式的命名空间。</p>',
+    '</body></html>',
+  ].join('\r\n');
+  const css = [
+    '@namespace book url("http://www.w3.org/1999/xhtml");',
+    '@namespace quoted "http://www.w3.org/1999/xhtml";',
+    `book|p.namespace-url, quoted|p.namespace-string { color: ${colour}; }`,
+    'book|p.namespace-url { background-image: url("../Images/pixel.png"); }',
+    '',
+  ].join('\r\n');
+  const namespaceRequests: string[] = [];
+  page.on('request', request => {
+    if (request.url().startsWith('http://www.w3.org/1999/xhtml')) namespaceRequests.push(request.url());
+  });
+  await page.goto('/');
+  await book(page, await createFixture({ [paths.one]: source, [paths.css]: css }), marker);
+  const frame = reading(page);
+  await expect(frame.locator('.namespace-url')).toHaveCSS('color', colour);
+  await expect(frame.locator('.namespace-string')).toHaveCSS('color', colour);
+  await expect(frame.locator('.namespace-url')).toHaveCSS('background-image', /^url\("?data:image\/png;base64,/);
+  expect(await backup(page)).toBe(source);
+  await page.locator(`.book-files button[title="${paths.css}"]`).click();
+  await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.css);
+  await ready(page);
+  expect(await backup(page)).toBe(css);
+  expect(namespaceRequests).toEqual([]);
+  await expect(page.locator('.modified')).toHaveCount(0);
+});

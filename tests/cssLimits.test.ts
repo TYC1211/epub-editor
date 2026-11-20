@@ -166,6 +166,22 @@ it('preserves container range endpoints through imported CSS without exposing li
   } finally { resources.dispose(); }
 });
 
+it('preserves namespace identifiers while resolving actual CSS resource URLs', async () => {
+  const source = '@namespace book url("http://www.w3.org/1999/xhtml");' +
+    'book|p { background-image: url("../Images/pixel.png"); }' +
+    '.remote { background-image: url("https://example.com/remote.png"); }';
+  const book = await importEpub(await createFixture({ [paths.css]: source }), 'namespace-css.epub');
+  const resources = createBookResources(book);
+  try {
+    const output = previewCss(book, paths.css, resources);
+    expect(output).toContain('@namespace book url(http://www.w3.org/1999/xhtml);');
+    expect(output).toContain('background-image:url(data:image/png;base64,');
+    expect(output).toContain('.remote{background-image:url(about:blank)}');
+    expect(checkBook(book)).toEqual([{ level: 'warning', path: paths.css,
+      message: '预览不加载外部样式资源：https://example.com/remote.png' }]);
+  } finally { resources.dispose(); }
+});
+
 it('keeps the individual one-million-unit CSS source limit separate from preview expansion errors', async () => {
   const fixture = await createCssLimitFixture('loads'), book = await importEpub(fixture.bytes, 'css-file-limit.epub'), resources = createBookResources(book);
   try {

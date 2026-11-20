@@ -22,6 +22,8 @@
 
 - 涉及命名空间的 CSS 导入先完成结构解析与资源清理，再生成独立 data 样式表，以保留各表作用域。预览样式策略允许这些派生表；原书自带的 data／外部样式导入继续不加载。见 [导入作用域验收](PREVIEW-CSS-IMPORT-NAMESPACE-SCOPE-ACCEPTANCE.md)。
 
+- CSS at-rule／函数名称的转义先经标记识别再进入结构解析，转义 `@import` 同样执行原书 data／外部导入拦截、位置检查与预算。不对选择器、属性名或普通标识符新增规范化，也不扩大原有条件语法范围。见 [转义名称验收](PREVIEW-CSS-ESCAPED-NAMES-ACCEPTANCE.md)。
+
 - 完整预览正文经受控inert template传入，再由同一nonce桥一次接回原body、沿用原load/init就绪流程；不截断、虚拟化或删除资源，也不把模板/派生DOM回写源码。准备新文档时旧frame隐藏且旧认证退休、不先导航到空srcdoc；书内template与伪造标记没有新增许可。有限大章专项不代表固定响应时限、低配或峰值内存保证，见 [接入契约](PREVIEW-BODY-BATCH-ACCEPTANCE.md)。
 
 - 每份完整新预览使用独立frame身份，选择/缩放不重载；替换前仅取一次严格认证的只读位置快照，旧普通消息不能编辑/导航，后续输入/切章取消旧请求。无响应时只作一次有界的最后metadata回退、不保证精确像素，不改源码/草稿格式或增加书内权限，见 [身份契约](PREVIEW-FRAME-GENERATION-ACCEPTANCE.md)。历史完整检查结果见对应验收记录；第九轮完整生产已通过，真实低配／长期表现仍待验收。

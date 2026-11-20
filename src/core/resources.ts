@@ -130,9 +130,28 @@ function importConditions(rule: css.Atrule) {
   return { layer, supports, media };
 }
 
+function normalizeCssNames(source: string) {
+  if (!source.includes('\\')) return source;
+  const parts: string[] = [];
+  let copied = 0;
+  css.tokenize(source, (type, start, end) => {
+    const atKeyword = type === css.tokenTypes.AtKeyword;
+    if (!atKeyword && type !== css.tokenTypes.Function) return;
+    const name = source.slice(start + (atKeyword ? 1 : 0), end - (atKeyword ? 0 : 1));
+    if (!name.includes('\\')) return;
+    // Keep names needing escaped delimiters intact, including HTML delimiters.
+    const normalized = css.ident.encode(css.ident.decode(name));
+    if (normalized.includes('\\') || normalized === name) return;
+    parts.push(source.slice(copied, start), atKeyword ? '@' + normalized : normalized + '(');
+    copied = end;
+  });
+  return parts.length ? parts.join('') + source.slice(copied) : source;
+}
+
 function parseBookCss(source: string, context: 'stylesheet' | 'declarationList' = 'stylesheet') {
   const fallbacks = new Map<css.Condition, css.SyntaxParseError>();
-  const tree = css.parse(source, { context, parseCustomProperty: true, onParseError(error, fallback) {
+  // css-tree dispatches typed grammars by the raw spelling of rule/function names.
+  const tree = css.parse(normalizeCssNames(source), { context, parseCustomProperty: true, onParseError(error, fallback) {
     // css-tree tries a declaration first in import supports(), then parses a condition.
     if (fallback?.type !== 'Condition' || fallback.kind !== 'supports') throw error;
     fallbacks.set(fallback, error);
@@ -278,7 +297,7 @@ export function sanitizeCss(source: string, book: BookProject, path: string, res
 }
 
 export function sanitizeInlineStyle(source: string, path: string, resources: BookResources): string {
-  const tree = css.parse(source, { context: 'declarationList', parseCustomProperty: true, onParseError: error => { throw error; } });
+  const tree = parseBookCss(source, 'declarationList');
   css.walk(tree, function(node) {
     if (node.type === 'Raw') throw new Error('内联样式含无法安全解析的内容。');
     if (isResourceReference(node, this)) node.value = resources.url(path, node.value) ?? 'about:blank';

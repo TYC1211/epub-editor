@@ -1125,3 +1125,69 @@ test('EPUB image-set string candidates resolve in linked, imported, embedded and
   }
   await expect(page.locator('.modified')).toHaveCount(0);
 });
+
+test('escaped CSS imports cannot load untrusted data stylesheets through linked or embedded styles', async ({ page }) => {
+  const marker = '转义导入保护原文😀', base = 'rgb(42, 62, 82)';
+  const attack = (id: string) => `data:text/css,${encodeURIComponent(`#${id} { color: red !important; }`)}`;
+  const embedded = String.raw`@\000069mport "${attack('embedded-guard')}";`;
+  const source = [
+    '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>转义导入</title>',
+    `<style>${embedded} p { color: ${base}; }</style>`,
+    '<link rel="stylesheet" href="../Styles/book.css" /></head><body>',
+    `<h1 id="start">转义导入</h1><p id="batch-edit">${marker}</p>`,
+    '<p id="linked-guard">链接样式。</p><p id="embedded-guard">内嵌样式。</p></body></html>',
+  ].join('\r\n');
+  const css = String.raw`@\69mport "${attack('linked-guard')}"; @im\port "https://example.com/remote.css";` + '\r\n#linked-guard { font-weight: 700; }\r\n';
+  const requests: string[] = [];
+  page.on('request', request => { if (request.url().includes('example.com')) requests.push(request.url()); });
+  await page.goto('/');
+  await book(page, await createFixture({ [paths.one]: source, [paths.css]: css }), marker);
+  await expect(reading(page).locator('#linked-guard')).toHaveCSS('color', base);
+  await expect(reading(page).locator('#embedded-guard')).toHaveCSS('color', base);
+  await expect(reading(page).locator('#linked-guard')).toHaveCSS('font-weight', '700');
+  expect(await backup(page)).toBe(source);
+  await page.locator(`.book-files button[title="${paths.css}"]`).click();
+  await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.css);
+  await ready(page);
+  expect(await backup(page)).toBe(css);
+  expect(requests).toEqual([]);
+  await expect(page.locator('.modified')).toHaveCount(0);
+});
+
+test('escaped CSS rule and function names retain local imports, namespace scope, media and image paths', async ({ page }) => {
+  const marker = '转义样式原文😀', base = 'rgb(43, 63, 83)', imported = 'rgb(93, 113, 133)';
+  const source = [
+    '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>转义样式</title>',
+    `<style>p { color: ${base}; }</style><link rel="stylesheet" href="../Styles/book.css" /></head><body>`,
+    `<h1 id="start">转义样式</h1><p id="batch-edit">${marker}</p>`,
+    '<p class="parent-escaped">主表前缀。</p><p class="child-escaped">子表前缀。</p>',
+    String.raw`<p class="inline-escaped" style="background-image: u\72 l('../Images/pixel.png')">行内图片。</p>`,
+    '</body></html>',
+  ].join('\r\n');
+  const css = String.raw`@\69mport "parts/type.css" la\79 er(book) s\75pports((display: grid) and sele\63 tor(p)) screen;` + '\r\n' +
+    String.raw`@\6e amespace book u\72 l("http://www.w3.org/1999/xhtml");` + `\r\nbook|p.parent-escaped { color: ${base}; font-weight: 700; }\r\n`;
+  const child = String.raw`@\6e amespace book "http://www.w3.org/1999/xhtml";` + '\r\n' +
+    `book|p.child-escaped { color: ${imported} !important; background-image: ` + String.raw`image\2d set("../../Images/pixel.png" 1x); }` + '\r\n';
+  await page.goto('/');
+  await page.emulateMedia({ media: 'screen' });
+  await book(page, await createFixture({ [paths.one]: source, [paths.css]: css, [paths.importedCss]: child }), marker);
+  const frame = reading(page);
+  await expect(frame.locator('.parent-escaped')).toHaveCSS('font-weight', '700');
+  await expect(frame.locator('.child-escaped')).toHaveCSS('color', imported);
+  await expect(frame.locator('.child-escaped')).toHaveCSS('background-image', /data:image\/png;base64,/);
+  await expect(frame.locator('.inline-escaped')).toHaveCSS('background-image', /data:image\/png;base64,/);
+  await page.emulateMedia({ media: 'print' });
+  await expect(frame.locator('.child-escaped')).toHaveCSS('color', base);
+  await page.emulateMedia({ media: 'screen' });
+  await expect(frame.locator('.child-escaped')).toHaveCSS('color', imported);
+  expect(await backup(page)).toBe(source);
+  for (const [path, original] of [[paths.css, css], [paths.importedCss, child]]) {
+    await page.locator(`.book-files button[title="${path}"]`).click();
+    await expect(page.locator('.breadcrumbs strong')).toHaveText(path);
+    await ready(page);
+    expect(await backup(page)).toBe(original);
+  }
+  await page.getByRole('button', { name: '检查书籍', exact: true }).click();
+  await expect(page.getByRole('region', { name: '检查结果' })).toContainText('基础检查通过');
+  await expect(page.locator('.modified')).toHaveCount(0);
+});

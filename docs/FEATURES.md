@@ -124,6 +124,8 @@
 
 - CSS 导入应位于样式表开头。预览忽略后置和分组内的导入，基础检查提供位置提示，修正源码并同步后生效。[导入位置验收](PREVIEW-CSS-IMPORT-POSITION-ACCEPTANCE.md)
 
+- CSS 规则和函数名称中的转义，如 `@\69mport`、`u\72l()`，会按实际名称进入现有结构解析和资源检查。源文件保留原写法，普通字符串及含特殊分隔符的名称保留原有含义。[转义名称验收](PREVIEW-CSS-ESCAPED-NAMES-ACCEPTANCE.md)
+
 - 书内容器尺寸查询支持 `<`、`<=` 和链式范围，正文样式可根据所在容器宽度变化。[容器范围验收](PREVIEW-CSS-CONTAINER-RANGES-ACCEPTANCE.md)
 
 - CSS `@namespace` 的 URL 形式保留原命名空间标识，基础检查可区分命名空间声明和实际资源链接。[命名空间 URI 验收](PREVIEW-CSS-NAMESPACE-URL-ACCEPTANCE.md)

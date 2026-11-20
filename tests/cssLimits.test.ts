@@ -243,6 +243,63 @@ it('preserves namespace identifiers while resolving actual CSS resource URLs', a
   } finally { resources.dispose(); }
 });
 
+it('does not reactivate namespaces blocked by a layer when an earlier import is removed', async () => {
+  const initial = await importEpub(await createFixture(), 'blocked-namespace.epub');
+  const resources = createBookResources(initial);
+  try {
+    for (const declaration of ['@namespace "urn:foreign";', '@NaMeSpAcE book url("http://www.w3.org/1999/xhtml");', String.raw`@\6e amespace book "http://www.w3.org/1999/xhtml";`]) {
+      for (const layer of ['@layer blocker;', '@layer blocker {}', '@layer {}', '@layer initial;']) {
+        const source = `@import "data:text/css,"; ${layer} ${declaration} p { color: red; }`;
+        const book = updateBookText(initial, paths.css, source), budget = createCssBudget();
+        const output = previewCss(book, paths.css, resources, new Set(), budget);
+        expect(output).not.toMatch(/@namespace/i);
+        expect(output).toContain('p{color:red}');
+        expect(budget).toEqual({ loads: 1, characters: source.length });
+        expect(checkBook(book)).toEqual([
+          { level: 'warning', path: paths.css, message: 'CSS @namespace 位置无效；前面的层规则已结束声明区，预览忽略此声明。' },
+          { level: 'warning', path: paths.css, message: '预览不加载外部样式资源：data:text/css,' },
+        ]);
+      }
+    }
+  } finally { resources.dispose(); }
+});
+
+it('keeps valid namespaces after leading layers, ignored empty rules and a late import', async () => {
+  const book = await importEpub(await createFixture(), 'valid-namespace-position.epub');
+  const resources = createBookResources(book);
+  try {
+    for (const prefix of ['@layer book;', '@namespace; @layer book;', '@namespace missing; @layer book;', '@import; @layer book;', '@import "data:text/css,"; @layer;', '@unknown;']) {
+      const source = prefix + '@namespace "urn:foreign"; p { color: red; }';
+      const output = sanitizeCss(source, book, paths.css, resources);
+      expect(output).toContain('@namespace "urn:foreign";');
+      expect(checkBook(updateBookText(book, paths.css, source)).some(issue => issue.message.startsWith('CSS @namespace'))).toBe(false);
+    }
+    const source = '@namespace "urn:foreign"; @import "data:text/css,"; @namespace "http://www.w3.org/1999/xhtml"; p { color: red; }';
+    expect(sanitizeCss(source, book, paths.css, resources)).toContain('@namespace "http://www.w3.org/1999/xhtml";');
+    const blocked = '@namespace "urn:foreign"; @layer book; @namespace "http://www.w3.org/1999/xhtml"; p { color: red; }';
+    expect(sanitizeCss(blocked, book, paths.css, resources)).not.toContain('http://www.w3.org/1999/xhtml');
+  } finally { resources.dispose(); }
+});
+
+it('applies namespace position guards recursively without changing original export bytes', async () => {
+  const root = '@import "parts/type.css";';
+  const child = '@import "https://example.com/remote.css"; @layer book; @namespace "urn:foreign"; p { color: red; }';
+  const book = await importEpub(await createFixture({ [paths.css]: root, [paths.importedCss]: child }), 'imported-namespace-position.epub');
+  const resources = createBookResources(book);
+  try {
+    const budget = createCssBudget();
+    expect(previewCss(book, paths.css, resources, new Set(), budget)).toBe('@layer book;p{color:red}');
+    expect(budget).toEqual({ loads: 2, characters: root.length + child.length });
+    expect(checkBook(book)).toEqual([
+      { level: 'warning', path: paths.importedCss, message: 'CSS @namespace 位置无效；前面的层规则已结束声明区，预览忽略此声明。' },
+      { level: 'warning', path: paths.importedCss, message: '预览不加载外部样式资源：https://example.com/remote.css' },
+    ]);
+    const exported = await JSZip.loadAsync(await exportEpub(book));
+    for (const [path, bytes] of book.originalEntries) expect(await exported.file(path)!.async('uint8array')).toEqual(bytes);
+    expect(book.changes.size).toBe(0);
+  } finally { resources.dispose(); }
+});
+
 it('isolates all sibling and recursive namespace imports while retaining conditions, resource paths and source bytes', async () => {
   const root = '@import "plain.css"; @import url("parts/type.css") layer(book) supports((display: grid) and selector(p)) screen; ' +
     '@import "missing.css" layer(reserved); @namespace parent "http://www.w3.org/1999/xhtml"; parent|p { color: blue; }';

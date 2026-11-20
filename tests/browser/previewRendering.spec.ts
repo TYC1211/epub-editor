@@ -1288,3 +1288,60 @@ test('layer statements between CSS imports disable later imports until their ord
   await ready(page);
   expect(await backup(page)).toBe(css);
 });
+
+test('removing restricted CSS imports does not reactivate layer-blocked namespace declarations', async ({ page }) => {
+  const base = 'rgb(46, 66, 86)', accent = 'rgb(96, 116, 136)';
+  await page.goto('/');
+  for (const named of [true, false]) {
+    const marker = `命名空间位置${named}😀`;
+    const source = [
+      '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>命名空间位置</title>',
+      `<style>#namespace-position { color: ${base}; }</style><link rel="stylesheet" href="../Styles/book.css" /></head><body>`,
+      `<h1 id="start">命名空间位置</h1><p id="batch-edit">${marker}</p>`,
+      '<p id="namespace-position">核对声明的位置。</p></body></html>',
+    ].join('\r\n');
+    const declaration = named ? '@namespace book url("http://www.w3.org/1999/xhtml");' : '@namespace "urn:foreign";';
+    const rule = `${named ? 'book|' : ''}p#namespace-position { color: ${accent}; }`;
+    const css = `@import "data:text/css,";\r\n@layer blocker;\r\n${declaration}\r\n${rule}\r\n`;
+    const nativeColour = await page.evaluate(async ({ css, base }) => {
+      const frame = document.createElement('iframe');
+      const loaded = new Promise<void>(resolve => { frame.onload = () => resolve(); });
+      frame.srcdoc = `<style>#namespace-position {color:${base}}</style><style>${css}</style><p id="namespace-position">native</p>`;
+      document.body.append(frame);
+      try {
+        await loaded;
+        return frame.contentWindow!.getComputedStyle(frame.contentDocument!.querySelector('#namespace-position')!).color;
+      } finally { frame.remove(); }
+    }, { css, base });
+    const expected = named ? base : accent;
+    expect(nativeColour).toBe(expected);
+    await book(page, await createFixture({ [paths.one]: source, [paths.css]: css }), marker);
+    const target = reading(page).locator('#namespace-position');
+    await expect(target).toHaveCSS('color', expected);
+    expect(await backup(page)).toBe(source);
+    await page.getByRole('button', { name: '检查书籍', exact: true }).click();
+    const results = page.getByRole('region', { name: '检查结果' });
+    await expect(results).toContainText('CSS @namespace 位置无效');
+    await results.getByRole('paragraph').filter({ hasText: 'CSS @namespace 位置无效' })
+      .getByRole('button', { name: `打开检查文件 ${paths.css}`, exact: true }).click();
+    await ready(page);
+    expect(await backup(page)).toBe(css);
+    const corrected = `@layer blocker;\n@import "data:text/css,";\n${declaration}\n${rule}\n`;
+    await page.locator('.cm-content').focus();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.insertText(corrected);
+    await expect(target).toHaveCSS('color', named ? accent : base);
+    await ready(page);
+    expect(await backup(page)).toBe(corrected);
+    await page.getByRole('button', { name: '检查书籍', exact: true }).click();
+    await expect(results).not.toContainText('CSS @namespace 位置无效');
+    await expect(results).toContainText('预览不加载外部样式资源：data:text/css,');
+    await page.getByRole('button', { name: '关闭检查', exact: true }).click();
+    await page.getByRole('button', { name: '撤销', exact: true }).click();
+    await expect(target).toHaveCSS('color', expected);
+    await ready(page);
+    expect(await backup(page)).toBe(css);
+    await page.locator(`.book-files button[title="${paths.one}"]`).click();
+    await bookCurrent(page, marker);
+  }
+});

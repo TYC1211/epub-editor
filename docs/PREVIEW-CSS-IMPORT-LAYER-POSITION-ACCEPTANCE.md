@@ -17,3 +17,5 @@
 首轮范围为 `previewRendering.spec.ts` 全 35 项、`checks.spec.ts` 全 4 项、CSS 共享预算 1 项、原有远程资源／脚本拦截 1 项，每引擎 41 项。使用工作区现有依赖，未升级依赖；产物分别在忽略目录 `test-results-production/round102-production/` 和 `round102-focused/`。
 
 本轮只完善 import 位置判断，不新增 namespace 位置诊断或条件语法，不改层声明内容、CSP、处理上限或草稿格式。未执行完整套件、两个 CSS 满额压力场景、真实书籍流程或独立 EPUBCheck；桌面阅读器、真实输入法、低配性能和长期存储等人工边界继续保留。
+
+后续补充：清理导入后，原本被层规则阻断的 namespace 可能重新生效，这一相邻边界由 [第一百零三轮](PREVIEW-CSS-NAMESPACE-LAYER-POSITION-ACCEPTANCE.md) 修复并增加定向位置提示；仍不等于完整 namespace 语法／位置校验。

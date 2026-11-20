@@ -182,6 +182,28 @@ function leadingCssImports(tree: css.CssNode) {
   return imports;
 }
 
+function layerBlockedNamespaces(tree: css.CssNode) {
+  const declarations = new Set<css.CssNode>();
+  if (tree.type !== 'StyleSheet') return declarations;
+  let seenHeader = false, blocked = false;
+  for (const node of tree.children) {
+    if (node.type !== 'Atrule') continue;
+    const name = node.name.toLowerCase();
+    if (name === 'import' && !node.block && importHref(node) !== null) seenHeader = true;
+    if (name === 'namespace' && !node.block && node.prelude?.type === 'AtrulePrelude') {
+      const terms = node.prelude.children.toArray(), last = terms.at(-1);
+      // Empty/malformed header rules do not enter the namespace phase.
+      if ((last?.type === 'String' || last?.type === 'Url') &&
+        (terms.length === 1 || (terms.length === 2 && terms[0].type === 'Identifier'))) {
+        if (blocked) declarations.add(node);
+        seenHeader = true;
+      }
+    }
+    if (name === 'layer' && seenHeader && (node.prelude || node.block)) blocked = true;
+  }
+  return declarations;
+}
+
 function wrapCssRules(name: string, prelude: css.CssNode | null, rules: css.List<css.CssNode>) {
   return new css.List<css.CssNode>().appendData({ type: 'Atrule', name,
     prelude: prelude && { type: 'AtrulePrelude', children: new css.List<css.CssNode>().appendData(prelude) },
@@ -233,11 +255,14 @@ export function sanitizeCss(source: string, book: BookProject, path: string, res
   const nextSeen = new Set(seen).add(path);
   const tree = parseBookCss(source);
   const leadingImports = leadingCssImports(tree);
+  // Preserve the original phase before removing restricted or missing imports.
+  const blockedNamespaces = layerBlockedNamespaces(tree);
   const imports: { node: css.Atrule; item: css.ListItem<css.CssNode>; list: css.List<css.CssNode>;
     rules: css.List<css.CssNode>; conditions: NonNullable<ReturnType<typeof importConditions>> }[] = [];
   css.walk(tree, {
     visit: 'Atrule',
     enter(node, item, list) {
+      if (blockedNamespaces.has(node) && item && list) { list.remove(item); return; }
       if (node.name.toLowerCase() !== 'import' && node.name.toLowerCase() !== 'charset') return;
       if (node.name.toLowerCase() === 'import') {
         const href = importHref(node);
@@ -331,11 +356,15 @@ export function checkCssTextReferences(book: BookProject, path: string, source: 
     if (source.length > 1_000_000) throw new Error('CSS 超过 100 万字符的处理限制。');
     const tree = parseBookCss(source, context);
     const leadingImports = leadingCssImports(tree);
+    const blockedNamespaces = layerBlockedNamespaces(tree);
     const hrefs: string[] = [];
     let raw = false;
     css.walk(tree, function(node, _item, list) {
       if (node.type === 'Raw') raw = true;
       if (isResourceReference(node, this)) hrefs.push(node.value);
+      if (blockedNamespaces.has(node)) {
+        issues.push({ level: 'warning', path, message: 'CSS @namespace 位置无效；前面的层规则已结束声明区，预览忽略此声明。' });
+      }
       if (node.type === 'Atrule' && node.name.toLowerCase() === 'import') {
         const href = importHref(node);
         if (href) hrefs.push(href);

@@ -525,6 +525,76 @@ test('EPUB preview retains native inline semantics and locates the enclosing par
   await expect(page.locator('.modified')).toHaveCount(0);
 });
 
+test('optional word breaks wrap narrow lines without inserting text or forcing wide lines to break', async ({ page }) => {
+  const marker = '可选换行原文😀';
+  const opportunity = '<wbr id="soft-opportunity" title="可选断行" onclick="parent.wbrAttack=true" data-preview-bridge="true" />';
+  const paragraph = `<p id="soft-narrow" class="soft-line"><span>ABCDEF</span>${opportunity}<span>GHIJKL</span></p>`;
+  const source = [
+    '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>可选换行</title><style>',
+    '.soft-line {font:20px/24px monospace; width:8ch; overflow-wrap:normal; word-break:normal; white-space:normal; hyphens:none; margin:0; padding:0;}',
+    '#soft-wide {width:16ch;}',
+    `</style></head><body><h1 id="start">可选换行</h1><p id="batch-edit">${marker}</p>`, paragraph,
+    '<p id="soft-wide" class="soft-line"><span>ABCDEF</span><wbr /><span>GHIJKL</span></p>',
+    '<p id="soft-unbroken" class="soft-line"><span>ABCDEFGHIJKL</span></p>',
+    '</body></html>',
+  ].join('\r\n');
+  await page.goto('/');
+  const native = await page.evaluate(async source => {
+    const frame = document.createElement('iframe');
+    const loaded = new Promise<void>(resolve => { frame.onload = () => resolve(); });
+    frame.srcdoc = source; document.body.append(frame);
+    try {
+      await loaded;
+      return [...frame.contentDocument!.querySelectorAll('.soft-line')].map(element => {
+        const spans = element.querySelectorAll('span');
+        return { height: element.getBoundingClientRect().height,
+          gap: spans[spans.length - 1].getBoundingClientRect().top - spans[0].getBoundingClientRect().top };
+      });
+    } finally { frame.remove(); }
+  }, source);
+  expect(native).toEqual([{ height: 48, gap: 24 }, { height: 24, gap: 0 }, { height: 24, gap: 0 }]);
+  const fixture = await createFixture({ [paths.one]: source });
+  await book(page, fixture, marker);
+  const frame = reading(page), narrow = frame.locator('#soft-narrow');
+  const layout = () => frame.locator('.soft-line').evaluateAll(elements => elements.map(element => {
+    const spans = element.querySelectorAll('span');
+    return { height: element.getBoundingClientRect().height,
+      gap: spans[spans.length - 1].getBoundingClientRect().top - spans[0].getBoundingClientRect().top };
+  }));
+  await expect.poll(layout).toEqual(native);
+  expect(await frame.locator('.soft-line').allTextContents()).toEqual(['ABCDEFGHIJKL', 'ABCDEFGHIJKL', 'ABCDEFGHIJKL']);
+  await expect(frame.locator('wbr')).toHaveCount(2);
+  await expect(frame.locator('#soft-opportunity')).toHaveAttribute('title', '可选断行');
+  await expect(frame.locator('#soft-opportunity')).not.toHaveAttribute('onclick');
+  await expect(frame.locator('#soft-opportunity')).not.toHaveAttribute('data-preview-bridge');
+  await narrow.locator('span').last().click(); await expect(narrow).toHaveAttribute('data-selected', 'true');
+  await expect(page.getByText('包含内联标签、实体或特殊结构，请在代码中编辑。', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '在代码中编辑', exact: true }).click();
+  await expect(page.getByLabel('源码选区统计', { exact: true })).toHaveText(`选区 ${paragraph.length} UTF-16 · 1 行`);
+  expect(await backup(page)).toBe(source); await expect(page.locator('.modified')).toHaveCount(0);
+
+  const changed = source.replace(opportunity, '').replaceAll('\r\n', '\n');
+  await page.locator('.cm-content').focus(); await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.insertText(changed);
+  await expect.poll(layout).toEqual([{ height: 24, gap: 0 }, { height: 24, gap: 0 }, { height: 24, gap: 0 }]); await ready(page);
+  await expect(narrow).toHaveText('ABCDEFGHIJKL'); expect(await backup(page)).toBe(changed);
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '导出 EPUB', exact: true }).click()]);
+  const original = await JSZip.loadAsync(fixture), exported = await JSZip.loadAsync(await readFile((await download.path())!));
+  expect(Object.keys(exported.files).sort()).toEqual(Object.keys(original.files).sort());
+  for (const path of Object.keys(original.files)) {
+    expect(await exported.files[path].async('uint8array')).toEqual(path === paths.one
+      ? new TextEncoder().encode(changed) : await original.files[path].async('uint8array'));
+  }
+  await page.getByRole('button', { name: '撤销', exact: true }).click(); await expect.poll(layout).toEqual(native); await ready(page);
+  expect(await backup(page)).toBe(source); await expect(page.locator('.modified')).toHaveCount(0);
+  expect(await page.evaluate(() => 'wbrAttack' in window)).toBe(false);
+
+  await page.getByLabel('选择 XHTML 文件').setInputFiles({ name: 'word-break.xhtml', mimeType: 'application/xhtml+xml', buffer: Buffer.from(source) });
+  await expect(page.locator('.breadcrumbs strong')).toHaveText('word-break.xhtml'); await ready(page);
+  await expect(frame.locator('wbr')).toHaveCount(2); await expect(narrow).toHaveText('ABCDEFGHIJKL');
+  await expect(narrow).toHaveCSS('font-size', '17px');
+  expect(await backup(page)).toBe(source); await expect(page.locator('.modified')).toHaveCount(0);
+});
+
 test('contact addresses retain their text, native styling, paragraph editing and book links in both preview modes', async ({ page }) => {
   const marker = '联系信息原文😀';
   const source = [

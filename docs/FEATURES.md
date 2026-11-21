@@ -126,6 +126,8 @@
 
 - 阅读预览保留 `address` 中的作者／编辑联系信息、段落和书内链接，沿用原生样式及原有编辑许可。邮件链接只显示内容，不打开邮件程序；独立 XHTML 继续忽略作者样式与图片。[联系信息验收](PREVIEW-CONTACT-ADDRESS-ACCEPTANCE.md)
 
+- 阅读预览保留 `wbr` 指定的可选换行位置，由书内样式和浏览器决定是否断行，不向正文插入空白或换行字符；含标记的段落仍需源码编辑。[可选换行验收](PREVIEW-OPTIONAL-WORD-BREAK-ACCEPTANCE.md)
+
 - 书内样式链接的非空 `type` 需为 CSS 类型，支持大小写、HTTP 空白和参数。非 CSS 类型不加载，也不抢占首选样式集；省略及显式空类型沿用原回退，后者与 WebKit 原生行为存在差异。[类型提示验收](PREVIEW-STYLESHEET-TYPE-ACCEPTANCE.md)
 
 - CSS `image-set()` 和 `-webkit-image-set()` 的字符串候选图片支持书内路径，可用于导入、内嵌和行内样式；保留清晰度与 `type()` 描述，由浏览器选择候选。基础检查报告缺失图片和外部引用。[候选图片验收](PREVIEW-CSS-IMAGE-SET-ACCEPTANCE.md)

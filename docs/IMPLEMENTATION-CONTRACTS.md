@@ -60,6 +60,8 @@
 
 EPUB根内联样式（2026-11-21）：buildPreviewReport仅在context存在时读取根html的style，用sanitizeInlineStyle及同一context.path/resources处理后设置到派生根节点。复用Raw拒绝、资源类型/本地URL转换及累计资源预算，不复制事件属性或绕过CSP；原文/草稿/导出不写派生样式。阅读桥在init与用户缩放时接管根zoom（含原!important），其余属性遵循CSS层叠，正文指定值仍可覆盖继承。独立XHTML不增加根样式许可，见[根样式验收](PREVIEW-ROOT-INLINE-STYLE-ACCEPTANCE.md)。
 
+可选换行预览（2026-11-22）：wbr仅加入XHTML正文允许列表，用原生空元素表达可选断行，不替换成br或文本字符。沿用通用属性、安全样式、命名空间与源码映射；含wbr的p仍按原嵌套结构判定仅源码编辑。原始XML自闭合拼写与CRLF不由派生HTML回写；独立XHTML保留标记但不扩大作者样式或图片权限。布局专项显式以normal覆盖默认overflow-wrap:anywhere，比较段内相对位置，见[可选换行验收](PREVIEW-OPTIONAL-WORD-BREAK-ACCEPTANCE.md)。
+
 联系信息预览（2026-11-22）：address仅加入XHTML正文允许列表，复用copy对子节点、属性、样式、资源与源码映射的原有处理；不新增元素属性、编辑判定或外部导航。内含纯p按原规则编辑，复杂p继续源码编辑；书内a仍通过认证消息跳转，mailto等外部链接仍只显示文字。独立XHTML不增加作者样式或图片权限，不提取OPF作者元数据。见[联系信息验收](PREVIEW-CONTACT-ADDRESS-ACCEPTANCE.md)。
 
 校订标记预览（2026-11-22）：允许XHTML的ins/del并递归复制原有子节点；datetime在time/ins/del中保留，cite仅在ins/del中按无命名空间原值复制，不交资源转换、不新增data-book-href。元数据不创建编辑器导航或自动加载，日期和cite目标不新增完整校验。两模式沿用原样式范围、源码映射与编辑许可，外层校订容器中的纯p仍可按原规则编辑，含内嵌标签的p继续源码编辑；脚本、事件、外来命名空间和伪造预览标记不获得许可。见[校订标记验收](PREVIEW-REVISION-MARKUP-ACCEPTANCE.md)。

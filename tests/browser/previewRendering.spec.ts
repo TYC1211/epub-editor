@@ -525,6 +525,98 @@ test('EPUB preview retains native inline semantics and locates the enclosing par
   await expect(page.locator('.modified')).toHaveCount(0);
 });
 
+test('EPUB revision markup retains inserted and deleted text, native decoration and metadata through source edits', async ({ page }) => {
+  const marker = '校订标记原文😀', requests: string[] = [];
+  page.on('request', request => { if (request.url().includes('revision-notes.invalid')) requests.push(request.url()); });
+  const paragraph = '<p id="revision-inline">新版<ins id="revision-added" datetime="2026-11-22T08:30:00+08:00" cite="https://revision-notes.invalid/log?entry=2&amp;kind=insert#change" onclick="parent.revisionAttack=true">新增<strong>重点</strong></ins>，旧版<del id="revision-deleted" datetime="2026-11-21" cite="two.xhtml#second">旧文字</del>。</p>';
+  const source = [
+    '<html xmlns="http://www.w3.org/1999/xhtml" lang="zh-CN"><head><title>校订标记</title></head><body>',
+    `<h1 id="start">校订标记</h1><p id="batch-edit">${marker}</p>`, paragraph, '</body></html>',
+  ].join('\r\n');
+  await page.goto('/');
+  const native = await page.evaluate(async source => {
+    const frame = document.createElement('iframe');
+    const loaded = new Promise<void>(resolve => { frame.onload = () => resolve(); });
+    frame.srcdoc = source; document.body.append(frame);
+    try {
+      await loaded;
+      return [...frame.contentDocument!.querySelectorAll('ins, del')].map(element => ({
+        name: element.localName, text: element.textContent,
+        decoration: frame.contentWindow!.getComputedStyle(element).textDecorationLine,
+      }));
+    } finally { frame.remove(); }
+  }, source);
+  expect(native).toEqual([
+    { name: 'ins', text: '新增重点', decoration: 'underline' },
+    { name: 'del', text: '旧文字', decoration: 'line-through' },
+  ]);
+  const fixture = await createFixture({ [paths.one]: source });
+  await book(page, fixture, marker);
+  const inline = reading(page).locator('#revision-inline');
+  await expect(inline).toHaveText('新版新增重点，旧版旧文字。');
+  expect(await inline.locator('ins, del').evaluateAll(elements => elements.map(element => ({
+    name: element.localName, text: element.textContent, decoration: getComputedStyle(element).textDecorationLine,
+  })))).toEqual(native);
+  await expect(inline.locator('ins')).toHaveAttribute('datetime', '2026-11-22T08:30:00+08:00');
+  await expect(inline.locator('ins')).toHaveAttribute('cite', 'https://revision-notes.invalid/log?entry=2&kind=insert#change');
+  await expect(inline.locator('del')).toHaveAttribute('datetime', '2026-11-21');
+  await expect(inline.locator('del')).toHaveAttribute('cite', 'two.xhtml#second');
+  await expect(inline.locator('ins')).not.toHaveAttribute('onclick');
+  await expect(inline.locator('[data-book-href]')).toHaveCount(0);
+  await inline.locator('strong').click(); await expect(inline).toHaveAttribute('data-selected', 'true');
+  await expect(page.getByText('包含内联标签、实体或特殊结构，请在代码中编辑。', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '在代码中编辑', exact: true }).click();
+  await expect(page.locator('.cm-content')).toBeFocused();
+  await expect(page.getByLabel('源码选区统计', { exact: true })).toHaveText(`选区 ${paragraph.length} UTF-16 · 1 行`);
+  expect(await backup(page)).toBe(source); await expect(page.locator('.modified')).toHaveCount(0);
+  expect(await page.evaluate(() => 'revisionAttack' in window)).toBe(false); expect(requests).toEqual([]);
+
+  const changed = source.replace('新增<strong>', '修订<strong>').replaceAll('\r\n', '\n');
+  await page.locator('.cm-content').focus(); await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.insertText(changed);
+  await expect(inline).toHaveText('新版修订重点，旧版旧文字。'); await ready(page);
+  expect(await backup(page)).toBe(changed);
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '导出 EPUB', exact: true }).click()]);
+  const original = await JSZip.loadAsync(fixture), exported = await JSZip.loadAsync(await readFile((await download.path())!));
+  expect(Object.keys(exported.files).sort()).toEqual(Object.keys(original.files).sort());
+  for (const path of Object.keys(original.files)) {
+    expect(await exported.files[path].async('uint8array')).toEqual(path === paths.one
+      ? new TextEncoder().encode(changed) : await original.files[path].async('uint8array'));
+  }
+  await page.getByRole('button', { name: '撤销', exact: true }).click();
+  await expect(inline).toHaveText('新版新增重点，旧版旧文字。'); await ready(page);
+  expect(await backup(page)).toBe(source); await expect(page.locator('.modified')).toHaveCount(0); expect(requests).toEqual([]);
+});
+
+test('standalone revision wrappers retain whole paragraphs without expanding styling or edit permissions', async ({ page }) => {
+  const marker = '整段校订原文😀';
+  const source = [
+    '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>整段校订</title></head><body>',
+    '<h1 id="start">整段校订</h1>',
+    `<ins id="revision-block" datetime="2026-11-22" cite="notes.xhtml#added" style="color:rgb(211,22,33)" data-preview-bridge="true"><p id="batch-edit">${marker}</p></ins>`,
+    '<del id="revision-old"><p>旧段内容。</p><script>parent.revisionAttack=true</script></del>',
+    '<ins xmlns="urn:foreign-revision">外来命名空间文字。</ins>',
+    '</body></html>',
+  ].join('\r\n');
+  await page.goto('/'); await page.getByLabel('选择 XHTML 文件').setInputFiles({ name: 'revision.xhtml', mimeType: 'application/xhtml+xml', buffer: Buffer.from(source) });
+  await expect(page.locator('.breadcrumbs strong')).toHaveText('revision.xhtml'); await ready(page);
+  const frame = reading(page), inserted = frame.locator('#revision-block');
+  await expect(inserted.locator('p')).toHaveText(marker); await expect(inserted).toBeVisible();
+  await expect(frame.locator('#revision-old p')).toHaveText('旧段内容。'); await expect(frame.locator('#revision-old')).toBeVisible();
+  await expect(inserted).toHaveAttribute('datetime', '2026-11-22'); await expect(inserted).toHaveAttribute('cite', 'notes.xhtml#added');
+  await expect(inserted).not.toHaveAttribute('style'); await expect(inserted).not.toHaveAttribute('data-preview-bridge');
+  await expect(frame.getByText('外来命名空间文字。', { exact: true })).toHaveCount(0);
+  await expect(frame.locator('script')).toHaveCount(1); await expect(frame.locator('script')).toHaveAttribute('data-preview-bridge', 'true');
+  expect(await page.evaluate(() => 'revisionAttack' in window)).toBe(false);
+  await inserted.locator('p').click(); await expect(frame.locator('#batch-edit')).toHaveAttribute('data-selected', 'true');
+  await page.getByRole('button', { name: '编辑文字', exact: true }).click();
+  await page.getByLabel('编辑段落文字').fill('整段校订新文😀'); await page.getByRole('button', { name: '完成编辑', exact: true }).click();
+  await expect(inserted.locator('p')).toHaveText('整段校订新文😀'); await ready(page);
+  expect(await backup(page)).toBe(source.replace(marker, '整段校订新文😀'));
+  await expect(inserted).toHaveAttribute('datetime', '2026-11-22'); await expect(inserted).toHaveAttribute('cite', 'notes.xhtml#added');
+  await page.getByRole('button', { name: '撤销', exact: true }).click(); await expect(inserted.locator('p')).toHaveText(marker); await ready(page);
+  expect(await backup(page)).toBe(source); await expect(page.locator('.modified')).toHaveCount(0);
+});
+
 test('EPUB table column groups preserve native spans and authored widths', async ({ page }) => {
   const marker = '表格列宽原文😀';
   const source = [

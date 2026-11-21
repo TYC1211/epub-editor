@@ -1345,3 +1345,65 @@ test('removing restricted CSS imports does not reactivate layer-blocked namespac
     await bookCurrent(page, marker);
   }
 });
+
+test('empty CSS import and layer statements do not suppress later valid imports', async ({ page }) => {
+  const base = 'rgb(47, 67, 87)', imported = 'rgb(97, 117, 137)';
+  const child = `#empty-rule-position { color: ${imported} !important; font-weight: 700; }`;
+  const variants = [
+    { name: 'empty-import', css: '@import;\r\n@layer book;\r\n@import "parts/type.css" layer(book) screen;\r\n',
+      replace: ['@import;', '@import "parts/type.css" supports(not (display: grid));'] },
+    { name: 'empty-layer', css: '@import "parts/type.css" supports(not (display: grid));\r\n@layer;\r\n@import "parts/type.css" layer(book) screen;\r\n',
+      replace: ['@layer;', '@layer book;'] },
+  ];
+  await page.goto('/');
+  await page.emulateMedia({ media: 'screen' });
+  for (const variant of variants) {
+    const marker = `空样式规则${variant.name}😀`, css = variant.css;
+    const source = [
+      '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>空样式规则</title>',
+      `<style>#empty-rule-position { color: ${base}; }</style><link rel="stylesheet" href="../Styles/book.css" /></head><body>`,
+      `<h1 id="start">空样式规则</h1><p id="batch-edit">${marker}</p>`,
+      '<p id="empty-rule-position">后续合法导入。</p></body></html>',
+    ].join('\r\n');
+    const nativeColour = await page.evaluate(async ({ css, child, base }) => {
+      const frame = document.createElement('iframe');
+      const loaded = new Promise<void>(resolve => { frame.onload = () => resolve(); });
+      const nativeCss = css.replaceAll('parts/type.css', `data:text/css,${encodeURIComponent(child)}`);
+      frame.srcdoc = `<style>#empty-rule-position {color:${base}}</style><style>${nativeCss}</style><p id="empty-rule-position">native</p>`;
+      document.body.append(frame);
+      try {
+        await loaded;
+        return frame.contentWindow!.getComputedStyle(frame.contentDocument!.querySelector('#empty-rule-position')!).color;
+      } finally { frame.remove(); }
+    }, { css, child, base });
+    expect(nativeColour).toBe(imported);
+    await book(page, await createFixture({ [paths.one]: source, [paths.css]: css, [paths.importedCss]: child }), marker);
+    const target = reading(page).locator('#empty-rule-position');
+    await expect(target).toHaveCSS('color', imported);
+    await expect(target).toHaveCSS('font-weight', '700');
+    expect(await backup(page)).toBe(source);
+    await page.getByRole('button', { name: '检查书籍', exact: true }).click();
+    const results = page.getByRole('region', { name: '检查结果' });
+    await expect(results).toContainText('基础检查通过');
+    await page.getByRole('button', { name: '关闭检查', exact: true }).click();
+    await page.locator(`.book-files button[title="${paths.css}"]`).click();
+    await ready(page);
+    expect(await backup(page)).toBe(css);
+    const changed = css.replace(variant.replace[0], variant.replace[1]).replaceAll('\r\n', '\n');
+    await page.locator('.cm-content').focus();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.insertText(changed);
+    await expect(target).toHaveCSS('color', base);
+    await ready(page);
+    expect(await backup(page)).toBe(changed);
+    await page.getByRole('button', { name: '检查书籍', exact: true }).click();
+    await expect(results).toContainText('CSS @import 位置无效');
+    await page.getByRole('button', { name: '关闭检查', exact: true }).click();
+    await page.getByRole('button', { name: '撤销', exact: true }).click();
+    await expect(target).toHaveCSS('color', imported);
+    await ready(page);
+    expect(await backup(page)).toBe(css);
+    await page.locator(`.book-files button[title="${paths.one}"]`).click();
+    await bookCurrent(page, marker);
+  }
+});

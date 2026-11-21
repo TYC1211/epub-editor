@@ -132,6 +132,8 @@ CSS层声明与导入位置（2026-11-20）：leadingCssImports按原始顶层�
 
 层规则阻断的命名空间（2026-11-20）：layerBlockedNamespaces在任何清理前按原顶层顺序记录import／namespace头规则，再收集后续layer阻断的完整namespace声明。import须有String／Url目标且无块；namespace须无块、末项String／Url且可有一个Identifier前缀。`@import;`、`@namespace;`、`@namespace prefix;`等不完整声明不进入头规则阶段，空字符串URI属于完整声明。layer须有前导或块，`@layer;`不触发。仅删除集合中的声明，基础检查共用集合给出位置警告，namespace URI仍按元数据处理。其他位置和畸形内容沿用既有解析／浏览器处理，Raw拒绝不绕过；递归子表各自计算，预算与导出规则不改。见 [第一百零三轮验收](PREVIEW-CSS-NAMESPACE-LAYER-POSITION-ACCEPTANCE.md)。
 
+CSS空规则与导入阶段（2026-11-21）：leadingCssImports仍将头部空import加入位置集合，但仅无块且importHref不为null时设置seenImport，避免误报空规则的位置或误启动阶段。无prelude／无block的layer直接继续扫描；有名称的层声明和匿名层块沿用原阻断规则。完整空字符串／空url目标仍有导入语法结构，不按无目标的空语句处理。预览与基础检查共用集合，原始源码字符、有效子表处理次数照常计费，导出保留原文；未知规则和其他解析错误的处理不扩展。见 [第一百零四轮验收](PREVIEW-CSS-EMPTY-STATEMENTS-ACCEPTANCE.md)。
+
 合成单章边界：测试固定契约100万UTF-16单位、5万XML元素、96层元素深度（均包括文档结构），不跟随产品常量静默放大夹具。字符边界以2000段可见、固定种子的非异常压缩文本加CRLF/中文/emoji组成，真实UI确认安全阅读增长拒绝、等长局部补丁及单步历史。直接源码越界仍保留内存输入和完整备份，但validateSnapshot在写事务前拒绝，旧三表/版本不变；修正后显式重试。EPUB原始字节可以包含超过编辑字符上限但仍在parseXml基础预算内的未改章节，从安全章节保存/恢复/导出不会截断原字节；一旦该章修改仍超限，checkBook的parseChapter检查阻止全书导出。只增测试/文档，不加编辑器输入截断、数据库迁移或预算回退；节点/深度极限只测核心解析，不宣称浏览器渲染/性能通过。
 
 ## 搜索与阅读编辑状态

@@ -175,7 +175,12 @@ function leadingCssImports(tree: css.CssNode) {
     if (node.type === 'Comment') continue;
     if (node.type !== 'Atrule') break;
     const name = node.name.toLowerCase();
-    if (name === 'import') { imports.add(node); seenImport = true; }
+    if (name === 'import') {
+      imports.add(node);
+      if (!node.block && importHref(node) !== null) seenImport = true;
+    }
+    // Empty statements are ignored by CSS parsing and do not advance the phase.
+    else if (name === 'layer' && !node.prelude && !node.block) continue;
     // Layer order statements may precede all imports, but cannot separate them.
     else if (name !== 'charset' && name !== 'supports-condition' && !(name === 'layer' && !node.block && !seenImport)) break;
   }

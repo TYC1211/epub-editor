@@ -142,6 +142,54 @@ it('retains reference diagnostics and original bytes for imports made inactive b
   } finally { resources.dispose(); }
 });
 
+it('does not let empty import statements start the import phase before layer ordering', async () => {
+  const child = 'p { color: red; }';
+  const initial = await importEpub(await createFixture({ [paths.importedCss]: child }), 'empty-import.epub');
+  const resources = createBookResources(initial);
+  try {
+    for (const empty of ['@import;', '@ImPoRt /**/;', String.raw`@\69mport;`]) {
+      const source = `${empty} @layer book; @import "parts/type.css" layer(book);`;
+      const book = updateBookText(initial, paths.css, source), budget = createCssBudget();
+      expect(previewCss(book, paths.css, resources, new Set(), budget)).toBe('@layer book;@layer book{p{color:red}}');
+      expect(budget).toEqual({ loads: 2, characters: source.length + child.length });
+      expect(checkBook(book)).toEqual([]);
+    }
+    // A structurally present empty URL is still an import, even if it cannot load.
+    for (const first of ['@import "";', '@import url();']) {
+      const book = updateBookText(initial, paths.css, `${first} @layer book; @import "parts/type.css";`);
+      expect(previewCss(book, paths.css, resources)).not.toContain('color:red');
+      expect(checkBook(book)).toContainEqual({ level: 'warning', path: paths.css,
+        message: 'CSS @import 位置无效；请放在样式表开头，预览忽略此导入。' });
+    }
+  } finally { resources.dispose(); }
+});
+
+it('ignores empty layer statements between imports but still stops at named layers and anonymous blocks', async () => {
+  const child = 'p { color: red; }';
+  const first = '@import "parts/type.css" supports(not (display: grid));';
+  const initial = await importEpub(await createFixture({ [paths.importedCss]: child }), 'empty-layer.epub');
+  const resources = createBookResources(initial);
+  try {
+    for (const empty of ['@layer;', '@LaYeR /**/;', String.raw`@\6c ayer;`]) {
+      const source = `${first} ${empty} @import "parts/type.css";`;
+      const book = updateBookText(initial, paths.css, source), budget = createCssBudget();
+      expect(previewCss(book, paths.css, resources, new Set(), budget).match(/color:red/g)).toHaveLength(2);
+      expect(budget).toEqual({ loads: 3, characters: source.length + child.length * 2 });
+      expect(checkBook(book)).toEqual([]);
+      const exported = await JSZip.loadAsync(await exportEpub(book));
+      for (const [path, bytes] of initial.originalEntries) expect(await exported.file(path)!.async('uint8array')).toEqual(
+        path === paths.css ? new TextEncoder().encode(source) : bytes,
+      );
+    }
+    for (const layer of ['@layer book;', '@layer {}']) {
+      const book = updateBookText(initial, paths.css, `${first} ${layer} @import "parts/type.css";`);
+      expect(previewCss(book, paths.css, resources).match(/color:red/g)).toHaveLength(1);
+      expect(checkBook(book)).toEqual([{ level: 'warning', path: paths.css,
+        message: 'CSS @import 位置无效；请放在样式表开头，预览忽略此导入。' }]);
+    }
+  } finally { resources.dispose(); }
+});
+
 it('preserves named and anonymous import layers without charging for unavailable sheets', async () => {
   const root = [
     '@import "missing.css" layer(base);',

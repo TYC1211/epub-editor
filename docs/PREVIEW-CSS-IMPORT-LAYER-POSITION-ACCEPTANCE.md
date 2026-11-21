@@ -19,3 +19,5 @@
 本轮只完善 import 位置判断，不新增 namespace 位置诊断或条件语法，不改层声明内容、CSP、处理上限或草稿格式。未执行完整套件、两个 CSS 满额压力场景、真实书籍流程或独立 EPUBCheck；桌面阅读器、真实输入法、低配性能和长期存储等人工边界继续保留。
 
 后续补充：清理导入后，原本被层规则阻断的 namespace 可能重新生效，这一相邻边界由 [第一百零三轮](PREVIEW-CSS-NAMESPACE-LAYER-POSITION-ACCEPTANCE.md) 修复并增加定向位置提示；仍不等于完整 namespace 语法／位置校验。
+
+空 `@import;`／`@layer;` 不应改变后续导入的阶段，这一错误恢复边界由 [第一百零四轮](PREVIEW-CSS-EMPTY-STATEMENTS-ACCEPTANCE.md) 补齐；本轮对真正层声明的阻断结果继续保留。

@@ -71,6 +71,85 @@ test('book universal declarations, inherited html rules and later layers or inli
 
 async function bookCurrent(page: Page, marker: string) { await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.one); await expect(reading(page).locator('#batch-edit')).toHaveText(marker); await ready(page); }
 
+test('EPUB root inline styles preserve rem sizing, variables and rendering through edits and reader zoom', async ({ page }) => {
+  const marker = '根元素内联原文😀', color = 'rgb(72, 92, 112)';
+  const source = [
+    '<html xmlns="http://www.w3.org/1999/xhtml" style="font-size:23px!important; --root-tone:rgb(72,92,112)!important; text-rendering:geometricPrecision!important; zoom:2!important">',
+    '<head><title>根元素内联样式</title><link rel="stylesheet" href="../Styles/book.css" /></head>',
+    `<body><h1 id="start">根元素内联样式</h1><p id="batch-edit">${marker}</p><p id="root-inline">根字号与变量。</p></body></html>`,
+  ].join('\r\n');
+  const css = 'html {font-size:11px!important; --root-tone:rgb(12,32,52)!important; text-rendering:optimizeLegibility!important;}\r\n' +
+    '#root-inline {font-size:1rem; color:var(--root-tone);}\r\n';
+  await page.goto('/');
+  const native = await page.evaluate(async ({ source, css }) => {
+    const frame = document.createElement('iframe');
+    const loaded = new Promise<void>(resolve => { frame.onload = () => resolve(); });
+    frame.srcdoc = source.replace('../Styles/book.css', `data:text/css,${encodeURIComponent(css)}`);
+    document.body.append(frame);
+    try {
+      await loaded;
+      const style = frame.contentWindow!.getComputedStyle(frame.contentDocument!.querySelector('#root-inline')!);
+      return [style.fontSize, style.color, style.textRendering];
+    } finally { frame.remove(); }
+  }, { source, css });
+  expect(native).toEqual(['23px', color, 'geometricprecision']);
+  const fixture = await createFixture({ [paths.one]: source, [paths.css]: css });
+  await book(page, fixture, marker);
+  const styles = () => reading(page).locator('#root-inline').evaluate(element => {
+    const style = getComputedStyle(element); return [style.fontSize, style.color, style.textRendering];
+  });
+  await expect.poll(styles).toEqual(native);
+  await expect(reading(page).locator('html')).toHaveCSS('font-size', '23px');
+  // Reader zoom owns this property even when the book supplies an important value.
+  await expect(reading(page).locator('html')).toHaveCSS('zoom', '1');
+  expect(await backup(page)).toBe(source); await expect(page.locator('.modified')).toHaveCount(0);
+  const changed = source.replace('font-size:23px', 'font-size:29px').replace('rgb(72,92,112)', 'rgb(82,102,122)').replaceAll('\r\n', '\n');
+  await page.locator('.cm-content').focus(); await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.insertText(changed);
+  await expect.poll(styles).toEqual(['29px', 'rgb(82, 102, 122)', 'geometricprecision']); await ready(page);
+  await page.getByLabel('阅读缩放', { exact: true }).selectOption('125');
+  await expect(reading(page).locator('html')).toHaveCSS('zoom', '1.25');
+  await expect.poll(styles).toEqual(['29px', 'rgb(82, 102, 122)', 'geometricprecision']);
+  await reading(page).locator('#root-inline').click(); await expect(reading(page).locator('#root-inline')).toHaveAttribute('data-selected', 'true');
+  expect(await backup(page)).toBe(changed);
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '导出 EPUB', exact: true }).click()]);
+  const original = await JSZip.loadAsync(fixture), exported = await JSZip.loadAsync(await readFile((await download.path())!));
+  expect(Object.keys(exported.files).sort()).toEqual(Object.keys(original.files).sort());
+  for (const path of Object.keys(original.files)) {
+    expect(await exported.files[path].async('uint8array')).toEqual(path === paths.one
+      ? new TextEncoder().encode(changed) : await original.files[path].async('uint8array'));
+  }
+  await page.getByRole('button', { name: '撤销', exact: true }).click(); await expect.poll(styles).toEqual(native); await ready(page);
+  expect(await backup(page)).toBe(source); await expect(page.locator('.modified')).toHaveCount(0);
+});
+
+test('EPUB root inline styles sanitize resources while standalone XHTML keeps restricted styling', async ({ page }) => {
+  const marker = '根元素资源原文😀', requests: string[] = [];
+  page.on('request', request => { if (request.url().includes('root-style.invalid')) requests.push(request.url()); });
+  const source = [
+    '<html xmlns="http://www.w3.org/1999/xhtml" onload="parent.rootStyleAttack=true" style="font-size:27px; background-image:url(\'../Images/pixel.png\'),url(\'https://root-style.invalid/blocked.png\'); --root-image:url(\'../Images/pixel.png\')">',
+    '<head><title>根元素资源</title><style>#root-assets { background-image:var(--root-image); }</style></head>',
+    `<body><h1 id="start">根元素资源</h1><p id="batch-edit">${marker}</p><p id="root-assets">根元素图片变量。</p></body></html>`,
+  ].join('\r\n');
+  await page.goto('/'); await book(page, await createFixture({ [paths.one]: source }), marker);
+  const root = reading(page).locator('html');
+  await expect(root).toHaveCSS('font-size', '27px');
+  const background = await root.evaluate(element => getComputedStyle(element).backgroundImage);
+  expect(background).toContain('data:image/png;base64,'); expect(background).toContain('about:blank');
+  expect(background).not.toContain('root-style.invalid');
+  await expect(reading(page).locator('#root-assets')).toHaveCSS('background-image', /data:image\/png;base64,/);
+  await expect(root).not.toHaveAttribute('onload');
+  expect(await page.evaluate(() => 'rootStyleAttack' in window)).toBe(false);
+  expect(await root.evaluate(() => window.origin)).toBe('null'); await expect(page.locator('.reading-frame')).toHaveAttribute('sandbox', 'allow-scripts');
+  expect(await backup(page)).toBe(source); expect(requests).toEqual([]);
+
+  await page.getByLabel('选择 XHTML 文件').setInputFiles({ name: 'root-inline.xhtml', mimeType: 'application/xhtml+xml', buffer: Buffer.from(source) });
+  await expect(page.locator('.breadcrumbs strong')).toHaveText('root-inline.xhtml'); await ready(page);
+  await expect(root).toHaveCSS('font-size', '16px'); await expect(root).toHaveCSS('background-image', 'none');
+  await expect(reading(page).locator('#root-assets')).toHaveCSS('background-image', 'none');
+  await expect(root).not.toHaveAttribute('onload'); expect(await backup(page)).toBe(source);
+  await expect(page.locator('.modified')).toHaveCount(0); expect(requests).toEqual([]);
+});
+
 test('standalone display keeps its existing restricted styling and full CRLF source while the hint survives selection and zoom without source history', async ({ page }) => {
   await page.goto('/'); await page.getByLabel('选择 XHTML 文件').setInputFiles({ name: 'rendering.xhtml', mimeType: 'application/xhtml+xml', buffer: Buffer.from(bodyBatchSource) });
   await expect(page.locator('.breadcrumbs strong')).toHaveText('rendering.xhtml'); await expect(reading(page).locator('#batch-edit')).toHaveText('批量原文😀'); await ready(page); await rendering(page, 'optimizespeed');

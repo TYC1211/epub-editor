@@ -57,3 +57,6 @@ npm run test:e2e:production -- --reporter=dot --output=/path/to/new-complete-out
 ```
 
 独立脚本只验证固定合成场景/完整原输入，不把没有产生的导出或其他夹具算通过。每次使用全新输出与新JSON，明确指定实际5.4.0，不用`-O`/`PYTHONOPTIMIZE`关闭断言、编辑报告/过滤诊断/降版；大型Java不与浏览器重叠。全部trace/原书/导出/报告与会话只存本机，归档包括全部输出、每个文件SHA-256/bytes及复制前后/二次复核，不推送这些产物。
+
+
+2026-11-21 后续：[第一百零六轮](PREVIEW-ROOT-INLINE-STYLE-ACCEPTANCE.md)开始支持经安全清理的 EPUB 根 html 内联样式，阅读缩放仍接管根 zoom。以上记录保留当时的交付范围；独立 XHTML 的样式限制继续保留。

@@ -133,6 +133,9 @@ export function buildPreviewReport(chapter: Chapter, context?: PreviewContext): 
   if (content) doc.body.replaceWith(content);
   copyId(xml.documentElement, doc.documentElement);
   copyLanguage(xml.documentElement, doc.documentElement);
+  if (context && xml.documentElement.hasAttribute('style')) {
+    doc.documentElement.setAttribute('style', sanitizeInlineStyle(xml.documentElement.getAttribute('style')!, context.path, resources!));
+  }
   for (const attr of ['class', 'dir', 'hidden']) {
     if (xml.documentElement.hasAttribute(attr)) doc.documentElement.setAttribute(attr, xml.documentElement.getAttribute(attr)!);
   }

@@ -120,6 +120,8 @@
 
 - 显示书内栅格图片与非混淆字体。书内 CSS 的 `@import` 支持媒体查询、功能条件和层叠层。编辑 CSS 时可预览最近打开的章节。[媒体条件](PREVIEW-CSS-IMPORT-MEDIA-ACCEPTANCE.md) · [功能条件范围](PREVIEW-CSS-IMPORT-LOGICAL-SUPPORTS-ACCEPTANCE.md) · [分层导入](PREVIEW-CSS-IMPORT-LAYERS-ACCEPTANCE.md)
 
+- 书内样式链接的非空 `type` 需为 CSS 类型，支持大小写、HTTP 空白和参数。非 CSS 类型不加载，也不抢占首选样式集；省略及显式空类型沿用原回退，后者与 WebKit 原生行为存在差异。[类型提示验收](PREVIEW-STYLESHEET-TYPE-ACCEPTANCE.md)
+
 - CSS `image-set()` 和 `-webkit-image-set()` 的字符串候选图片支持书内路径，可用于导入、内嵌和行内样式；保留清晰度与 `type()` 描述，由浏览器选择候选。基础检查报告缺失图片和外部引用。[候选图片验收](PREVIEW-CSS-IMAGE-SET-ACCEPTANCE.md)
 
 - CSS 导入应位于样式表开头。预览忽略后置和分组内的导入，基础检查提供位置提示，修正源码并同步后生效。[导入位置验收](PREVIEW-CSS-IMPORT-POSITION-ACCEPTANCE.md)

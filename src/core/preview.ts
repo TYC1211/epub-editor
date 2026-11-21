@@ -189,6 +189,9 @@ export function buildPreviewReport(chapter: Chapter, context?: PreviewContext): 
         continue;
       }
       if (element.hasAttributeNS(null, 'disabled')) continue;
+      const type = element.getAttribute('type') ?? '';
+      // Retain the blank-type fallback; nonblank hints must have a CSS MIME essence.
+      if (!/^[\t\n\r ]*$/.test(type) && !/^[\t\n\r ]*text\/css[\t\n\r ]*(?:;|$)/i.test(type)) continue;
       const relation = stylesheetRelation(element.getAttribute('rel'));
       if (!relation || (relation === 'alternate' && !title)) continue;
       const ref = resolveBookReference(context.path, element.getAttribute('href') ?? '');

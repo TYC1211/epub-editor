@@ -116,6 +116,8 @@ ZIP条目与原子导入验收：inspectZip先核对物理中央目录记录，�
 
 全书搜索扫描验收：searchFiles先按spine再补manifest的XHTML、去重路径，解码原文/提交修改并替换当前内存源码；searchText随后按当前范围逐份source.length累计，正好1600万可处理，下一份使累计越界则整份不处理/停止，不搜索剩余前缀、不当成无效XML。无效文件在解析前仍计费，200项结果限制独立；单文件范围过滤后新预算，与降低查询匹配数不同。搜索身份在跨章导航而内容未变时保持，修改即失效；范围只定位，不用搜索文字猜修改区间。累计预算不限制此前解码/数组重建、解压或峰值内存。22份XHTML/21spine/约12MB合法合成书籍总16m单位，首章尾多一空格使最后目录整份排除；20份800k以内正文填充章不在浏览器打开渲染。测试验证实际搜索/定位、独立历史、真实草稿/刷新重建与只删尾部一字节的导出，不改变产品/数据库/上限，也不完成低配或长期性能验收。
 
+样式链接类型（2026-11-21）：buildPreviewReport 在确定首选样式集和展开 CSS 之前过滤 link.type；非空值须具有 text/css MIME essence，大小写不敏感、类型主体周围仅接受 HTTP 空白，参数不参与类型比较。缺省及仅含 HTTP 空白的空类型保留既有回退，与 WebKit 原生行为的差异明确记录；不复用内嵌 style 的类型判断。仍要求本地路径及 manifest=text/css，禁用状态、关系标记、媒体条件、共享预算与安全清理沿用。基础检查引用规则、源码和导出不由类型筛选改写。见 [第一百零五轮验收](PREVIEW-STYLESHEET-TYPE-ACCEPTANCE.md)。
+
 CSS展开及导入二次解析：sanitizeCss累计处理次数/源码字符超64/400万时仅改抛既有PreviewResourceError，让App区别派生预览不可用与源码语法问题；检查和拒绝条件不变，单文件100万源码限制仍独立。子表安全清理结果重新parse用于插入父AST时，沿用parseCustomProperty=true和onParseError抛出，避免已允许的自定义属性降成Raw而误拒绝；Raw拒绝、URL归属/本地转换/外部阻止、危险HTML字符转义及递归/资源预算不绕过。主预览统一CssBudget覆盖所有link/style/import，重复分支计费，seen只拒绝循环和12表链外分支；每次预览新预算，失败计数器不复用。合成样本用999,975单位实际CSS字符串值重复4次，加100单位根正好400万，而不是巨型注释；真实CSSOM/颜色、完整备份/草稿/撤销恢复及导出字节验证，不把最终CSS/HTML长度或有限流程当内存/长期性能证明。
 
 CSS导入命名空间隔离（2026-11-20）：先按原顺序清理全部有效导入，当前表或后代涉及命名空间时，整张表的导入统一保留为浏览器原生import，避免前面的展开规则使后面的导入失效。子表先经同一parseBookCss安全解析、URL转换和Raw拒绝，再以UTF-8/base64 data URL隔离，原layer/supports/media前导保留；仅跳过本次生成的导入URL节点，原书data/远程导入不获得许可。派生CSS URL在共享CssBudget内另累计最多1600万字符，编码前核对，超限抛PreviewResourceError；64次/400万源码/12表链及原资源预算继续生效。普通无命名空间导入沿用展开，缺失分层导入保留空表以维持层顺序；源文件及导出不写入派生表。buildPreviewReport和createPreviewDocument均允许style-src data:，书内脚本、远程网络和同源权限不开放。见 [第九十八轮验收](PREVIEW-CSS-IMPORT-NAMESPACE-SCOPE-ACCEPTANCE.md)。

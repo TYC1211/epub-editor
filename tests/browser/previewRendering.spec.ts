@@ -675,6 +675,96 @@ test('EPUB preview applies the default named stylesheet set and persistent style
   await expect(page.locator('.modified')).toHaveCount(0);
 });
 
+test('EPUB stylesheet type hints reject non-CSS links before choosing the preferred set', async ({ page }) => {
+  const marker = '样式链接类型原文😀';
+  const base = 'rgb(31, 51, 71)', preferred = 'rgb(81, 101, 121)', rejected = 'rgb(141, 61, 91)';
+  const css = `#type-color, #type-persistent { color: ${rejected}; }\r\n`;
+  const child = `#type-color { color: ${preferred}; }\r\n`;
+  const source = [
+    '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>样式链接类型</title>',
+    `<style>#type-color, #type-persistent { color: ${base}; }</style>`,
+    '<link rel="stylesheet" type="text/plain" title="Unsupported" href="../Styles/book.css" />',
+    '<link rel="stylesheet" type="image/svg+xml" href="../Styles/book.css" />',
+    '<link rel="stylesheet" type="text/css" title="Supported" href="../Styles/parts/type.css" />',
+    `</head><body><h1 id="start">样式链接类型</h1><p id="batch-edit">${marker}</p>`,
+    '<p id="type-color">首选样式。</p><p id="type-persistent">常驻样式。</p></body></html>',
+  ].join('\r\n');
+  await page.goto('/');
+  const native = await page.evaluate(async ({ source, css, child }) => {
+    const frame = document.createElement('iframe');
+    const loaded = new Promise<void>(resolve => { frame.onload = () => resolve(); });
+    frame.srcdoc = source.replaceAll('../Styles/book.css', `data:text/css,${encodeURIComponent(css)}`)
+      .replaceAll('../Styles/parts/type.css', `data:text/css,${encodeURIComponent(child)}`);
+    document.body.append(frame);
+    try {
+      await loaded;
+      return [...frame.contentDocument!.querySelectorAll('#type-color, #type-persistent')]
+        .map(element => frame.contentWindow!.getComputedStyle(element).color);
+    } finally { frame.remove(); }
+  }, { source, css, child });
+  expect(native).toEqual([preferred, base]);
+  const fixture = await createFixture({ [paths.one]: source, [paths.css]: css, [paths.importedCss]: child });
+  await book(page, fixture, marker);
+  const colors = () => reading(page).locator('#type-color, #type-persistent')
+    .evaluateAll(elements => elements.map(element => getComputedStyle(element).color));
+  await expect.poll(colors).toEqual(native);
+  expect(await backup(page)).toBe(source);
+  await expect(page.locator('.modified')).toHaveCount(0);
+  const corrected = source.replace('type="text/plain"', 'type="text/css"').replaceAll('\r\n', '\n');
+  await page.locator('.cm-content').focus();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.insertText(corrected);
+  await expect.poll(colors).toEqual([rejected, rejected]); await ready(page);
+  expect(await backup(page)).toBe(corrected);
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '导出 EPUB', exact: true }).click()]);
+  const original = await JSZip.loadAsync(fixture), exported = await JSZip.loadAsync(await readFile((await download.path())!));
+  expect(Object.keys(exported.files).sort()).toEqual(Object.keys(original.files).sort());
+  for (const path of Object.keys(original.files)) {
+    expect(await exported.files[path].async('uint8array')).toEqual(path === paths.one
+      ? new TextEncoder().encode(corrected) : await original.files[path].async('uint8array'));
+  }
+  await page.getByRole('button', { name: '撤销', exact: true }).click();
+  await expect.poll(colors).toEqual(native); await ready(page);
+  expect(await backup(page)).toBe(source);
+  await expect(page.locator('.modified')).toHaveCount(0);
+});
+
+test('EPUB stylesheet type hints accept CSS MIME parameters and preserve the existing blank-type fallback', async ({ page, browserName }) => {
+  const base = 'rgb(41, 61, 81)', styled = 'rgb(91, 111, 131)';
+  const css = `#type-hint { color: ${styled}; }`;
+  const variants = [
+    { type: null, applied: true }, { type: 'TEXT/CSS', applied: true },
+    { type: '\tTeXt/CsS \r; charset=utf-8', applied: true }, { type: 'text/css; invalid parameter', applied: true },
+    { type: 'image/svg+xml', applied: false }, { type: 'text/cssx', applied: false },
+    { type: '\u00a0text/css\u00a0', applied: false }, { type: '', applied: true }, { type: ' \t', applied: true },
+  ];
+  await page.goto('/');
+  for (const [index, variant] of variants.entries()) {
+    const marker = `样式类型边界${index}😀`;
+    const attribute = variant.type === null ? '' : ` type="${variant.type.replaceAll('\t', '&#9;').replaceAll('\r', '&#13;')}"`;
+    const source = `<html xmlns="http://www.w3.org/1999/xhtml"><head><title>样式类型边界</title>` +
+      `<style>#type-hint { color: ${base}; }</style><link rel="stylesheet"${attribute} href="../Styles/book.css" /></head>` +
+      `<body><h1 id="start">样式类型边界</h1><p id="batch-edit">${marker}</p><p id="type-hint">类型适用性。</p></body></html>`;
+    const native = await page.evaluate(async ({ source, css }) => {
+      const frame = document.createElement('iframe');
+      const loaded = new Promise<void>(resolve => { frame.onload = () => resolve(); });
+      frame.srcdoc = source.replace('../Styles/book.css', `data:text/css,${encodeURIComponent(css)}`);
+      document.body.append(frame);
+      try {
+        await loaded;
+        return frame.contentWindow!.getComputedStyle(frame.contentDocument!.querySelector('#type-hint')!).color;
+      } finally { frame.remove(); }
+    }, { source, css });
+    // Explicitly blank type hints differ between native engines; preview retains its prior fallback.
+    const blankWebkit = index >= 7 && browserName === 'webkit';
+    expect(native).toBe(variant.applied && !blankWebkit ? styled : base);
+    await book(page, await createFixture({ [paths.one]: source, [paths.css]: css }), marker);
+    await expect(reading(page).locator('#type-hint')).toHaveCSS('color', variant.applied ? styled : base);
+    expect(await backup(page)).toBe(source);
+    await expect(page.locator('.modified')).toHaveCount(0);
+  }
+});
+
 test('conditional EPUB CSS imports honor print media and later parent rules', async ({ page }) => {
   const marker = '条件导入原文😀';
   const screen = 'rgb(30, 40, 50)';

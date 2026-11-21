@@ -60,6 +60,8 @@
 
 EPUB根内联样式（2026-11-21）：buildPreviewReport仅在context存在时读取根html的style，用sanitizeInlineStyle及同一context.path/resources处理后设置到派生根节点。复用Raw拒绝、资源类型/本地URL转换及累计资源预算，不复制事件属性或绕过CSP；原文/草稿/导出不写派生样式。阅读桥在init与用户缩放时接管根zoom（含原!important），其余属性遵循CSS层叠，正文指定值仍可覆盖继承。独立XHTML不增加根样式许可，见[根样式验收](PREVIEW-ROOT-INLINE-STYLE-ACCEPTANCE.md)。
 
+联系信息预览（2026-11-22）：address仅加入XHTML正文允许列表，复用copy对子节点、属性、样式、资源与源码映射的原有处理；不新增元素属性、编辑判定或外部导航。内含纯p按原规则编辑，复杂p继续源码编辑；书内a仍通过认证消息跳转，mailto等外部链接仍只显示文字。独立XHTML不增加作者样式或图片权限，不提取OPF作者元数据。见[联系信息验收](PREVIEW-CONTACT-ADDRESS-ACCEPTANCE.md)。
+
 校订标记预览（2026-11-22）：允许XHTML的ins/del并递归复制原有子节点；datetime在time/ins/del中保留，cite仅在ins/del中按无命名空间原值复制，不交资源转换、不新增data-book-href。元数据不创建编辑器导航或自动加载，日期和cite目标不新增完整校验。两模式沿用原样式范围、源码映射与编辑许可，外层校订容器中的纯p仍可按原规则编辑，含内嵌标签的p继续源码编辑；脚本、事件、外来命名空间和伪造预览标记不获得许可。见[校订标记验收](PREVIEW-REVISION-MARKUP-ACCEPTANCE.md)。
 
 完整正文预览接入：在createPreviewDocument的已安全派生DOM上，先收集真实节点/书内链接身份Set，再把全部正文子节点移入唯一trusted inert template；同一nonce桥在正文末一次replaceWith(fragment)、保留原body及属性，并在loading期间首layout触发正常资源生命周期，之后仍原load/init/preview-ready/位置握手。不截断/虚拟化/延后省略内容或资源，不将预览DOM/传输壳回源；未知raw data/nonce属性仍不复制，书内template的inert子树若使原严格映射数不一致仍拒绝，不新增书内脚本/同源/CSP权限。ReadingPreview初始无prepared不建空iframe，刷新准备期间保留旧完整srcdoc但隐藏且旧普通认证无效，发布新prepared才加载新完整文档；原去抖/版本/源窗口/origin/channel校验不变，见 [接入契约](PREVIEW-BODY-BATCH-ACCEPTANCE.md)。

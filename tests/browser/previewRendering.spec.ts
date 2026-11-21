@@ -525,6 +525,81 @@ test('EPUB preview retains native inline semantics and locates the enclosing par
   await expect(page.locator('.modified')).toHaveCount(0);
 });
 
+test('contact addresses retain their text, native styling, paragraph editing and book links in both preview modes', async ({ page }) => {
+  const marker = '联系信息原文😀';
+  const source = [
+    '<html xmlns="http://www.w3.org/1999/xhtml" lang="zh-CN"><head><title>联系信息</title>',
+    '<style>address.publisher {font-style:normal; color:rgb(63,83,103);}</style></head><body>',
+    `<h1 id="start">联系信息</h1><p id="batch-edit">${marker}</p><footer>`,
+    '<address id="author-contact" xml:lang="en" title="作者联系信息" onclick="parent.addressAttack=true" data-preview-bridge="true">',
+    '<p id="contact-note">联系编辑部。</p>',
+    '<p id="contact-links">作者：<em>页间编辑</em><br /><a id="contact-mail" href="mailto:editor@example.invalid">editor@example.invalid</a> · <a id="contact-book" href="two.xhtml#second">编辑说明</a></p>',
+    '</address><address id="publisher-contact" class="publisher"><p>出版方：页间。</p></address>',
+    '</footer></body></html>',
+  ].join('\r\n');
+  await page.goto('/');
+  const native = await page.evaluate(async source => {
+    const frame = document.createElement('iframe');
+    const loaded = new Promise<void>(resolve => { frame.onload = () => resolve(); });
+    frame.srcdoc = source; document.body.append(frame);
+    try {
+      await loaded;
+      return [...frame.contentDocument!.querySelectorAll('address')].map(element => ({
+        display: frame.contentWindow!.getComputedStyle(element).display,
+        fontStyle: frame.contentWindow!.getComputedStyle(element).fontStyle,
+      }));
+    } finally { frame.remove(); }
+  }, source);
+  expect(native).toEqual([{ display: 'block', fontStyle: 'italic' }, { display: 'block', fontStyle: 'normal' }]);
+  const fixture = await createFixture({ [paths.one]: source });
+  await book(page, fixture, marker);
+  const frame = reading(page), contact = frame.locator('#author-contact'), note = frame.locator('#contact-note');
+  await expect(contact).toBeVisible(); await expect(note).toHaveText('联系编辑部。');
+  await expect(frame.locator('#contact-links')).toHaveText('作者：页间编辑editor@example.invalid · 编辑说明');
+  await expect(frame.locator('#publisher-contact')).toHaveText('出版方：页间。');
+  expect(await frame.locator('address').evaluateAll(elements => elements.map(element => ({
+    display: getComputedStyle(element).display, fontStyle: getComputedStyle(element).fontStyle,
+  })))).toEqual(native);
+  await expect(frame.locator('#publisher-contact')).toHaveCSS('color', 'rgb(63, 83, 103)');
+  await expect(contact).toHaveAttribute('lang', 'en'); await expect(contact).toHaveAttribute('title', '作者联系信息');
+  await expect(contact).not.toHaveAttribute('onclick'); await expect(contact).not.toHaveAttribute('data-preview-bridge');
+  await expect(frame.locator('#contact-mail')).not.toHaveAttribute('href');
+  await expect(frame.locator('#contact-mail')).not.toHaveAttribute('data-book-href');
+  await frame.locator('#contact-mail').click(); await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.one);
+  await expect(frame.locator('#contact-links')).toHaveAttribute('data-selected', 'true');
+  await expect(page.getByRole('button', { name: '在代码中编辑', exact: true })).toBeEnabled();
+  expect(await backup(page)).toBe(source); await expect(page.locator('.modified')).toHaveCount(0);
+
+  await note.click(); await expect(note).toHaveAttribute('data-selected', 'true');
+  await page.getByRole('button', { name: '编辑文字', exact: true }).click();
+  await page.getByLabel('编辑段落文字').fill('联系出版编辑部。'); await page.getByRole('button', { name: '完成编辑', exact: true }).click();
+  await expect(note).toHaveText('联系出版编辑部。'); await ready(page);
+  const changed = source.replace('联系编辑部。', '联系出版编辑部。');
+  expect(await backup(page)).toBe(changed);
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '导出 EPUB', exact: true }).click()]);
+  const original = await JSZip.loadAsync(fixture), exported = await JSZip.loadAsync(await readFile((await download.path())!));
+  expect(Object.keys(exported.files).sort()).toEqual(Object.keys(original.files).sort());
+  for (const path of Object.keys(original.files)) {
+    expect(await exported.files[path].async('uint8array')).toEqual(path === paths.one
+      ? new TextEncoder().encode(changed) : await original.files[path].async('uint8array'));
+  }
+  await page.getByRole('button', { name: '撤销', exact: true }).click(); await expect(note).toHaveText('联系编辑部。'); await ready(page);
+  expect(await backup(page)).toBe(source); await expect(page.locator('.modified')).toHaveCount(0);
+  expect(await page.evaluate(() => 'addressAttack' in window)).toBe(false);
+
+  await frame.locator('#contact-book').click(); await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.two);
+  await expect(frame.locator('#second')).toBeVisible(); await ready(page);
+  await frame.getByRole('link', { name: '返回第一章', exact: true }).click(); await bookCurrent(page, marker);
+  expect(await backup(page)).toBe(source);
+  await page.getByLabel('选择 XHTML 文件').setInputFiles({ name: 'contact.xhtml', mimeType: 'application/xhtml+xml', buffer: Buffer.from(source) });
+  await expect(page.locator('.breadcrumbs strong')).toHaveText('contact.xhtml'); await ready(page);
+  await expect(contact).toBeVisible(); await expect(note).toHaveText('联系编辑部。');
+  await expect(frame.locator('#publisher-contact')).toHaveCSS('font-style', 'italic');
+  await expect(contact).toHaveCSS('font-style', 'italic');
+  await expect(frame.locator('#contact-book')).not.toHaveAttribute('data-book-href');
+  expect(await backup(page)).toBe(source); await expect(page.locator('.modified')).toHaveCount(0);
+});
+
 test('EPUB revision markup retains inserted and deleted text, native decoration and metadata through source edits', async ({ page }) => {
   const marker = '校订标记原文😀', requests: string[] = [];
   page.on('request', request => { if (request.url().includes('revision-notes.invalid')) requests.push(request.url()); });

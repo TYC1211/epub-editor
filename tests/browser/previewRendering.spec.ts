@@ -525,6 +525,76 @@ test('EPUB preview retains native inline semantics and locates the enclosing par
   await expect(page.locator('.modified')).toHaveCount(0);
 });
 
+test('data labels retain visible text and string values without creating resource requests or new edit permissions', async ({ page }) => {
+  const marker = '数据标记原文😀', requests: string[] = [];
+  page.on('request', request => { if (request.url().includes('data-value.invalid')) requests.push(request.url()); });
+  const paragraph = '<p id="data-labels">数量：<data id="data-count" value="0012" onclick="parent.dataLabelAttack=true" data-preview-bridge="true">十二<em>册</em></data>，编号：' +
+    '<data id="data-code" value="  编号β&amp;&quot;&lt;42&gt;  "><code>编号β</code></data>；资料：' +
+    '<data id="data-url" value="https://data-value.invalid/part">资料编号</data>；<data id="data-empty" value="">空值文本</data>／<data id="data-missing">无值文本</data>。</p>';
+  const source = [
+    '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>数据标记</title>',
+    '<style>data[value="0012"] {color:rgb(76,96,116); font-weight:700;}</style></head><body>',
+    `<h1 id="start">数据标记</h1><p id="batch-edit">${marker}</p>`, paragraph, '</body></html>',
+  ].join('\r\n');
+  await page.goto('/');
+  const native = await page.evaluate(async source => {
+    const frame = document.createElement('iframe');
+    const loaded = new Promise<void>(resolve => { frame.onload = () => resolve(); });
+    frame.srcdoc = source; document.body.append(frame);
+    try {
+      await loaded;
+      return [...frame.contentDocument!.querySelectorAll('data')].map(element => ({
+        id: element.id, value: element.getAttribute('value'), text: element.textContent,
+        display: frame.contentWindow!.getComputedStyle(element).display,
+      }));
+    } finally { frame.remove(); }
+  }, source);
+  expect(native).toEqual([
+    { id: 'data-count', value: '0012', text: '十二册', display: 'inline' },
+    { id: 'data-code', value: '  编号β&"<42>  ', text: '编号β', display: 'inline' },
+    { id: 'data-url', value: 'https://data-value.invalid/part', text: '资料编号', display: 'inline' },
+    { id: 'data-empty', value: '', text: '空值文本', display: 'inline' },
+    { id: 'data-missing', value: null, text: '无值文本', display: 'inline' },
+  ]);
+  const fixture = await createFixture({ [paths.one]: source });
+  await book(page, fixture, marker);
+  const frame = reading(page), labels = frame.locator('#data-labels'), count = frame.locator('#data-count');
+  const metadata = () => frame.locator('data').evaluateAll(elements => elements.map(element => ({
+    id: element.id, value: element.getAttribute('value'), text: element.textContent, display: getComputedStyle(element).display,
+  })));
+  await expect(labels).toHaveText('数量：十二册，编号：编号β；资料：资料编号；空值文本／无值文本。');
+  expect(await metadata()).toEqual(native);
+  await expect(count).toHaveCSS('color', 'rgb(76, 96, 116)'); await expect(count).toHaveCSS('font-weight', '700');
+  await expect(count).not.toHaveAttribute('onclick'); await expect(count).not.toHaveAttribute('data-preview-bridge');
+  await expect(labels.locator('[data-book-href]')).toHaveCount(0); expect(requests).toEqual([]);
+  await count.locator('em').click(); await expect(labels).toHaveAttribute('data-selected', 'true');
+  await expect(page.getByText('包含内联标签、实体或特殊结构，请在代码中编辑。', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '在代码中编辑', exact: true }).click();
+  await expect(page.getByLabel('源码选区统计', { exact: true })).toHaveText(`选区 ${paragraph.length} UTF-16 · 1 行`);
+  expect(await backup(page)).toBe(source); await expect(page.locator('.modified')).toHaveCount(0);
+  expect(await page.evaluate(() => 'dataLabelAttack' in window)).toBe(false);
+
+  const changed = source.replace('id="data-count" value="0012"', 'id="data-count" value="0013"').replace('十二<em>', '十三<em>').replaceAll('\r\n', '\n');
+  await page.locator('.cm-content').focus(); await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.insertText(changed);
+  await expect(count).toHaveText('十三册'); await expect(count).toHaveAttribute('value', '0013');
+  await expect(count).toHaveCSS('font-weight', '400'); await ready(page); expect(await backup(page)).toBe(changed);
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '导出 EPUB', exact: true }).click()]);
+  const original = await JSZip.loadAsync(fixture), exported = await JSZip.loadAsync(await readFile((await download.path())!));
+  expect(Object.keys(exported.files).sort()).toEqual(Object.keys(original.files).sort());
+  for (const path of Object.keys(original.files)) {
+    expect(await exported.files[path].async('uint8array')).toEqual(path === paths.one
+      ? new TextEncoder().encode(changed) : await original.files[path].async('uint8array'));
+  }
+  await page.getByRole('button', { name: '撤销', exact: true }).click(); await expect(count).toHaveText('十二册'); await ready(page);
+  expect(await metadata()).toEqual(native); await expect(count).toHaveCSS('font-weight', '700');
+  expect(await backup(page)).toBe(source); await expect(page.locator('.modified')).toHaveCount(0);
+
+  await page.getByLabel('选择 XHTML 文件').setInputFiles({ name: 'data-labels.xhtml', mimeType: 'application/xhtml+xml', buffer: Buffer.from(source) });
+  await expect(page.locator('.breadcrumbs strong')).toHaveText('data-labels.xhtml'); await ready(page);
+  await expect(count).toHaveCSS('font-weight', '400'); expect(await metadata()).toEqual(native);
+  expect(await backup(page)).toBe(source); await expect(page.locator('.modified')).toHaveCount(0); expect(requests).toEqual([]);
+});
+
 test('optional word breaks wrap narrow lines without inserting text or forcing wide lines to break', async ({ page }) => {
   const marker = '可选换行原文😀';
   const opportunity = '<wbr id="soft-opportunity" title="可选断行" onclick="parent.wbrAttack=true" data-preview-bridge="true" />';

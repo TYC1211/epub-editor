@@ -172,7 +172,7 @@
 
 - 阅读预览保留 `<bdi>` 和 `<bdo>` 中的文字，按浏览器规则处理行内方向隔离及覆盖。见 [双向文字验收](PREVIEW-BIDI-INLINE-ACCEPTANCE.md)。
 
-- 阅读预览保留标准 `<ruby>`、`<rt>` 和 `<rp>`，由浏览器排版正文与注音，并处理备用括号。见 [注音验收](PREVIEW-RUBY-ACCEPTANCE.md)。
+- 阅读预览保留 `<ruby>`、`<rt>` 和 `<rp>`，也显示旧式 `<rb>` 中明确标记的底文。正文、注音和备用括号由浏览器排版。见 [注音验收](PREVIEW-RUBY-ACCEPTANCE.md)和[显式底文验收](PREVIEW-EXPLICIT-RUBY-BASE-ACCEPTANCE.md)。
 
 - 阅读预览保留 XHTML 的 `hidden` 属性，由浏览器决定显示状态。见 [隐藏内容验收](PREVIEW-HIDDEN-ACCEPTANCE.md)。
 

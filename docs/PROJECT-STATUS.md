@@ -4,6 +4,8 @@
 
 ## 当前结论
 
+第一百一十三轮补齐旧式 `rb` 注音底文的预览显示。已核对 EPUB 作者样式、从底文定位源码和独立 XHTML 的 CRLF 备份。构建、78 项相关单元和三引擎 18 项浏览器专项通过。见 [第一百一十三轮](PREVIEW-EXPLICIT-RUBY-BASE-ACCEPTANCE.md)。
+
 第一百一十二轮恢复 EPUB 与独立 XHTML 中 `pre` 代码块的开头空行。三引擎核对普通文本、CDATA、换行字符引用和独立 XHTML 的 CRLF 源码备份。构建、70 项相关单元和 21 项浏览器专项通过。见 [第一百一十二轮](PREVIEW-PREFORMATTED-NEWLINE-ACCEPTANCE.md)。
 
 第一百一十一轮恢复 CDATA 正文显示，在 EPUB 和独立 XHTML 中按字面呈现 XML 示例等内容。跨章链接可定位到相应段落，导出的目标章保留原始字节。构建、70 项相关单元和正式包三引擎 48 项导航、显示与隔离专项通过。见 [第一百一十一轮](PREVIEW-CDATA-TEXT-ACCEPTANCE.md)。

@@ -310,6 +310,42 @@ test('ruby previews retain base text, annotation and hidden fallback punctuation
   await expect(page.locator('.modified')).toHaveCount(0);
 });
 
+test('explicit ruby bases retain annotated text and authored styles in reading previews', async ({ page }) => {
+  const marker = '显式注音底文原文😀';
+  const paragraph = '<p id="explicit-ruby">例：<ruby><rb id="ruby-base" class="chapter-rb"><strong>漢</strong></rb><rt>かん</rt><rb>字</rb><rt>じ</rt></ruby>。</p>';
+  const source = [
+    '<html xmlns="http://www.w3.org/1999/xhtml" lang="ja"><head><title>显式注音底文</title>',
+    '<style>ruby > rb.chapter-rb { color: rgb(20, 70, 130); }</style></head><body>',
+    `<h1 id="start">显式注音底文</h1><p id="batch-edit">${marker}</p>`, paragraph,
+    '</body></html>',
+  ].join('\r\n');
+  await page.goto('/');
+  await book(page, await createFixture({ [paths.one]: source }), marker);
+  const frame = reading(page);
+  const line = frame.locator('#explicit-ruby');
+  await expect(line).toHaveText('例：漢かん字じ。');
+  await expect(line.locator('ruby > rb')).toHaveText(['漢', '字']);
+  await expect(line.locator('ruby > rt')).toHaveText(['かん', 'じ']);
+  const base = line.locator('rb#ruby-base > strong');
+  await expect(base).toBeVisible();
+  await expect(base).toHaveCSS('color', 'rgb(20, 70, 130)');
+  await base.click();
+  await expect(line).toHaveAttribute('data-selected', 'true');
+  await page.getByRole('button', { name: '在代码中编辑', exact: true }).click();
+  await expect(page.getByLabel('源码选区统计', { exact: true })).toHaveText(`选区 ${paragraph.length} UTF-16 · 1 行`);
+
+  const standalone = source.replace(marker, '独立 XHTML 注音底文😀');
+  await page.getByLabel('选择 XHTML 文件').setInputFiles({
+    name: 'ruby-base.xhtml', mimeType: 'application/xhtml+xml', buffer: Buffer.from(standalone),
+  });
+  await expect(frame.locator('#batch-edit')).toHaveText('独立 XHTML 注音底文😀');
+  await ready(page);
+  await expect(line).toHaveText('例：漢かん字じ。');
+  await expect(base).toBeVisible();
+  expect(await backup(page)).toBe(standalone);
+  await expect(page.locator('.modified')).toHaveCount(0);
+});
+
 test('hidden XHTML content stays in the preview document without being shown', async ({ page }) => {
   const marker = '隐藏属性原文😀';
   const source = [

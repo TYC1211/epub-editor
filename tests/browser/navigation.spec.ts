@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+import JSZip from 'jszip';
 import { chapterOne, chapterTwo, createFixture, navigation, paths } from '../fixtures/book';
 
 test('sidebar directory uses an image label to open the target chapter and anchor', async ({ page }) => {
@@ -76,6 +77,48 @@ test('an accepted xml:id link scrolls to and selects its offscreen chapter targe
   await expect(page.locator('.cm-content')).toContainText('xml:id="second"');
   await expect(page.locator('.modified')).toHaveCount(0);
   await expect(page).toHaveURL(applicationUrl);
+});
+
+test('chapter links reveal literal CDATA text and locate its original XHTML', async ({ page }) => {
+  const literal = '<strong id="literal-example">甲 & 乙😀</strong> &amp;';
+  const paragraph = `<p id="literal"><![CDATA[${literal}]]></p>`;
+  const destination = chapterTwo.replace('第二章的原始文字。', '文字<![CDATA[<注>]]><!--注释-->之后')
+    .replace('</body>', `${'<p>引用之前的正文。</p>'.repeat(40)}\n${paragraph}\n</body>`)
+    .replaceAll('\n', '\r\n');
+  const origin = chapterOne.replace('two.xhtml#second', 'two.xhtml#literal');
+  await page.goto('/');
+  await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'cdata-anchor.epub', mimeType: 'application/epub+zip',
+    buffer: Buffer.from(await createFixture({ [paths.one]: origin, [paths.two]: destination })) });
+  const frame = page.frameLocator('iframe[title="阅读预览"]');
+  const applicationUrl = page.url();
+  await frame.getByRole('link', { name: '前往第二章', exact: true }).click();
+  await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.two);
+  const target = frame.locator('p#literal');
+  await expect(target).toHaveText(literal);
+  await expect(frame.getByText('文字<注>之后', { exact: true })).toHaveCount(1);
+  await expect(frame.locator('#literal-example')).toHaveCount(0);
+  await expect(target).toHaveAttribute('data-selected', 'true');
+  await expect.poll(() => target.evaluate(element => {
+    const rect = element.getBoundingClientRect();
+    return window.scrollY > 0 && rect.top >= 0 && rect.bottom <= window.innerHeight;
+  })).toBe(true);
+  await page.getByRole('button', { name: '在代码中编辑', exact: true }).click();
+  await expect(page.locator('.cm-content')).toBeFocused();
+  await expect(page.getByLabel('源码选区统计', { exact: true })).toHaveText(`选区 ${paragraph.length} UTF-16 · 1 行`);
+  await expect(page).toHaveURL(applicationUrl);
+
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '导出 EPUB', exact: true }).click()]);
+  const exported = await JSZip.loadAsync(await readFile((await download.path())!));
+  expect(await exported.file(paths.two)!.async('uint8array')).toEqual(new TextEncoder().encode(destination));
+
+  await page.getByLabel('选择 XHTML 文件').setInputFiles({ name: 'cdata.xhtml', mimeType: 'application/xhtml+xml', buffer: Buffer.from(destination) });
+  await expect(page.locator('.breadcrumbs strong')).toHaveText('cdata.xhtml');
+  await expect(target).toHaveText(literal);
+  await expect(frame.locator('html')).toHaveAttribute('data-preview-ready', 'true');
+  await expect(frame.locator('#literal-example')).toHaveCount(0);
+  const [backup] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '源码备份', exact: true }).click()]);
+  expect(await readFile((await backup.path())!, 'utf8')).toBe(destination);
+  await expect(page.locator('.modified')).toHaveCount(0);
 });
 
 test('internal navigation renders and locates an anchor inside main', async ({ page }) => {

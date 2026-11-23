@@ -50,7 +50,9 @@ export function buildPreviewReport(chapter: Chapter, context?: PreviewContext): 
   const doc = document.implementation.createHTMLDocument('阅读预览');
   let unsupportedSvgCount = 0;
   function copy(node: Node): Node | null {
-    if (node.nodeType === Node.TEXT_NODE) return doc.createTextNode(node.textContent ?? '');
+    if (node.nodeType === Node.TEXT_NODE || node.nodeType === Node.CDATA_SECTION_NODE) {
+      return doc.createTextNode(node.textContent ?? '');
+    }
     if (node.nodeType !== Node.ELEMENT_NODE) return null;
     const element = node as Element;
     if (element.namespaceURI === 'http://www.w3.org/2000/svg' && element.localName === 'svg') {

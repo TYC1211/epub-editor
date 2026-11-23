@@ -130,6 +130,8 @@
 
 - 阅读预览保留 `data` 中的数量、编号等文字及 `value` 字符串原值，不转换数字、不自动计算或加载网址形值；含标记的段落仍需源码编辑。[数据标记验收](PREVIEW-DATA-LABEL-ACCEPTANCE.md)
 
+- EPUB 和独立 XHTML 的预览按字面显示正文中的 CDATA，包括尖括号和实体拼写。需要修改这类段落时，可从预览定位到源码编辑。[CDATA 显示验收](PREVIEW-CDATA-TEXT-ACCEPTANCE.md)
+
 - 书内样式链接的非空 `type` 需为 CSS 类型，支持大小写、HTTP 空白和参数。非 CSS 类型不加载，也不抢占首选样式集；省略及显式空类型沿用原回退，后者与 WebKit 原生行为存在差异。[类型提示验收](PREVIEW-STYLESHEET-TYPE-ACCEPTANCE.md)
 
 - CSS `image-set()` 和 `-webkit-image-set()` 的字符串候选图片支持书内路径，可用于导入、内嵌和行内样式；保留清晰度与 `type()` 描述，由浏览器选择候选。基础检查报告缺失图片和外部引用。[候选图片验收](PREVIEW-CSS-IMAGE-SET-ACCEPTANCE.md)

@@ -128,6 +128,8 @@ export function buildPreviewReport(chapter: Chapter, context?: PreviewContext): 
         if (value !== null) target.setAttribute(attribute, value);
       }
     }
+    // Keep the first text newline from being swallowed by either HTML parse.
+    if (element.localName === 'pre') target.append(doc.createComment(''));
     for (const child of element.childNodes) {
       const result = copy(child);
       if (result) target.append(result);

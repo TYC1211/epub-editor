@@ -525,6 +525,40 @@ test('EPUB preview retains native inline semantics and locates the enclosing par
   await expect(page.locator('.modified')).toHaveCount(0);
 });
 
+test('preformatted XHTML keeps leading blank lines through EPUB and standalone previews', async ({ page }) => {
+  const marker = '代码示例原文😀';
+  const source = [
+    '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>代码空白</title></head><body>',
+    `<h1 id="start">代码空白</h1><p id="batch-edit">${marker}</p>`,
+    '<pre id="pre-code">',
+    '\t<code>print(&quot;&lt;示例&gt;&quot;)</code>',
+    '</pre>',
+    '<pre id="pre-cdata"><![CDATA[', '', '  <示例> &amp;]]></pre>',
+    '<pre id="pre-reference"><!--注释-->&#10;行首</pre>',
+    '<pre id="pre-inline"><code>&#10;子元素先出现</code></pre>',
+    '<pre id="pre-no-break">没有前导换行</pre>',
+    '</body></html>',
+  ].join('\r\n');
+  const expected = ['\n\tprint("<示例>")\n', '\n\n  <示例> &amp;', '\n行首', '\n子元素先出现', '没有前导换行'];
+  await page.goto('/');
+  await book(page, await createFixture({ [paths.one]: source }), marker);
+  const frame = reading(page);
+  const blocks = frame.locator('pre');
+  await expect(blocks).toHaveCount(expected.length);
+  expect(await blocks.allTextContents()).toEqual(expected);
+  await expect(frame.locator('#pre-code')).toHaveCSS('white-space', 'pre');
+  await expect(frame.locator('#pre-code > code')).toHaveText('print("<示例>")');
+
+  await page.getByLabel('选择 XHTML 文件').setInputFiles({
+    name: 'preformatted.xhtml', mimeType: 'application/xhtml+xml', buffer: Buffer.from(source),
+  });
+  await expect(page.locator('.breadcrumbs strong')).toHaveText('preformatted.xhtml');
+  await ready(page);
+  expect(await blocks.allTextContents()).toEqual(expected);
+  expect(await backup(page)).toBe(source);
+  await expect(page.locator('.modified')).toHaveCount(0);
+});
+
 test('data labels retain visible text and string values without creating resource requests or new edit permissions', async ({ page }) => {
   const marker = '数据标记原文😀', requests: string[] = [];
   page.on('request', request => { if (request.url().includes('data-value.invalid')) requests.push(request.url()); });

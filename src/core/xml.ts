@@ -55,7 +55,7 @@ export function descendants(root: XmlElement, name: string): XmlElement[] {
   return result;
 }
 
-export function rubyBaseText(element: XmlElement): string | undefined {
+function projectXhtmlText(element: XmlElement, separateLines: boolean): string | undefined {
   const XHTML = 'http://www.w3.org/1999/xhtml';
   const parts: string[] = [];
   let previousEnd = 0;
@@ -66,7 +66,13 @@ export function rubyBaseText(element: XmlElement): string | undefined {
       if (ruby && child.namespace === XHTML && ['rt', 'rp', 'rtc'].includes(child.name)) {
         parts.push(element.text.slice(previousEnd, childStart));
         previousEnd = childStart + child.text.length;
-      } else visit(child, childStart);
+        continue;
+      }
+      if (separateLines && child.namespace === XHTML && child.name === 'br') {
+        parts.push(element.text.slice(previousEnd, childStart), ' ');
+        previousEnd = childStart;
+      }
+      visit(child, childStart);
     }
   }
   visit(element, 0);
@@ -75,8 +81,12 @@ export function rubyBaseText(element: XmlElement): string | undefined {
   return parts.join('');
 }
 
+export function rubyBaseText(element: XmlElement): string | undefined {
+  return projectXhtmlText(element, false);
+}
+
 export function xhtmlLabelText(element: XmlElement): string {
   const normalize = (text: string) => text.replace(/\s+/g, ' ').trim();
-  const base = rubyBaseText(element);
-  return (base === undefined ? '' : normalize(base)) || normalize(element.text);
+  const label = projectXhtmlText(element, true);
+  return (label === undefined ? '' : normalize(label)) || normalize(element.text);
 }

@@ -13,6 +13,37 @@ test('sidebar directory uses an image label to open the target chapter and ancho
   await expect(page.frameLocator('iframe').locator('[data-selected]')).toHaveText('第二章 · 保留原文');
 });
 
+test('multiline directory and outline labels keep words separate and locate the original heading', async ({ page }) => {
+  const heading = '<h1 id="second">Chapter Two<br />The Arrival</h1>';
+  const toc = navigation.replace('第二章</a>', 'Chapter Two<br />The Arrival</a>');
+  const chapter = chapterTwo.replace('<h1 id="second">第二章 · 保留原文</h1>', heading);
+  const fixture = await createFixture({ [paths.nav]: toc, [paths.two]: chapter });
+  await page.goto('/');
+  await page.getByLabel('选择 EPUB 文件').setInputFiles({
+    name: 'multiline-headings.epub', mimeType: 'application/epub+zip', buffer: Buffer.from(fixture),
+  });
+  const directory = page.locator('.sidebar').getByRole('navigation', { name: '书籍目录' });
+  const entry = directory.getByRole('button', { name: 'Chapter Two The Arrival', exact: true });
+  await expect(entry).toBeVisible();
+  await entry.click();
+  await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.two);
+
+  const frame = page.frameLocator('iframe[title="阅读预览"]');
+  const target = frame.locator('h1#second');
+  await expect(target).toHaveAttribute('data-selected', 'true');
+  expect(await target.innerText()).toBe('Chapter Two\nThe Arrival');
+  await page.getByRole('button', { name: '章节大纲', exact: true }).click();
+  const outline = page.getByRole('region', { name: '当前章节大纲' });
+  await outline.getByRole('button', { name: 'H1 Chapter Two The Arrival', exact: true }).click();
+  await expect(page.getByLabel('源码选区统计', { exact: true })).toHaveText(`选区 ${heading.length} UTF-16 · 1 行`);
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: '源码备份', exact: true }).click(),
+  ]);
+  expect(await readFile((await download.path())!, 'utf8')).toBe(chapter);
+  await expect(page.locator('.modified')).toHaveCount(0);
+});
+
 test('keyboard navigation tabs between book links and opens the selected chapter', async ({ page }) => {
   const firstLinks = '<p><a href="#start">回到本章标题</a></p><p><a href="https://example.invalid/">外部链接占位</a></p>';
   const chapter = chapterOne.replace('<p><a href="two.xhtml#second">', `${firstLinks}<p><a href="two.xhtml#second">`);

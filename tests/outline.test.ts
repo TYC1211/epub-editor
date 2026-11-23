@@ -29,6 +29,15 @@ it('lists continuous ruby base text without changing the heading target', () => 
 it('excludes foreign namespace headings and non-heading content', () => {
   expect(chapterOutline(parseChapter(source('<h2 xmlns="urn:other">其他命名空间</h2><p>正文</p>'), 0)).headings).toEqual([]);
 });
+
+it('separates real heading line breaks while preserving inline and ruby label rules', () => {
+  const heading = '<h2 id="two-lines">Chap<wbr/>ter Two<br/><br/>The <ruby>港<rtc>p<br/>ort</rtc></ruby><br xmlns="urn:other"/>口<br/></h2>';
+  const chapter = parseChapter(source(heading), 0);
+  const [item] = chapterOutline(chapter).headings;
+  expect(item.label).toBe('Chapter Two The 港口');
+  const target = chapter.nodes.find(node => node.id === item.nodeId)!;
+  expect(chapter.source.slice(target.from, target.to)).toBe(heading);
+});
 it('caps display at 500 headings without changing source', () => {
   const chapter = parseChapter(source('<h2>标题</h2>'.repeat(501)), 0);
   const outline = chapterOutline(chapter);

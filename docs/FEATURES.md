@@ -174,6 +174,8 @@
 
 - 阅读预览保留 `<ruby>`、`<rt>` 和 `<rp>`，也显示旧式 `<rb>` 中明确标记的底文。正文、注音和备用括号由浏览器排版。见 [注音验收](PREVIEW-RUBY-ACCEPTANCE.md)和[显式底文验收](PREVIEW-EXPLICIT-RUBY-BASE-ACCEPTANCE.md)。
 
+- 阅读预览保留 `<rtc>` 注音组，目录和大纲优先采用底文作标题。正文搜索可匹配跨注音组的连续底文，也能分别搜索注音。各浏览器自行排版注音层。见 [注音组验收](PREVIEW-RUBY-ANNOTATION-GROUPS-ACCEPTANCE.md)。
+
 - 阅读预览保留 XHTML 的 `hidden` 属性，由浏览器决定显示状态。见 [隐藏内容验收](PREVIEW-HIDDEN-ACCEPTANCE.md)。
 
 - 左栏显示 EPUB 目录树，支持嵌套分组、折叠与目录锚点跳转；手机可从顶部“书籍目录”打开弹窗。目录树与 spine 阅读顺序分开显示，修改导航源码后目录随之更新，不会自动改写书籍。

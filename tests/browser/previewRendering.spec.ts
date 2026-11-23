@@ -346,6 +346,40 @@ test('explicit ruby bases retain annotated text and authored styles in reading p
   await expect(page.locator('.modified')).toHaveCount(0);
 });
 
+test('ruby annotation groups retain text and nested readings in both previews', async ({ page }) => {
+  const marker = '多层注音原文😀';
+  const source = [
+    '<html xmlns="http://www.w3.org/1999/xhtml" lang="ja"><head><title>多层注音</title>',
+    '<style>ruby > rtc.gloss { color: rgb(20, 70, 130); }</style></head><body>',
+    `<h1 id="start">多层注音</h1><p id="batch-edit">${marker}</p>`,
+    '<p id="layered-ruby">例：<ruby><rb>日</rb><rb>本</rb><rtc><rt>に</rt><rt>ほん</rt></rtc><rtc class="gloss" xml:lang="en">Japan</rtc></ruby>。</p>',
+    '</body></html>',
+  ].join('\r\n');
+  const frame = reading(page);
+  const line = frame.locator('#layered-ruby');
+  const gloss = line.locator('ruby > rtc.gloss');
+  async function expectAnnotations() {
+    await expect(line).toHaveText('例：日本にほんJapan。');
+    await expect(line.locator('ruby > rb')).toHaveText(['日', '本']);
+    await expect(line.locator('ruby > rtc > rt')).toHaveText(['に', 'ほん']);
+    await expect(gloss).toHaveText('Japan');
+    await expect(gloss).toHaveAttribute('lang', 'en');
+  }
+  await page.goto('/');
+  await book(page, await createFixture({ [paths.one]: source }), marker);
+  await expectAnnotations();
+  await expect(gloss).toHaveCSS('color', 'rgb(20, 70, 130)');
+
+  const standalone = source.replace(marker, '独立 XHTML 多层注音😀');
+  await page.getByLabel('选择 XHTML 文件').setInputFiles({
+    name: 'ruby-annotations.xhtml', mimeType: 'application/xhtml+xml', buffer: Buffer.from(standalone),
+  });
+  await expect(frame.locator('#batch-edit')).toHaveText('独立 XHTML 多层注音😀');
+  await ready(page);
+  await expectAnnotations();
+  expect(await backup(page)).toBe(standalone);
+});
+
 test('hidden XHTML content stays in the preview document without being shown', async ({ page }) => {
   const marker = '隐藏属性原文😀';
   const source = [

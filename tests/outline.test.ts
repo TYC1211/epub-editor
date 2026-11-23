@@ -13,11 +13,12 @@ it('lists heading levels, decoded inline text, empty and duplicate labels with e
 
 it('lists continuous ruby base text without changing the heading target', () => {
   const annotated = '<h2 id="ruby-title">前 <ruby>日<rp>（</rp><rt>に</rt><rp>）</rp>本<rt>ほん</rt></ruby> &amp; 後</h2>';
+  const layered = '<h3>前 <ruby><rb>日</rb><rb>本</rb><rtc><rt>に</rt><rt>ほん</rt></rtc><rtc>Japan</rtc></ruby> &amp; 後</h3>';
   const ordinary = '<h3>普通 &amp; <em>标题</em></h3>';
-  const original = source(`${annotated}${ordinary}`);
+  const original = source(`${annotated}${layered}${ordinary}`);
   const chapter = parseChapter(original, 3);
   const outline = chapterOutline(chapter);
-  expect(outline.headings.map(({ level, label }) => [level, label])).toEqual([[2, '前 日本 & 後'], [3, '普通 & 标题']]);
+  expect(outline.headings.map(({ level, label }) => [level, label])).toEqual([[2, '前 日本 & 後'], [3, '前 日本 & 後'], [3, '普通 & 标题']]);
   const target = chapter.nodes.find(node => node.id === outline.headings[0].nodeId)!;
   const from = original.indexOf(annotated);
   expect(target).toMatchObject({ from, to: from + annotated.length });

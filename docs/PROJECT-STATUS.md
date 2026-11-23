@@ -4,6 +4,8 @@
 
 ## 当前结论
 
+第一百一十四轮保留 `rtc` 注音组的文字与结构。目录和大纲优先使用底文，搜索可分别匹配连续底文与各组注音。构建、83 项相关单元和三引擎 21 项浏览器专项通过。见 [第一百一十四轮](PREVIEW-RUBY-ANNOTATION-GROUPS-ACCEPTANCE.md)。
+
 第一百一十三轮补齐旧式 `rb` 注音底文的预览显示。已核对 EPUB 作者样式、从底文定位源码和独立 XHTML 的 CRLF 备份。构建、78 项相关单元和三引擎 18 项浏览器专项通过。见 [第一百一十三轮](PREVIEW-EXPLICIT-RUBY-BASE-ACCEPTANCE.md)。
 
 第一百一十二轮恢复 EPUB 与独立 XHTML 中 `pre` 代码块的开头空行。三引擎核对普通文本、CDATA、换行字符引用和独立 XHTML 的 CRLF 源码备份。构建、70 项相关单元和 21 项浏览器专项通过。见 [第一百一十二轮](PREVIEW-PREFORMATTED-NEWLINE-ACCEPTANCE.md)。

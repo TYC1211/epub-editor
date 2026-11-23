@@ -63,7 +63,7 @@ export function rubyBaseText(element: XmlElement): string | undefined {
     const ruby = node.namespace === XHTML && node.name === 'ruby';
     for (const child of node.children) {
       const childStart = start + child.textOffsetInParent;
-      if (ruby && child.namespace === XHTML && (child.name === 'rt' || child.name === 'rp')) {
+      if (ruby && child.namespace === XHTML && ['rt', 'rp', 'rtc'].includes(child.name)) {
         parts.push(element.text.slice(previousEnd, childStart));
         previousEnd = childStart + child.text.length;
       } else visit(child, childStart);

@@ -21,6 +21,18 @@ it('finds continuous ruby base text and preserves annotation and source matches'
   expect(searchText(files, '前').hits).toEqual(base);
   expect(searchText(files, '<rt>ほん</rt>', false, true).hits[0].text).toBe(source);
 });
+it('finds continuous base text and separate ruby annotation groups in the same source block', () => {
+  const paragraph = '<p>前<ruby><rb>日</rb><rb>本</rb><rtc><rt>に</rt><rt>ほん</rt></rtc><rtc>Japan</rtc></ruby>后 &amp; 末</p>';
+  const source = book(paragraph);
+  const files = [{ path: 'a.xhtml', source }];
+  const base = searchText(files, '前日本后 & 末').hits;
+  expect(base).toHaveLength(1);
+  expect(source.slice(base[0].from, base[0].to)).toBe(paragraph);
+  expect(base[0].text).toBe('前日本后 & 末');
+  for (const annotation of ['にほん', 'Japan']) {
+    expect(searchText(files, annotation).hits).toEqual([{ ...base[0], text: '前日本にほんJapan后 & 末' }]);
+  }
+});
 it('distinguishes repeated paragraphs and avoids counting nested list blocks twice', () => {
   const source = book('<p>相同</p><p>相同</p><li><p>相同</p></li>');
   const result = searchText([{ path: 'a', source }], '相同');

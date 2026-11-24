@@ -168,6 +168,8 @@
 
 - 阅读预览中可按 Tab 移动到书内链接，焦点显示描边，按 Enter 打开目标章节或锚点。外部链接只显示内容。见 [链接键盘操作验收](PREVIEW-LINK-KEYBOARD-ACCEPTANCE.md)。
 
+- 在 EPUB 阅读预览内按 Enter 跳到本章锚点后，Tab 从目标处继续。只有原链接仍有焦点时才会移交焦点。见 [章内链接焦点验收](PREVIEW-SAME-CHAPTER-LINK-FOCUS-ACCEPTANCE.md)。
+
 - 带空片段的 `#` 或 `章节.xhtml#` 从章首打开。普通链接和文件切换继续恢复章节上次的阅读位置。见 [空片段跳转验收](PREVIEW-EMPTY-FRAGMENT-ACCEPTANCE.md)。
 
 - XHTML `<aside>` 内的脚注按章内区块显示。已有正文引用和脚注返回链接可双向定位，文字和标记保留在原源码中。见 [脚注验收](PREVIEW-FOOTNOTE-ACCEPTANCE.md)。

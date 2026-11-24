@@ -3,11 +3,11 @@ import type { ReadingAnchor } from '../core/readingPosition';
 import { createPreviewDocument, readCapturedPreviewPosition, readPreviewEvent, type PreviewDocument, type PreviewSettings } from '../core/previewBridge';
 
 interface Props { html: string; selected: string | null; onSelect: (id: string) => boolean;
-  onNavigate?: (href: string) => void; fragment?: string; navigationKey?: number;
+  onNavigate?: (href: string, focusRequest?: number) => void; fragment?: string; navigationKey?: number; navigationFocus?: number;
   initialScroll?: number; onScroll?: (position: number) => void; zoom?: number;
   locateRequest?: { key: number; id: string } | null }
 
-export default function ReadingPreview({ html, selected, onSelect, onNavigate, fragment, navigationKey, initialScroll = 0, onScroll, zoom = 100, locateRequest }: Props) {
+export default function ReadingPreview({ html, selected, onSelect, onNavigate, fragment, navigationKey, navigationFocus, initialScroll = 0, onScroll, zoom = 100, locateRequest }: Props) {
   const frame = useRef<HTMLIFrameElement>(null);
   const key = navigationKey ?? 0;
   const navigation = fragment === '' ? `${key}#` : `${key}:${fragment ?? ''}`;
@@ -108,7 +108,7 @@ export default function ReadingPreview({ html, selected, onSelect, onNavigate, f
         // acceptance must not locate it again after subsequent manual scrolling.
         // Rejected clicks (for example during pending editing) stay unchanged.
         if (callbacks.current.onSelect(message.id)) send({ type: 'select', id: message.id, locate: false });
-      } else if (message.type === 'navigate') callbacks.current.onNavigate?.(message.href);
+      } else if (message.type === 'navigate') callbacks.current.onNavigate?.(message.href, message.focusRequest);
     };
     window.addEventListener('message', receive);
     return () => window.removeEventListener('message', receive);
@@ -132,7 +132,7 @@ export default function ReadingPreview({ html, selected, onSelect, onNavigate, f
     locatedRequest.current = locateRequest.key;
     send({ type: 'locate-selection', id: locateRequest.id });
   }, [locateRequest, readyChannel, document]);
-  useEffect(() => { send({ type: 'locate', fragment, navigation }); }, [fragment, navigation]);
+  useEffect(() => { send({ type: 'locate', fragment, navigation, focusRequest: navigationFocus }); }, [fragment, navigation, navigationFocus]);
   useLayoutEffect(() => {
     // The bridge can apply zoom before its first position report reaches us.
     send({ type: 'zoom', zoom });

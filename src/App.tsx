@@ -76,7 +76,7 @@ export default function App() {
   const [bookFileListKey, setBookFileListKey] = useState(0);
   const [lastChapter, setLastChapter] = useState('');
   const [fragment, setFragment] = useState<string>();
-  const [navigationKey, setNavigationKey] = useState(0);
+  const [navigation, setNavigation] = useState<{ key: number; focusRequest?: number }>({ key: 0 });
   const [busy, setBusy] = useState(false);
   const [issues, setIssues] = useState<BookIssue[] | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -774,10 +774,12 @@ export default function App() {
     finally { setBusy(false); }
   }
 
-  function switchFile(path: string, targetFragment?: string) {
+  function switchFile(path: string, targetFragment?: string, focusRequest?: number) {
     if (!book || busy || composing || editor.current?.view.compositionStarted) return;
     if (edit) { setNotice('请先完成或取消当前文字编辑，再切换文件。'); return; }
-    if (path === filename) { setFragment(targetFragment); setNavigationKey(key => key + 1); return; }
+    if (path === filename) {
+      setFragment(targetFragment); setNavigation(current => ({ key: current.key + 1, focusRequest })); return;
+    }
     try {
       const text = bookText(book, path);
       previewGeneration.current++;
@@ -801,12 +803,12 @@ export default function App() {
     setSearchTarget(null); switchFile(target.path); setMobileView('reading');
   }
 
-  function navigateBook(href: string) {
+  function navigateBook(href: string, focusRequest?: number) {
     if (!book) return;
     try {
       const ref = resolveBookReference(isCss ? lastChapter : filename, href);
       if (ref && book.manifest.some(item => item.path === ref.path && item.mediaType === 'application/xhtml+xml')) {
-        switchFile(ref.path, ref.fragment);
+        switchFile(ref.path, ref.fragment, focusRequest);
       } else setNotice('此链接无法作为 XHTML 章节打开。');
     } catch { setNotice('链接路径不规范，未执行跳转。'); }
   }
@@ -1099,7 +1101,7 @@ export default function App() {
               <span>此预览有 {preview.unsupportedSvgCount} 处内嵌 SVG 暂不显示；原文件与导出内容仍保留。</span>
               {!synced && <small>这是上一次有效预览的说明，当前源码尚未同步。</small>}
             </div>}
-            {preview ? <ReadingPreview key={`${currentPreviewGeneration}:${isCss ? lastChapter : filename}`} html={preview.html} zoom={readingZoom} selected={selected} onSelect={id => selectNode(id)} onNavigate={navigateBook} fragment={fragment} navigationKey={navigationKey}
+            {preview ? <ReadingPreview key={`${currentPreviewGeneration}:${isCss ? lastChapter : filename}`} html={preview.html} zoom={readingZoom} selected={selected} onSelect={id => selectNode(id)} onNavigate={navigateBook} fragment={fragment} navigationKey={navigation.key} navigationFocus={navigation.focusRequest}
               initialScroll={readingScroll} locateRequest={readingLocationCurrent} onScroll={position => {
                 if (previewGeneration.current !== currentPreviewGeneration) return;
                 setReadingScroll(position); readingPositions.current.set(isCss ? lastChapter : filename, position);

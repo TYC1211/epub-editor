@@ -141,6 +141,14 @@ it('allows only mapped node ids and sanitized book links, never edit messages', 
     expect(read(typeof data === 'object' && data ? { ...data, channel: document.channel } : data)).toBeNull();
   }
 });
+it('accepts an optional positive integer focus request on a current book link', () => {
+  const jump = { type: 'navigate', channel: document.channel, href: 'next.xhtml#top' };
+  expect(read({ ...jump, focusRequest: 1 })?.type).toBe('navigate');
+  expect(read({ ...jump, channel: 'old-load', focusRequest: 1 })).toBeNull();
+  for (const focusRequest of [0, -1, 0.5, '1', null, Number.MAX_SAFE_INTEGER + 1]) {
+    expect(read({ ...jump, focusRequest })).toBeNull();
+  }
+});
 it.each([-1, 10_000_001, 0.5, Infinity, NaN, '850', undefined])('rejects invalid scroll data: %s', scroll => {
   expect(read({ ...position, scroll })).toBeNull();
 });

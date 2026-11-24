@@ -17,7 +17,7 @@ type PreviewPayload =
   { type: 'position'; scroll: number; anchor: ReadingAnchor | null } |
   { type: 'select'; id: string; navigation?: string } |
   { type: 'fragment-applied'; navigation: string } |
-  { type: 'navigate'; href: string };
+  { type: 'navigate'; href: string; focusRequest?: number };
 export type PreviewEvent = PreviewPayload & { channel: string };
 export interface PreviewDocument { html: string; channel: string; nodes: Set<string>; links: Set<string> }
 export interface PreviewPosition { scroll: number; anchor: ReadingAnchor | null }
@@ -37,7 +37,8 @@ export function readPreviewEvent(event: Pick<MessageEvent, 'source' | 'origin' |
   if (data.type === 'select' && text(data.id, 128) && document.nodes.has(data.id) &&
     (data.navigation === undefined || text(data.navigation, 8192))) return data as PreviewEvent;
   if (data.type === 'fragment-applied' && text(data.navigation, 8192)) return data as PreviewEvent;
-  if (data.type === 'navigate' && text(data.href) && document.links.has(data.href)) return data as PreviewEvent;
+  if (data.type === 'navigate' && text(data.href) && document.links.has(data.href) &&
+    (data.focusRequest === undefined || (Number.isSafeInteger(data.focusRequest) && data.focusRequest > 0))) return data as PreviewEvent;
   return null;
 }
 
@@ -72,6 +73,8 @@ function runPreviewBridge(resolveAnchor: typeof resolveReadingAnchor, channel: s
   let appliedNavigation: string | null = null;
   let selectedId: string | null = null;
   let positionFrame = 0;
+  let focusKey = 0;
+  let keyboardLink: { key: number; element: HTMLAnchorElement } | null = null;
   const send = (event: PreviewPayload | { type: 'captured-position'; request: string; position: CapturedPreviewPosition | null }) =>
     window.parent.postMessage({ ...event, channel }, parentOrigin);
   const blocks = () => [...document.querySelectorAll<HTMLElement>('[data-locatable]')]
@@ -109,11 +112,24 @@ function runPreviewBridge(resolveAnchor: typeof resolveReadingAnchor, channel: s
       if (rect.top < 16 || rect.bottom > window.innerHeight - 16) target.scrollIntoView({ block: 'center' });
     }
   }
-  function locateFragment(fragment: string | undefined, navigation: string) {
+  function locateFragment(fragment: string | undefined, navigation: string, focusRequest?: number) {
+    // Only the originating, still-focused link can hand off focus in this frame.
+    const origin = keyboardLink?.key === focusRequest ? keyboardLink : null;
+    if (origin) keyboardLink = null;
     if (fragment === undefined || appliedNavigation === navigation) return;
     const element = fragment === '' ? document.documentElement : document.getElementById(fragment);
     if (!element) return;
     appliedNavigation = navigation;
+    if (origin && document.hasFocus() && document.activeElement === origin.element) {
+      const temporary = !element.hasAttribute('tabindex');
+      if (temporary) element.tabIndex = -1;
+      element.focus({ preventScroll: true });
+      if (temporary) {
+        const restore = () => element.removeAttribute('tabindex');
+        if (document.activeElement === element) element.addEventListener('blur', restore, { once: true });
+        else restore();
+      }
+    }
     if (element === document.documentElement || element === document.body) {
       window.scrollTo({ top: 0, behavior: 'instant' });
       send({ type: 'fragment-applied', navigation });
@@ -158,7 +174,7 @@ function runPreviewBridge(resolveAnchor: typeof resolveReadingAnchor, channel: s
       }
     } else if (command.type === 'locate') {
       if (pending) { pending.fragment = command.fragment; pending.navigation = command.navigation; }
-      if (initialized) { locateFragment(command.fragment, command.navigation); reportPosition(); }
+      if (initialized) { locateFragment(command.fragment, command.navigation, command.focusRequest); reportPosition(); }
     }
   });
   document.addEventListener('click', event => {
@@ -166,7 +182,7 @@ function runPreviewBridge(resolveAnchor: typeof resolveReadingAnchor, channel: s
     const target = event.target instanceof Element ? event.target : null;
     if (target?.closest('[data-preview-notice]')) return;
     const link = target?.closest<HTMLElement>('a[data-book-href]');
-    if (link?.dataset.bookHref) { send({ type: 'navigate', href: link.dataset.bookHref }); return; }
+    if (link?.dataset.bookHref) { keyboardLink = null; send({ type: 'navigate', href: link.dataset.bookHref }); return; }
     const block = target?.closest<HTMLElement>('[data-locatable]');
     if (block?.dataset.sourceNode) send({ type: 'select', id: block.dataset.sourceNode });
   });
@@ -176,7 +192,8 @@ function runPreviewBridge(resolveAnchor: typeof resolveReadingAnchor, channel: s
     const link = event.target;
     if (!(link instanceof HTMLAnchorElement) || !link.dataset.bookHref) return;
     event.preventDefault();
-    send({ type: 'navigate', href: link.dataset.bookHref });
+    keyboardLink = { key: ++focusKey, element: link };
+    send({ type: 'navigate', href: link.dataset.bookHref, focusRequest: keyboardLink.key });
   });
   window.addEventListener('scroll', () => {
     if (!initialized || positionFrame) return;

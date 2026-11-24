@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import { chapterOne, createFixture, paths } from '../fixtures/book';
 
 test('chapter outline locates headings and updates after heading text changes', async ({ page }) => {
   await page.goto('/');
@@ -33,6 +35,41 @@ test('the outline shows ruby base text and locates the annotated heading', async
   await expect(target).toHaveAttribute('data-selected', 'true');
   await expect(target.locator('rt')).toHaveText(['に', 'ほん']);
   await expect(page.getByLabel('源码选区统计', { exact: true })).toHaveText(`选区 ${heading.length} UTF-16 · 1 行`);
+});
+
+test('image-only headings use alternative text and locate the original XHTML', async ({ page }) => {
+  const heading = '<h2 id="image-heading"><img src="../Images/pixel.png" alt="图版 &amp; 导读" width="24" height="24" /></h2>';
+  const source = chapterOne.replace('</body>', `${heading}</body>`).replaceAll('\n', '\r\n');
+  await page.goto('/');
+  await page.getByLabel('选择 EPUB 文件').setInputFiles({
+    name: 'image-heading.epub', mimeType: 'application/epub+zip',
+    buffer: Buffer.from(await createFixture({ [paths.one]: source })),
+  });
+  await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.one);
+  await page.getByRole('button', { name: '章节大纲', exact: true }).click();
+  const outline = page.getByRole('region', { name: '当前章节大纲' });
+  const frame = page.frameLocator('iframe[title="阅读预览"]');
+  const target = frame.locator('h2#image-heading');
+  const entry = outline.getByRole('button', { name: 'H2 图版 & 导读', exact: true });
+  await expect(entry).toBeEnabled();
+  await entry.click();
+  await expect(target).toHaveAttribute('data-selected', 'true');
+  await expect(target.getByRole('img', { name: '图版 & 导读', exact: true })).toBeVisible();
+  await expect(page.getByLabel('源码选区统计', { exact: true })).toHaveText(`选区 ${heading.length} UTF-16 · 1 行`);
+
+  const standalone = source.replace('导读', '索引');
+  await page.getByLabel('选择 XHTML 文件').setInputFiles({
+    name: 'image-heading.xhtml', mimeType: 'application/xhtml+xml', buffer: Buffer.from(standalone),
+  });
+  await expect(page.locator('.breadcrumbs strong')).toHaveText('image-heading.xhtml');
+  await outline.getByRole('button', { name: 'H2 图版 & 索引', exact: true }).click();
+  await expect(target).toHaveAttribute('data-selected', 'true');
+  await expect(target.locator('img')).toHaveCount(0);
+  await expect(page.getByLabel('源码选区统计', { exact: true })).toHaveText(`选区 ${heading.length} UTF-16 · 1 行`);
+  const [download] = await Promise.all([
+    page.waitForEvent('download'), page.getByRole('button', { name: '源码备份', exact: true }).click(),
+  ]);
+  expect(await readFile((await download.path())!, 'utf8')).toBe(standalone);
 });
 
 test('mobile outline supports standalone XHTML and disables stale preview navigation', async ({ page }) => {

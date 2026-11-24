@@ -9,11 +9,7 @@ const is = (element: XmlElement, name: string) => element.namespace === XHTML &&
 const normalizeLabel = (value = '') => value.replace(/\s+/g, ' ').trim();
 
 function tocLabel(node: XmlElement): string {
-  const text = xhtmlLabelText(node);
-  if (text) return text;
-  const images = descendants(node, 'img').filter(image => image.namespace === XHTML);
-  const alternatives = images.map(image => normalizeLabel(image.attributes.alt) || normalizeLabel(image.attributes.title));
-  return alternatives.filter(Boolean).join(' ') || normalizeLabel(node.attributes.title);
+  return xhtmlLabelText(node, { imageTitleFallback: true }) || normalizeLabel(node.attributes.title);
 }
 
 export function readNavigation(book: BookProject): TocReport {

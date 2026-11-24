@@ -44,3 +44,16 @@ it('caps display at 500 headings without changing source', () => {
   expect(outline.headings).toHaveLength(500); expect(outline.truncated).toBe(true);
   expect(chapter.source).toContain('<h2>标题</h2>'.repeat(501));
 });
+
+it('uses image alternative text for image-only headings while retaining existing text labels', () => {
+  const imageHeading = '<h2 id="plates"><span><img src="one.png" alt="  图版 &amp;   导读  " /></span><img src="two.png" alt="附图" /></h2>';
+  const chapter = parseChapter(source([
+    imageHeading,
+    '<h3>普通标题<img src="one.png" alt="图像说明" /></h3>',
+    '<h4><img src="one.png" alt="" title="装饰图像" /><img xmlns="urn:other" alt="外部图像" /></h4>',
+  ].join('')), 0);
+  const { headings } = chapterOutline(chapter);
+  expect(headings.map(({ label }) => label)).toEqual(['图版 & 导读 附图', '普通标题', '空标题']);
+  const target = chapter.nodes.find(node => node.id === headings[0].nodeId)!;
+  expect(chapter.source.slice(target.from, target.to)).toBe(imageHeading);
+});

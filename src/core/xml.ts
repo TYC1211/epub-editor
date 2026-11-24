@@ -1,5 +1,7 @@
 import { SaxesParser } from 'saxes';
 
+const XHTML = 'http://www.w3.org/1999/xhtml';
+
 export interface XmlElement {
   name: string;
   namespace: string;
@@ -56,7 +58,6 @@ export function descendants(root: XmlElement, name: string): XmlElement[] {
 }
 
 function projectXhtmlText(element: XmlElement, separateLines: boolean): string | undefined {
-  const XHTML = 'http://www.w3.org/1999/xhtml';
   const parts: string[] = [];
   let previousEnd = 0;
   function visit(node: XmlElement, start: number) {
@@ -85,8 +86,14 @@ export function rubyBaseText(element: XmlElement): string | undefined {
   return projectXhtmlText(element, false);
 }
 
-export function xhtmlLabelText(element: XmlElement): string {
-  const normalize = (text: string) => text.replace(/\s+/g, ' ').trim();
+export function xhtmlLabelText(element: XmlElement, { imageTitleFallback = false } = {}): string {
+  const normalize = (text = '') => text.replace(/\s+/g, ' ').trim();
   const label = projectXhtmlText(element, true);
-  return (label === undefined ? '' : normalize(label)) || normalize(element.text);
+  const text = normalize(label) || normalize(element.text);
+  if (text) return text;
+  return descendants(element, 'img')
+    .filter(image => image.namespace === XHTML)
+    .map(image => normalize(image.attributes.alt) || (imageTitleFallback ? normalize(image.attributes.title) : ''))
+    .filter(Boolean)
+    .join(' ');
 }

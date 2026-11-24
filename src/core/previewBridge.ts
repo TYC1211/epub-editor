@@ -71,6 +71,8 @@ function runPreviewBridge(resolveAnchor: typeof resolveReadingAnchor, channel: s
   let initialized = false;
   let pending: PreviewSettings | null = null;
   let appliedNavigation: string | null = null;
+  let appliedFragment: HTMLElement | null = null;
+  let deferredFragmentFocus: HTMLElement | null = null;
   let selectedId: string | null = null;
   let positionFrame = 0;
   let focusKey = 0;
@@ -112,24 +114,33 @@ function runPreviewBridge(resolveAnchor: typeof resolveReadingAnchor, channel: s
       if (rect.top < 16 || rect.bottom > window.innerHeight - 16) target.scrollIntoView({ block: 'center' });
     }
   }
+  function focusFragment(element: HTMLElement) {
+    if (document.activeElement === element) return true;
+    const temporary = !element.hasAttribute('tabindex');
+    if (temporary) element.tabIndex = -1;
+    element.focus({ preventScroll: true });
+    const focused = document.activeElement === element;
+    if (temporary) {
+      const restore = () => element.removeAttribute('tabindex');
+      if (focused) element.addEventListener('blur', restore, { once: true });
+      else restore();
+    }
+    return focused;
+  }
+  const atFrameStart = () => document.hasFocus() && (document.activeElement === document.body || document.activeElement === document.documentElement);
   function locateFragment(fragment: string | undefined, navigation: string, focusRequest?: number) {
     // Only the originating, still-focused link can hand off focus in this frame.
     const origin = keyboardLink?.key === focusRequest ? keyboardLink : null;
     if (origin) keyboardLink = null;
-    if (fragment === undefined || appliedNavigation === navigation) return;
+    if (appliedNavigation === navigation) return;
+    appliedFragment = null;
+    deferredFragmentFocus = null;
+    if (fragment === undefined) return;
     const element = fragment === '' ? document.documentElement : document.getElementById(fragment);
     if (!element) return;
     appliedNavigation = navigation;
-    if (origin && document.hasFocus() && document.activeElement === origin.element) {
-      const temporary = !element.hasAttribute('tabindex');
-      if (temporary) element.tabIndex = -1;
-      element.focus({ preventScroll: true });
-      if (temporary) {
-        const restore = () => element.removeAttribute('tabindex');
-        if (document.activeElement === element) element.addEventListener('blur', restore, { once: true });
-        else restore();
-      }
-    }
+    appliedFragment = element;
+    if (origin && document.hasFocus() && document.activeElement === origin.element) focusFragment(element);
     if (element === document.documentElement || element === document.body) {
       window.scrollTo({ top: 0, behavior: 'instant' });
       send({ type: 'fragment-applied', navigation });
@@ -175,6 +186,11 @@ function runPreviewBridge(resolveAnchor: typeof resolveReadingAnchor, channel: s
     } else if (command.type === 'locate') {
       if (pending) { pending.fragment = command.fragment; pending.navigation = command.navigation; }
       if (initialized) { locateFragment(command.fragment, command.navigation, command.focusRequest); reportPosition(); }
+    } else if (command.type === 'focus-fragment' && initialized && appliedFragment && command.navigation === appliedNavigation) {
+      // A user who has advanced into or left the frame keeps the new focus.
+      const element = appliedFragment;
+      appliedFragment = null;
+      if (atFrameStart() && !focusFragment(element) && element.getClientRects().length) deferredFragmentFocus = element;
     }
   });
   document.addEventListener('click', event => {
@@ -187,6 +203,13 @@ function runPreviewBridge(resolveAnchor: typeof resolveReadingAnchor, channel: s
     if (block?.dataset.sourceNode) send({ type: 'select', id: block.dataset.sourceNode });
   });
   document.addEventListener('keydown', event => {
+    if (deferredFragmentFocus && event.key === 'Tab' && event.isTrusted && !event.defaultPrevented && !event.isComposing &&
+      !event.repeat && !event.altKey && !event.ctrlKey && !event.metaKey) {
+      const element = deferredFragmentFocus;
+      deferredFragmentFocus = null;
+      // Some engines accept the anchor focus only during real keyboard input.
+      if (atFrameStart()) focusFragment(element);
+    }
     if (event.key !== 'Enter' || event.defaultPrevented || event.isComposing || event.repeat ||
       event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.getModifierState('AltGraph')) return;
     const link = event.target;
@@ -195,6 +218,11 @@ function runPreviewBridge(resolveAnchor: typeof resolveReadingAnchor, channel: s
     keyboardLink = { key: ++focusKey, element: link };
     send({ type: 'navigate', href: link.dataset.bookHref, focusRequest: keyboardLink.key });
   });
+  const clearDeferredFocus = () => { deferredFragmentFocus = null; };
+  const cancelFragmentFocus = () => { appliedFragment = null; clearDeferredFocus(); };
+  document.addEventListener('pointerdown', cancelFragmentFocus);
+  document.addEventListener('focusin', clearDeferredFocus);
+  window.addEventListener('blur', cancelFragmentFocus);
   window.addEventListener('scroll', () => {
     if (!initialized || positionFrame) return;
     positionFrame = window.requestAnimationFrame(() => { positionFrame = 0; reportPosition(); });

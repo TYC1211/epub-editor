@@ -4,17 +4,20 @@ import { createPreviewDocument, readCapturedPreviewPosition, readPreviewEvent, t
 
 interface Props { html: string; selected: string | null; onSelect: (id: string) => boolean;
   onNavigate?: (href: string, focusRequest?: number) => void; fragment?: string; navigationKey?: number; navigationFocus?: number;
+  claimChapterAnchorFocus?: () => boolean;
   initialScroll?: number; onScroll?: (position: number) => void; zoom?: number;
   locateRequest?: { key: number; id: string } | null }
 
-export default function ReadingPreview({ html, selected, onSelect, onNavigate, fragment, navigationKey, navigationFocus, initialScroll = 0, onScroll, zoom = 100, locateRequest }: Props) {
+export default function ReadingPreview({ html, selected, onSelect, onNavigate, fragment, navigationKey, navigationFocus,
+  claimChapterAnchorFocus, initialScroll = 0, onScroll, zoom = 100, locateRequest }: Props) {
   const frame = useRef<HTMLIFrameElement>(null);
   const key = navigationKey ?? 0;
   const navigation = fragment === '' ? `${key}#` : `${key}:${fragment ?? ''}`;
-  const callbacks = useRef({ selected, onSelect, onNavigate, fragment, navigation, onScroll, zoom });
+  const callbacks = useRef({ selected, onSelect, onNavigate, fragment, navigation, onScroll, zoom, claimChapterAnchorFocus });
   const [prepared, setPrepared] = useState<{ input: string; document: PreviewDocument } | null>(null);
   const document = prepared?.input === html ? prepared.document : null;
   const [readyChannel, setReadyChannel] = useState<string | null>(null);
+  const [anchorAcknowledgement, setAnchorAcknowledgement] = useState<{ channel: string; navigation: string } | null>(null);
   const scroll = useRef(initialScroll);
   const anchor = useRef<ReadingAnchor | null>(null);
   const appliedNavigation = useRef<string | null>(null);
@@ -23,7 +26,7 @@ export default function ReadingPreview({ html, selected, onSelect, onNavigate, f
   const pendingSelection = useRef<string | null>(null);
   const locatedRequest = useRef<number | null>(null);
   const captureSequence = useRef(0);
-  callbacks.current = { selected, onSelect, onNavigate, fragment, navigation, onScroll, zoom };
+  callbacks.current = { selected, onSelect, onNavigate, fragment, navigation, onScroll, zoom, claimChapterAnchorFocus };
   // DOMParser may reenter window message handlers. Never prepare a document during
   // render; retire the previous load's listener before parsing the next one.
   useLayoutEffect(() => {
@@ -89,6 +92,7 @@ export default function ReadingPreview({ html, selected, onSelect, onNavigate, f
     const recordNavigation = (navigation: string) => {
       if (navigation !== callbacks.current.navigation) return false;
       appliedNavigation.current = navigation;
+      if (callbacks.current.claimChapterAnchorFocus) setAnchorAcknowledgement({ channel: document.channel, navigation });
       return true;
     };
     const receive = (event: MessageEvent) => {
@@ -108,7 +112,10 @@ export default function ReadingPreview({ html, selected, onSelect, onNavigate, f
         // acceptance must not locate it again after subsequent manual scrolling.
         // Rejected clicks (for example during pending editing) stay unchanged.
         if (callbacks.current.onSelect(message.id)) send({ type: 'select', id: message.id, locate: false });
-      } else if (message.type === 'navigate') callbacks.current.onNavigate?.(message.href, message.focusRequest);
+      } else if (message.type === 'navigate') {
+        const fromFocusedFrame = window.document.hasFocus() && window.document.activeElement === frame.current;
+        callbacks.current.onNavigate?.(message.href, fromFocusedFrame ? message.focusRequest : undefined);
+      }
     };
     window.addEventListener('message', receive);
     return () => window.removeEventListener('message', receive);
@@ -133,6 +140,13 @@ export default function ReadingPreview({ html, selected, onSelect, onNavigate, f
     send({ type: 'locate-selection', id: locateRequest.id });
   }, [locateRequest, readyChannel, document]);
   useEffect(() => { send({ type: 'locate', fragment, navigation, focusRequest: navigationFocus }); }, [fragment, navigation, navigationFocus]);
+  useEffect(() => {
+    const target = frame.current;
+    if (!document || !target || loading.current || readyChannel !== document.channel ||
+      anchorAcknowledgement?.channel !== document.channel || anchorAcknowledgement.navigation !== navigation || !claimChapterAnchorFocus?.()) return;
+    target.focus({ preventScroll: true });
+    if (window.document.activeElement === target) send({ type: 'focus-fragment', navigation });
+  }, [anchorAcknowledgement, claimChapterAnchorFocus, document, navigation, readyChannel]);
   useLayoutEffect(() => {
     // The bridge can apply zoom before its first position report reaches us.
     send({ type: 'zoom', zoom });

@@ -48,7 +48,8 @@ function bridgeFixture(readyState = 'complete') {
   runInNewContext(previewBridgeScript('test-channel', 'https://editor.example'), { window, document });
   const send = (command: object) => handlers.get('message')!({ source: parent, origin: 'https://editor.example', data: { channel: 'test-channel', ...command } });
   const settings: PreviewSettings = { selected: 'node-0', scroll: 850, anchor: null, zoom: 100, navigation: '0:', appliedNavigation: null };
-  return { window, document, elements, located, messages, settings, send, load: () => { document.readyState = 'complete'; handlers.get('load')!(); } };
+  return { window, document, elements, located, messages, settings, send, pointerDown: () => handlers.get('pointerdown')!(),
+    load: () => { document.readyState = 'complete'; handlers.get('load')!(); } };
 }
 
 it('duplicate selection after initialization does not override the restored position', () => {
@@ -97,6 +98,36 @@ it('an explicit empty fragment scrolls to the start once and preserves selection
   bridge.send({ type: 'locate', navigation: '1:' });
   bridge.send({ type: 'locate', fragment: '', navigation: '1#' });
   expect(bridge.window.scrollY).toBe(850);
+});
+
+it('hands focus to the applied fragment once, without scrolling or reusing a cleared target', () => {
+  const bridge = bridgeFixture();
+  const body = {};
+  const document = Object.assign(bridge.document, { body, activeElement: body, hasFocus: () => true });
+  const target = Object.assign(bridge.elements[1], {
+    hasAttribute: () => true,
+    focus: () => { document.activeElement = target; },
+  });
+  bridge.send({ type: 'init', settings: bridge.settings });
+  bridge.send({ type: 'locate', fragment: 'block-1', navigation: '1:block-1' });
+  bridge.send({ type: 'focus-fragment', navigation: '0:block-1' });
+  expect(document.activeElement).toBe(body);
+  bridge.send({ type: 'locate', navigation: '2:' });
+  bridge.send({ type: 'focus-fragment', navigation: '1:block-1' });
+  expect(document.activeElement).toBe(body);
+
+  bridge.send({ type: 'locate', fragment: 'block-1', navigation: '3:block-1' });
+  bridge.pointerDown();
+  bridge.send({ type: 'focus-fragment', navigation: '3:block-1' });
+  expect(document.activeElement).toBe(body);
+  bridge.send({ type: 'locate', fragment: 'block-1', navigation: '4:block-1' });
+  bridge.window.scrollTo(0, 850);
+  bridge.send({ type: 'focus-fragment', navigation: '4:block-1' });
+  expect(document.activeElement).toBe(target);
+  expect(bridge.window.scrollY).toBe(850);
+  document.activeElement = body;
+  bridge.send({ type: 'focus-fragment', navigation: '4:block-1' });
+  expect(document.activeElement).toBe(body);
 });
 
 it('captures an executed fragment navigation together with the subsequent manual reading position', () => {
@@ -167,5 +198,5 @@ it('serializes an independently executable bridge with no module-closure depende
   expect(script).not.toContain('</script');
   runInNewContext(script, { window, document: { addEventListener: window.addEventListener } });
   expect(messages).toEqual([{ data: { type: 'ready', channel: 'test-channel' }, origin: 'https://editor.example' }]);
-  expect([...handlers.keys()]).toEqual(['message', 'click', 'keydown', 'scroll', 'load']);
+  expect([...handlers.keys()]).toEqual(['message', 'click', 'keydown', 'pointerdown', 'focusin', 'blur', 'scroll', 'load']);
 });

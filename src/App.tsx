@@ -127,6 +127,8 @@ export default function App() {
   const readingPositions = useRef(new Map<string, number>());
   const previewGeneration = useRef(0);
   const currentPreviewGeneration = previewGeneration.current;
+  const readingHeading = useRef<HTMLHeadingElement>(null);
+  const chapterAnchorFocus = useRef<number | null>(null);
   const [readingLocation, setReadingLocation] = useState<ReadingLocation | null>(null);
   const readingLocationKey = useRef(0);
   const [draftSession, setDraftSession] = useState<DraftSession | null>(null);
@@ -774,18 +776,31 @@ export default function App() {
     finally { setBusy(false); }
   }
 
+  function claimChapterAnchorFocus() {
+    if (previewGeneration.current !== currentPreviewGeneration || chapterAnchorFocus.current !== currentPreviewGeneration) return false;
+    chapterAnchorFocus.current = null;
+    return document.hasFocus() && document.activeElement === readingHeading.current;
+  }
+
   function switchFile(path: string, targetFragment?: string, focusRequest?: number) {
     if (!book || busy || composing || editor.current?.view.compositionStarted) return;
     if (edit) { setNotice('请先完成或取消当前文字编辑，再切换文件。'); return; }
+    chapterAnchorFocus.current = null;
     if (path === filename) {
       setFragment(targetFragment); setNavigation(current => ({ key: current.key + 1, focusRequest })); return;
     }
     try {
       const text = bookText(book, path);
       previewGeneration.current++;
+      if (focusRequest !== undefined && targetFragment !== undefined && readingHeading.current) {
+        // Keep a stable focus point while the source frame is replaced.
+        readingHeading.current.focus({ preventScroll: true });
+        if (document.activeElement === readingHeading.current) chapterAnchorFocus.current = previewGeneration.current;
+      }
       setSource(text); setFilename(path); setRevision(0); setPreview(null); setError(''); setSyntaxDiagnostic(null);
       setSourceJump(null);
       setSelected(null); setFragment(targetFragment); setComposing(false); setNotice('');
+      setNavigation(current => ({ key: current.key + 1 }));
       const selection = sessions.current.get(path)?.selection.main;
       const initial = selection ? { anchor: selection.anchor, head: selection.head } : { anchor: 0, head: 0 };
       setCodeSelection(initial); setInitialCodeSelection(initial);
@@ -1084,7 +1099,9 @@ export default function App() {
           </section>
 
           <section className="reading-pane" aria-label="阅读视图">
-            <div className="pane-header"><div><span className="pane-symbol">▤</span><h2>阅读视图</h2><span className="pane-meta">连续滚动</span></div>
+            <div className="pane-header"><div><span className="pane-symbol">▤</span>
+              <h2 ref={readingHeading} tabIndex={-1} onBlur={() => { chapterAnchorFocus.current = null; }}>阅读视图</h2>
+              <span className="pane-meta">连续滚动</span></div>
               <div className="reading-actions"><button disabled={!selectedNode || !synced || isCss || busy || !!edit || composing || readingComposing || modalOpen}
                 onClick={locateSourceFromReading} title="将阅读侧已选中段落的源码起始位置居中，并聚焦源码；不修改内容或历史">定位源码</button>
               <label className="reading-zoom">缩放 <select aria-label="阅读缩放" value={readingZoom} onChange={event => setReadingZoom(Number(event.target.value))}>
@@ -1102,6 +1119,7 @@ export default function App() {
               {!synced && <small>这是上一次有效预览的说明，当前源码尚未同步。</small>}
             </div>}
             {preview ? <ReadingPreview key={`${currentPreviewGeneration}:${isCss ? lastChapter : filename}`} html={preview.html} zoom={readingZoom} selected={selected} onSelect={id => selectNode(id)} onNavigate={navigateBook} fragment={fragment} navigationKey={navigation.key} navigationFocus={navigation.focusRequest}
+              claimChapterAnchorFocus={chapterAnchorFocus.current === currentPreviewGeneration ? claimChapterAnchorFocus : undefined}
               initialScroll={readingScroll} locateRequest={readingLocationCurrent} onScroll={position => {
                 if (previewGeneration.current !== currentPreviewGeneration) return;
                 setReadingScroll(position); readingPositions.current.set(isCss ? lastChapter : filename, position);

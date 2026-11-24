@@ -239,6 +239,39 @@ test('a current source-bound request locates once after preview readiness, witho
   await expect(page.getByRole('button', { name: '撤销', exact: true })).toBeDisabled();
 });
 
+test('a newer outline selection supersedes a repeated heading before preview readiness', async ({ page }) => {
+  await holdReadingPositions(page);
+  const chapter = '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>大纲就绪</title></head><body>' +
+    '<h2 id="early-heading">早期标题</h2>' + '<p>章节正文。</p>'.repeat(60) +
+    '<h2 id="latest-heading">最终标题</h2>' + '<p>结尾正文。</p>'.repeat(20) + '</body></html>';
+  await page.goto('/');
+  await page.getByLabel('选择 XHTML 文件').setInputFiles({
+    name: 'outline-pending.xhtml', mimeType: 'application/xhtml+xml', buffer: Buffer.from(chapter),
+  });
+  const iframe = page.locator('iframe[title="阅读预览"]');
+  await expect(reading(page).locator('#latest-heading')).toHaveText('最终标题');
+  await expect(reading(page).locator('html')).toHaveAttribute('data-preview-ready', 'true');
+  await expect(iframe).toHaveAttribute('aria-busy', 'true');
+
+  await page.getByRole('button', { name: '章节大纲', exact: true }).click();
+  const outline = page.getByRole('region', { name: '当前章节大纲' });
+  const early = outline.getByRole('button', { name: 'H2 早期标题', exact: true });
+  const latest = outline.getByRole('button', { name: 'H2 最终标题', exact: true });
+  await early.click();
+  await expect(early).toHaveAttribute('aria-current', 'location');
+  await early.click();
+  await latest.click();
+  await expect(latest).toHaveAttribute('aria-current', 'location');
+  await releaseReadingPositions(page);
+  await expect(iframe).toHaveAttribute('aria-busy', 'false');
+  // Allow both the ordinary selection and any queued explicit request to settle.
+  await reading(page).locator('body').evaluate(() => new Promise<void>(resolve => {
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+  }));
+  await expect(reading(page).locator('[data-selected]')).toHaveAttribute('id', 'latest-heading');
+  await expect(reading(page).locator('#latest-heading')).toBeInViewport();
+});
+
 const reading = (page: Page) => page.frameLocator('iframe[title="阅读预览"]');
 test('a newly embedded viewport is laid out before its saved reading position is initialized', async ({ page }) => {
   await page.addInitScript(() => {

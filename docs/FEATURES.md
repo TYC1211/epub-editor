@@ -66,6 +66,8 @@
 
 - “章节大纲”显示当前 XHTML 的 h1–h6 标题层级，解码实体与内联文字，点击定位源码和阅读视图；独立 XHTML 与 EPUB 均可用。最多显示 500 个标题，不模拟 CSS 可见性，不修改目录；CSS 文件隐藏大纲，未同步或文字编辑期间暂停定位。
 
+- 阅读滚离标题后，再次点击当前大纲条目或按 Enter，可回到原标题并选中对应源码。预览就绪前连续选择时，以最新条目为准。见 [大纲重复定位验收](OUTLINE-REPEAT-LOCATION-ACCEPTANCE.md)。
+
 - 图片标题可用图片的非空 `alt` 作为大纲名称，普通标题文字优先。点击图像标题的条目可定位到原标题源码。见 [大纲图片标题验收](OUTLINE-IMAGE-HEADINGS-ACCEPTANCE.md)。
 
 - EPUB 目录和章节大纲的单行标签在 XHTML `br` 处以空格分隔标题文字。阅读预览和源码保留原有换行标记。见 [多行标签验收](NAV-MULTILINE-LABELS-ACCEPTANCE.md)。

@@ -17,6 +17,38 @@ test('chapter outline locates headings and updates after heading text changes', 
   await expect(outline.getByRole('button', { name: 'H2 修改后的标题', exact: true })).toBeEnabled();
 });
 
+test('activating the selected outline heading returns to it after manual scrolling', async ({ page }) => {
+  const heading = '<h2 id="outline-target">回到这一节</h2>';
+  const source = `<html xmlns="http://www.w3.org/1999/xhtml"><head><title>大纲定位</title></head><body>${heading}${'<p>章节正文。</p>'.repeat(70)}</body></html>`;
+  await page.goto('/');
+  await page.getByLabel('选择 XHTML 文件').setInputFiles({
+    name: 'outline-repeat.xhtml', mimeType: 'application/xhtml+xml', buffer: Buffer.from(source),
+  });
+  const frame = page.frameLocator('iframe[title="阅读预览"]');
+  const target = frame.locator('#outline-target');
+  await expect(target).toBeVisible();
+  await page.getByRole('button', { name: '章节大纲', exact: true }).click();
+  const entry = page.getByRole('region', { name: '当前章节大纲' })
+    .getByRole('button', { name: 'H2 回到这一节', exact: true });
+  await entry.click();
+  await expect(entry).toHaveAttribute('aria-current', 'location');
+  await expect(target).toHaveAttribute('data-selected', 'true');
+  await expect(target).toBeInViewport();
+
+  for (const activation of ['mouse', 'keyboard'] as const) {
+    await frame.locator('body').evaluate(() => window.scrollTo({ top: 1500, behavior: 'instant' }));
+    await expect(target).not.toBeInViewport();
+    await expect(entry).toHaveAttribute('aria-current', 'location');
+    if (activation === 'mouse') await entry.click();
+    else await entry.press('Enter');
+    await expect(target).toBeInViewport();
+    await expect(target).toHaveAttribute('data-selected', 'true');
+  }
+  await expect(page.getByLabel('源码选区统计', { exact: true })).toHaveText(`选区 ${heading.length} UTF-16 · 1 行`);
+  await expect(page.getByRole('button', { name: '撤销', exact: true })).toBeDisabled();
+  await expect(page.locator('.modified')).toHaveCount(0);
+});
+
 test('the outline shows ruby base text and locates the annotated heading', async ({ page }) => {
   const heading = '<h2 id="ruby-outline">前<ruby>日<rp>（</rp><rt>に</rt><rp>）</rp>本<rt>ほん</rt></ruby>後</h2>';
   const source = `<html xmlns="http://www.w3.org/1999/xhtml"><head><title>注音大纲</title></head><body>\n<h1>普通标题</h1>\n${heading}\n</body></html>`;

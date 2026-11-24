@@ -165,9 +165,10 @@ export default function App() {
   const sourceReadingNode = useMemo(() => synced && !isCss && preview && codeRangeCount === 1
     ? sourceBlockAtOffset(preview.chapter, codeSelection.head) : undefined, [synced, isCss, preview, codeRangeCount, codeSelection.head]);
   const readingLocationCurrent = readingLocation && preview && synced && !isCss && !busy && !edit && !readingComposing && !modalOpen &&
-    readingLocation.filename === filename && readingLocation.editorKey === editorKey && readingLocation.revision === revision &&
+    readingLocation.id === selected && readingLocation.filename === filename && readingLocation.editorKey === editorKey && readingLocation.revision === revision &&
     readingLocation.source === source && readingLocation.html === preview.html ? readingLocation : null;
   useEffect(() => { setReadingLocation(null); }, [filename, editorKey, revision, source, busy, !!edit, composing, readingComposing, modalOpen]);
+  useEffect(() => { setReadingLocation(location => location?.id === selected ? location : null); }, [selected]);
   const formatNode = useMemo(() => preview && codeRangeCount === 1 ? inlineSelectionNode(preview.chapter, codeSelection.anchor, codeSelection.head) : undefined,
     [preview?.chapter, codeSelection, codeRangeCount]);
   const removableFormat = useMemo(() => preview && codeRangeCount === 1 ? removableInlineNode(preview.chapter, codeSelection.anchor, codeSelection.head) : undefined,
@@ -516,6 +517,10 @@ export default function App() {
     setNotice('');
   }
 
+  function requestReadingLocation(id: string, html: string) {
+    setReadingLocation({ key: ++readingLocationKey.current, id, filename, editorKey, revision, source, html });
+  }
+
   function locateReadingFromSource() {
     const view = editor.current?.view;
     if (!view || !preview || !synced || isCss || busy || edit || composing || readingComposing || modalOpen || view.compositionStarted || view.state.readOnly) return false;
@@ -523,7 +528,7 @@ export default function App() {
     const node = sourceBlockAtOffset(preview.chapter, view.state.selection.main.head);
     if (!node) { setNotice('请把源码光标放在可映射的段落或标题内，再定位阅读视图。'); return false; }
     setSelected(node.id); setFragment(undefined);
-    setReadingLocation({ key: ++readingLocationKey.current, id: node.id, filename, editorKey, revision, source, html: preview.html });
+    requestReadingLocation(node.id, preview.html);
     setMobileView('reading');
     setNotice('已请求定位阅读视图到当前源码段落；源码、光标和撤销/重做历史未改变。');
     return true;
@@ -839,8 +844,13 @@ export default function App() {
   }
 
   function locateHeading(id: string) {
-    if (!synced || busy || isCss || edit || readingComposing || editor.current?.view.compositionStarted) return;
-    setSearchTarget(null); setFragment(undefined); selectNode(id); setMobileView('reading');
+    if (!preview || !synced || busy || isCss || edit || readingComposing || modalOpen || editor.current?.view.compositionStarted) return;
+    if (!selectNode(id)) return;
+    setSearchTarget(null);
+    setFragment(undefined);
+    // A selection that is already current needs an explicit request to scroll again.
+    if (id === selected) requestReadingLocation(id, preview.html);
+    setMobileView('reading');
   }
 
   async function openEpub(file: File) {

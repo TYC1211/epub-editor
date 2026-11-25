@@ -172,6 +172,8 @@
 
 - 在 EPUB 阅读预览内按 Enter 跳到另一章的锚点时，阅读区标题暂接焦点，目标就绪后 Tab 从锚点继续。等待时主动移走焦点会取消交接。显式章首片段也适用。见 [跨章链接焦点验收](PREVIEW-CROSS-CHAPTER-LINK-FOCUS-ACCEPTANCE.md)。
 
+- 在 EPUB 阅读预览内用 Enter 打开不带片段的另一章时，Tab 从恢复位置附近的正文、标题、列表或表格继续。首次打开的章节从章首开始。见 [跨章位置恢复与键盘验收](PREVIEW-RESTORED-CHAPTER-FOCUS-ACCEPTANCE.md)。
+
 - 带空片段的 `#` 或 `章节.xhtml#` 从章首打开。普通链接和文件切换继续恢复章节上次的阅读位置。见 [空片段跳转验收](PREVIEW-EMPTY-FRAGMENT-ACCEPTANCE.md)。
 
 - XHTML `<aside>` 内的脚注按章内区块显示。已有正文引用和脚注返回链接可双向定位，文字和标记保留在原源码中。见 [脚注验收](PREVIEW-FOOTNOTE-ACCEPTANCE.md)。

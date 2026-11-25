@@ -110,24 +110,43 @@ it('hands focus to the applied fragment once, without scrolling or reusing a cle
   });
   bridge.send({ type: 'init', settings: bridge.settings });
   bridge.send({ type: 'locate', fragment: 'block-1', navigation: '1:block-1' });
-  bridge.send({ type: 'focus-fragment', navigation: '0:block-1' });
+  bridge.send({ type: 'focus-navigation', navigation: '0:block-1' });
   expect(document.activeElement).toBe(body);
   bridge.send({ type: 'locate', navigation: '2:' });
-  bridge.send({ type: 'focus-fragment', navigation: '1:block-1' });
+  bridge.send({ type: 'focus-navigation', navigation: '1:block-1' });
   expect(document.activeElement).toBe(body);
 
   bridge.send({ type: 'locate', fragment: 'block-1', navigation: '3:block-1' });
   bridge.pointerDown();
-  bridge.send({ type: 'focus-fragment', navigation: '3:block-1' });
+  bridge.send({ type: 'focus-navigation', navigation: '3:block-1' });
   expect(document.activeElement).toBe(body);
   bridge.send({ type: 'locate', fragment: 'block-1', navigation: '4:block-1' });
   bridge.window.scrollTo(0, 850);
-  bridge.send({ type: 'focus-fragment', navigation: '4:block-1' });
+  bridge.send({ type: 'focus-navigation', navigation: '4:block-1' });
   expect(document.activeElement).toBe(target);
   expect(bridge.window.scrollY).toBe(850);
   document.activeElement = body;
-  bridge.send({ type: 'focus-fragment', navigation: '4:block-1' });
+  bridge.send({ type: 'focus-navigation', navigation: '4:block-1' });
   expect(document.activeElement).toBe(body);
+});
+
+it('starts keyboard navigation at the restored block without recording a fragment jump', () => {
+  const bridge = bridgeFixture();
+  const body = {};
+  const document = Object.assign(bridge.document, { body, activeElement: body, hasFocus: () => true });
+  const target = Object.assign(bridge.elements[1], {
+    hasAttribute: () => true,
+    focus: () => { document.activeElement = target; },
+  });
+  const navigation = '1:';
+  bridge.send({ type: 'init', settings: { ...bridge.settings, selected: null, navigation, scroll: 1850, focusRestoredPosition: true } });
+  bridge.send({ type: 'focus-navigation', navigation });
+  expect(document.activeElement).toBe(target);
+  expect(bridge.located).toEqual([]);
+  expect(bridge.elements.every(element => !element.dataset.selected)).toBe(true);
+  bridge.send({ type: 'capture-position', request: 'retire-restore' });
+  expect(bridge.messages.at(-1)).toMatchObject({ type: 'captured-position', request: 'retire-restore',
+    position: { scroll: 1850, appliedNavigation: null } });
 });
 
 it('captures an executed fragment navigation together with the subsequent manual reading position', () => {

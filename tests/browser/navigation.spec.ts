@@ -1,7 +1,23 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import JSZip from 'jszip';
 import { chapterOne, chapterTwo, createFixture, navigation, paths } from '../fixtures/book';
+
+async function saveReadingScroll(page: Page, position: number) {
+  await page.evaluate(scroll => {
+    const target = document.querySelector<HTMLIFrameElement>('iframe[title="阅读预览"]')!.contentWindow;
+    delete document.documentElement.dataset.readingPositionSaved;
+    function reportSavedPosition(event: MessageEvent) {
+      if (event.source !== target || event.origin !== 'null' || event.data?.type !== 'position' || event.data.scroll !== scroll) return;
+      document.documentElement.dataset.readingPositionSaved = 'true';
+      window.removeEventListener('message', reportSavedPosition);
+    }
+    window.addEventListener('message', reportSavedPosition);
+  }, position);
+  await page.frameLocator('iframe[title="阅读预览"]').locator('body')
+    .evaluate((_, scroll) => window.scrollTo({ top: scroll, behavior: 'instant' }), position);
+  await expect(page.locator('html')).toHaveAttribute('data-reading-position-saved', 'true');
+}
 
 test('sidebar directory uses an image label to open the target chapter and anchor', async ({ page }) => {
   const imageLabel = navigation.replace('第二章</a>', '<img src="Images/pixel.png" alt="第二章图像目录" /></a>');
@@ -116,53 +132,123 @@ test('keyboard navigation continues after an anchor in the destination chapter',
   await expect(target).not.toBeFocused();
 });
 
-test('a pending destination chapter does not take back focus from the toolbar', async ({ page }) => {
-  await page.addInitScript(destination => {
-    if (window !== window.parent) return;
-    const state = window as Window & { holdChapterPositions?: boolean; chapterPositions?: unknown[] };
-    state.chapterPositions = [];
-    window.addEventListener('message', event => {
-      if (!state.holdChapterPositions || event.origin !== 'null' || event.data?.type !== 'position' ||
-        document.querySelector('.breadcrumbs strong')?.textContent !== destination) return;
-      const frame = document.querySelector<HTMLIFrameElement>('iframe[title="阅读预览"]');
-      if (!frame || event.source !== frame.contentWindow) return;
-      event.stopImmediatePropagation();
-      state.chapterPositions!.push(event.data);
-    }, true);
-  }, paths.two);
-  const chapter = chapterTwo.replace('<body>', `<body>${'<p>定位前的正文。</p>'.repeat(55)}`);
-  await page.goto('/');
-  await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'keyboard-cross-chapter-delayed.epub', mimeType: 'application/epub+zip',
-    buffer: Buffer.from(await createFixture({ [paths.two]: chapter })) });
-  const iframe = page.locator('iframe[title="阅读预览"]');
-  const frame = iframe.contentFrame();
-  await expect(iframe).toHaveAttribute('aria-busy', 'false');
-  const jump = frame.getByRole('link', { name: '前往第二章', exact: true });
-  await jump.focus();
-  await page.evaluate(() => { (window as Window & { holdChapterPositions?: boolean }).holdChapterPositions = true; });
-  await page.keyboard.press('Enter');
-  await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.two);
-  await expect(page.getByRole('heading', { name: '阅读视图', exact: true })).toBeFocused();
-  await expect.poll(() => page.evaluate(() => (window as Window & { chapterPositions?: unknown[] }).chapterPositions!.length)).toBeGreaterThan(0);
-  await expect(iframe).toHaveAttribute('aria-busy', 'true');
+for (const content of ['paragraph', 'table', 'list'] as const) {
+  test(`keyboard navigation continues from the saved position of a chapter link without a fragment (${content})`, async ({ page }) => {
+    const nextLink = '<a href="one.xhtml#start">当前位置之后的链接</a>';
+    const resumedContent = {
+      paragraph: `${'<p>恢复位置前的正文。</p>'.repeat(50)}<p id="resume-reading">从这里接着读</p><p>${nextLink}</p>${'<p>后续正文。</p>'.repeat(20)}`,
+      table: `<table><tbody>${'<tr><td>恢复位置前的表格行。</td></tr>'.repeat(50)}` +
+        `<tr><td id="resume-reading">从这里接着读 ${nextLink}</td></tr>${'<tr><td>后续表格行。</td></tr>'.repeat(20)}</tbody></table>`,
+      list: `<ol>${'<li>恢复位置前的列表项。</li>'.repeat(50)}<li id="resume-reading">从这里接着读 ${nextLink}</li>${'<li>后续列表项。</li>'.repeat(20)}</ol>`,
+    }[content];
+    const chapter = chapterTwo.replace('</body>', `${resumedContent}<p><a href="one.xhtml#start">后面的链接</a></p></body>`);
+    const origin = chapterOne.replace('two.xhtml#second', 'two.xhtml');
+    await page.goto('/');
+    await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'keyboard-resume-chapter.epub', mimeType: 'application/epub+zip',
+      buffer: Buffer.from(await createFixture({ [paths.one]: origin, [paths.two]: chapter })) });
+    const iframe = page.locator('iframe[title="阅读预览"]');
+    const frame = iframe.contentFrame();
+    const opened = page.locator('.breadcrumbs strong');
+    const marker = frame.locator('#resume-reading');
+    const jump = frame.getByRole('link', { name: '前往第二章', exact: true });
+    await expect(iframe).toHaveAttribute('aria-busy', 'false');
+    await jump.focus();
+    await page.keyboard.press('Enter');
+    await expect(opened).toHaveText(paths.two);
+    await expect(iframe).toHaveAttribute('aria-busy', 'false');
+    await expect(iframe).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(frame.getByRole('link', { name: '返回第一章', exact: true })).toBeFocused();
+    const savedScroll = await marker.evaluate(element => Math.round(element.getBoundingClientRect().top + window.scrollY));
+    expect(savedScroll).toBeGreaterThan(1000);
+    await saveReadingScroll(page, savedScroll);
 
-  const outline = page.getByRole('button', { name: '章节大纲', exact: true });
-  await outline.focus();
-  const positions = await page.evaluate(() => {
-    const state = window as Window & { holdChapterPositions?: boolean; chapterPositions?: unknown[] };
-    state.holdChapterPositions = false;
-    return state.chapterPositions!;
+    await page.locator(`.book-files button[title="${paths.one}"]`).click();
+    await expect(opened).toHaveText(paths.one);
+    await expect(iframe).toHaveAttribute('aria-busy', 'false');
+    await jump.focus();
+    await expect(jump).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(opened).toHaveText(paths.two);
+    await expect(iframe).toHaveAttribute('aria-busy', 'false');
+    const scroll = () => marker.evaluate(() => Math.round(window.scrollY));
+    await expect.poll(scroll).toBe(savedScroll);
+    await expect(iframe).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(frame.getByRole('link', { name: '当前位置之后的链接', exact: true })).toBeFocused();
+    await expect.poll(scroll).toBe(savedScroll);
+    await expect(frame.locator('[data-selected]')).toHaveCount(0);
+    await expect(marker).not.toHaveAttribute('tabindex');
+    await expect(page.getByLabel('源码选区统计', { exact: true })).toHaveText('未选择源码');
+    await expect(page.locator('.modified')).toHaveCount(0);
   });
-  await frame.locator('body').evaluate((_, messages) => {
-    for (const message of messages) window.parent.postMessage(message, '*');
-  }, positions);
-  await expect(iframe).toHaveAttribute('aria-busy', 'false');
-  const target = frame.locator('#second');
-  await expect(target).toHaveAttribute('data-selected', 'true');
-  await expect(target).toBeInViewport();
-  await expect(outline).toBeFocused();
-  await expect(target).not.toHaveAttribute('tabindex');
-});
+}
+
+for (const anchor of [true, false]) {
+  test(`a pending destination chapter does not take back focus from the toolbar (${anchor ? 'anchor' : 'saved position'})`, async ({ page }) => {
+    await page.addInitScript(destination => {
+      if (window !== window.parent) return;
+      const state = window as Window & { holdChapterPositions?: boolean; chapterPositions?: unknown[] };
+      state.chapterPositions = [];
+      window.addEventListener('message', event => {
+        if (!state.holdChapterPositions || event.origin !== 'null' || event.data?.type !== 'position' ||
+          document.querySelector('.breadcrumbs strong')?.textContent !== destination) return;
+        const frame = document.querySelector<HTMLIFrameElement>('iframe[title="阅读预览"]');
+        if (!frame || event.source !== frame.contentWindow) return;
+        event.stopImmediatePropagation();
+        state.chapterPositions!.push(event.data);
+      }, true);
+    }, paths.two);
+    const chapter = chapterTwo.replace('<body>', `<body>${'<p>定位前的正文。</p>'.repeat(55)}`);
+    const origin = anchor ? chapterOne : chapterOne.replace('two.xhtml#second', 'two.xhtml');
+    await page.goto('/');
+    await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'keyboard-cross-chapter-delayed.epub', mimeType: 'application/epub+zip',
+      buffer: Buffer.from(await createFixture({ [paths.one]: origin, [paths.two]: chapter })) });
+    const iframe = page.locator('iframe[title="阅读预览"]');
+    const frame = iframe.contentFrame();
+    const opened = page.locator('.breadcrumbs strong');
+    const savedScroll = 850;
+    if (!anchor) {
+      await page.locator(`.book-files button[title="${paths.two}"]`).click();
+      await expect(opened).toHaveText(paths.two);
+      await expect(iframe).toHaveAttribute('aria-busy', 'false');
+      await saveReadingScroll(page, savedScroll);
+      await page.locator(`.book-files button[title="${paths.one}"]`).click();
+      await expect(opened).toHaveText(paths.one);
+    }
+    await expect(iframe).toHaveAttribute('aria-busy', 'false');
+    const jump = frame.getByRole('link', { name: '前往第二章', exact: true });
+    await jump.focus();
+    await page.evaluate(() => { (window as Window & { holdChapterPositions?: boolean }).holdChapterPositions = true; });
+    await page.keyboard.press('Enter');
+    await expect(opened).toHaveText(paths.two);
+    await expect(page.getByRole('heading', { name: '阅读视图', exact: true })).toBeFocused();
+    await expect.poll(() => page.evaluate(() => (window as Window & { chapterPositions?: unknown[] }).chapterPositions!.length)).toBeGreaterThan(0);
+    await expect(iframe).toHaveAttribute('aria-busy', 'true');
+
+    const outline = page.getByRole('button', { name: '章节大纲', exact: true });
+    await outline.focus();
+    const positions = await page.evaluate(() => {
+      const state = window as Window & { holdChapterPositions?: boolean; chapterPositions?: unknown[] };
+      state.holdChapterPositions = false;
+      return state.chapterPositions!;
+    });
+    await frame.locator('body').evaluate((_, messages) => {
+      for (const message of messages) window.parent.postMessage(message, '*');
+    }, positions);
+    await expect(iframe).toHaveAttribute('aria-busy', 'false');
+    const target = frame.locator('#second');
+    if (anchor) {
+      await expect(target).toHaveAttribute('data-selected', 'true');
+      await expect(target).toBeInViewport();
+    } else {
+      await expect.poll(() => target.evaluate(() => Math.round(window.scrollY))).toBe(savedScroll);
+      await expect(frame.locator('[data-selected]')).toHaveCount(0);
+    }
+    await expect(outline).toBeFocused();
+    await expect(target).not.toHaveAttribute('tabindex');
+  });
+}
 
 test('keyboard navigation continues from a same-chapter anchor destination', async ({ page }) => {
   const heading = '<h2 id="destination">跳转目标</h2>';
@@ -467,17 +553,7 @@ test('explicit empty fragments return to chapter start while ordinary switches r
 
   await openFromSidebar(paths.two);
   const savedScroll = 850;
-  await page.evaluate(position => {
-    const frameWindow = document.querySelector<HTMLIFrameElement>('iframe[title="阅读预览"]')!.contentWindow;
-    function reported(event: MessageEvent) {
-      if (event.source !== frameWindow || event.origin !== 'null' || event.data?.type !== 'position' || event.data.scroll !== position) return;
-      (window as Window & { chapterScrollReported?: boolean }).chapterScrollReported = true;
-      window.removeEventListener('message', reported);
-    }
-    window.addEventListener('message', reported);
-  }, savedScroll);
-  await frame.locator('body').evaluate((_, position) => window.scrollTo(0, position), savedScroll);
-  await expect.poll(() => page.evaluate(() => (window as Window & { chapterScrollReported?: boolean }).chapterScrollReported)).toBe(true);
+  await saveReadingScroll(page, savedScroll);
 
   await openFromSidebar(paths.one);
   await frame.getByRole('link', { name: '普通打开第二章', exact: true }).click();
@@ -488,7 +564,7 @@ test('explicit empty fragments return to chapter start while ordinary switches r
   await page.keyboard.press('Enter');
   await waitForChapter(paths.two);
   await expect.poll(scroll).toBe(savedScroll);
-  await expect(page.getByRole('heading', { name: '阅读视图', exact: true })).not.toBeFocused();
+  await expect(page.locator('iframe[title="阅读预览"]')).toBeFocused();
   await openFromSidebar(paths.one);
   const chapterStart = frame.getByRole('link', { name: '从章首打开第二章', exact: true });
   await chapterStart.click();

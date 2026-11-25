@@ -2,6 +2,94 @@ import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { chapterOne, createFixture, paths } from '../fixtures/book';
 
+for (const layout of ['desktop', 'narrow'] as const) {
+  test(`closing the chapter outline returns focus to its opener (${layout})`, async ({ page }) => {
+    if (layout === 'narrow') await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    await expect(page.getByText('预览已同步', { exact: true })).toBeVisible();
+    const opener = page.getByRole('button', { name: '章节大纲', exact: true });
+    const outline = page.getByRole('region', { name: '当前章节大纲' });
+    const close = outline.getByRole('button', { name: '关闭大纲', exact: true });
+    const entry = outline.getByRole('button', { name: 'H2 慢一点，更可靠', exact: true });
+
+    await opener.focus();
+    await page.keyboard.press('Enter');
+    await expect(opener).toHaveAttribute('aria-expanded', 'true');
+    await expect(opener).toHaveAttribute('aria-controls', (await outline.getAttribute('id'))!);
+    await close.focus();
+    await expect(close).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(outline).toHaveCount(0);
+    await expect(opener).toHaveAttribute('aria-expanded', 'false');
+    await expect(opener).toBeFocused();
+
+    await page.keyboard.press('Enter');
+    await entry.focus();
+    await page.keyboard.press('Enter');
+    await expect(entry).toHaveAttribute('aria-current', 'location');
+    const selected = page.frameLocator('iframe[title="阅读预览"]').locator('[data-selected]');
+    await expect(selected).toHaveText('慢一点，更可靠');
+    const selection = page.getByLabel('源码选区统计', { exact: true });
+    const selectedSource = await selection.textContent();
+    await page.keyboard.press('Escape');
+    await expect(outline).toHaveCount(0);
+    await expect(opener).toBeFocused();
+    await expect(selected).toHaveText('慢一点，更可靠');
+    await expect(selection).toHaveText(selectedSource!);
+
+    await page.keyboard.press('Enter');
+    await expect(entry).toHaveAttribute('aria-current', 'location');
+    await page.keyboard.press('Escape');
+    await expect(outline).toHaveCount(0);
+    await expect(opener).toBeFocused();
+
+    await page.keyboard.press('Enter');
+    await close.click();
+    await expect(outline).toHaveCount(0);
+    await expect(opener).toBeFocused();
+    if (layout === 'narrow') await page.getByRole('button', { name: '代码', exact: true }).click();
+    await expect(page.getByRole('button', { name: '撤销', exact: true })).toBeDisabled();
+    await expect(page.locator('.modified')).toHaveCount(0);
+  });
+}
+
+test('outline Escape is local and closing during source composition keeps editor focus', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByText('预览已同步', { exact: true })).toBeVisible();
+  const opener = page.getByRole('button', { name: '章节大纲', exact: true });
+  await opener.click();
+  const outline = page.getByRole('region', { name: '当前章节大纲' });
+  const entry = outline.getByRole('button', { name: 'H2 慢一点，更可靠', exact: true });
+  await entry.focus();
+  expect(await entry.evaluate(element => [
+    { isComposing: true }, { repeat: true }, { altKey: true }, { ctrlKey: true }, { shiftKey: true },
+  ].every(init => element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true, ...init }))))).toBe(true);
+  await expect(outline).toBeVisible();
+  await expect(entry).toBeFocused();
+
+  const source = page.locator('.cm-content');
+  await source.focus();
+  await page.keyboard.press('Escape');
+  await expect(outline).toBeVisible();
+  await expect(source).toBeFocused();
+  const cursor = page.getByRole('button', { name: '源码光标位置' });
+  const before = await cursor.textContent();
+  const close = outline.getByRole('button', { name: '关闭大纲', exact: true });
+  await close.evaluate(button => {
+    document.querySelector('.cm-content')!.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    button.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+  });
+  await expect(outline).toHaveCount(0);
+  await expect(source).toBeFocused();
+  await expect(cursor).toHaveText(before!);
+  await source.dispatchEvent('compositionend');
+
+  await opener.click();
+  await close.click();
+  await expect(opener).toBeFocused();
+  await expect(page.locator('.modified')).toHaveCount(0);
+});
+
 test('chapter outline locates headings and updates after heading text changes', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByText('预览已同步', { exact: true })).toBeVisible();

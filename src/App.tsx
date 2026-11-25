@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { EditorState } from '@codemirror/state';
 import { redo, redoDepth, undo, undoDepth } from '@codemirror/commands';
 import CodeEditor, { type EditorHandle } from './components/CodeEditor';
@@ -185,6 +185,7 @@ export default function App() {
   const moveDownNodes = useMemo(() => preview && codeRangeCount === 1 ? movableParagraphs(preview.chapter, codeSelection.anchor, codeSelection.head, 'down') : undefined,
     [preview?.chapter, codeSelection, codeRangeCount]);
   const [outlineOpen, setOutlineOpen] = useState(false);
+  const outlineToggle = useRef<HTMLButtonElement>(null);
   const [readingZoom, setReadingZoom] = useState(100);
   const outline = useMemo(() => outlineOpen && preview && !isCss ? chapterOutline(preview.chapter) : null, [outlineOpen, preview?.chapter, isCss]);
   const draftSnapshot = useMemo<DraftSnapshot>(() => ({
@@ -862,6 +863,19 @@ export default function App() {
     openIssue({ path, level: 'warning', message: '' });
   }
 
+  function closeChapterOutline() {
+    setOutlineOpen(false);
+    if (!modalOpen && dialogOpeningAllowed()) outlineToggle.current?.focus({ preventScroll: true });
+  }
+
+  function handleOutlineEscape(event: ReactKeyboardEvent<HTMLElement>) {
+    if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing || event.repeat ||
+      event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.getModifierState('AltGraph')) return;
+    if (!outlineOpen || isCss || modalOpen || !dialogOpeningAllowed()) return;
+    event.preventDefault();
+    closeChapterOutline();
+  }
+
   function locateHeading(id: string) {
     if (!preview || !synced || busy || isCss || edit || readingComposing || modalOpen || editor.current?.view.compositionStarted) return;
     if (!selectNode(id)) return;
@@ -1011,10 +1025,12 @@ export default function App() {
           <span className={`sync-badge ${error ? 'error' : synced ? 'synced' : 'pending'}`} role="status">
             <i />{error ? '预览未同步' : synced ? '预览已同步' : composing ? '输入中' : '等待同步'}
           </span>
-          <button disabled={busy || !!isCss} aria-expanded={outlineOpen && !isCss} onClick={() => setOutlineOpen(open => !open)}>章节大纲</button>
+          <button ref={outlineToggle} disabled={busy || !!isCss} aria-expanded={outlineOpen && !isCss}
+            aria-controls={outlineOpen && !isCss ? 'chapter-outline' : undefined}
+            onClick={() => { if (outlineOpen) closeChapterOutline(); else setOutlineOpen(true); }} onKeyDown={handleOutlineEscape}>章节大纲</button>
         </div>
         {outlineOpen && !isCss && <ChapterOutline outline={outline} selected={selected} disabled={!synced || busy || !!edit || readingComposing}
-          onLocate={locateHeading} onClose={() => setOutlineOpen(false)} />}
+          onLocate={locateHeading} onClose={closeChapterOutline} onKeyDown={handleOutlineEscape} />}
         <div className="draft-status-bar"><span className={`draft-status ${draftStatus}`} role="status">{
           draftStatus === 'saved' ? '草稿已保存到本机' : draftStatus === 'saving' ? '正在保存草稿…' : draftStatus === 'pending' ? '草稿待保存' : draftStatus === 'failed' ? '草稿未保存' : draftStatus === 'conflict' ? '草稿保存已暂停' : '编辑后自动保存本机草稿'
         }</span><div><button disabled={busy || composing || readingComposing} title="保存本机草稿（Ctrl / ⌘ + S），不导出文件" aria-keyshortcuts="Control+S Meta+S" onClick={saveDraftNow}>{draftStatus === 'failed' ? '重试保存' : '保存草稿'}</button>

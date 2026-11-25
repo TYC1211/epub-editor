@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { sameSearchFiles, searchText, type SearchFile, type SearchHit, type SearchReport } from '../core/search';
+import { revealInScrollContainer } from './revealInScrollContainer';
 
 interface Props { files: SearchFile[]; focusKey: number; disabled: boolean; onComposition: (active: boolean) => void;
   onLocate: (hit: SearchHit) => boolean; onClose: () => void }
@@ -32,12 +33,7 @@ export default function SearchPanel({ files, focusKey, disabled, onComposition, 
     const list = resultList.current;
     if (!list || !active || active.report !== report) return;
     const item = list.querySelector<HTMLButtonElement>('button[aria-current="true"]');
-    if (!item) return;
-    const viewportTop = list.getBoundingClientRect().top + list.clientTop;
-    const bounds = item.getBoundingClientRect(), viewportBottom = viewportTop + list.clientHeight;
-    // Scroll only this list: scrollIntoView can also move the parent page or input.
-    if (bounds.top < viewportTop || bounds.height > list.clientHeight) list.scrollTop += bounds.top - viewportTop;
-    else if (bounds.bottom > viewportBottom) list.scrollTop += bounds.bottom - viewportBottom;
+    if (item) revealInScrollContainer(list, item);
   }, [active, report]);
   useEffect(() => {
     if (current || composing) return;

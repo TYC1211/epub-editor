@@ -137,6 +137,63 @@ test('activating the selected outline heading returns to it after manual scrolli
   await expect(page.locator('.modified')).toHaveCount(0);
 });
 
+for (const layout of ['desktop', 'narrow'] as const) {
+  test(`a long chapter outline reveals the current heading within its list (${layout})`, async ({ page }) => {
+    if (layout === 'narrow') await page.setViewportSize({ width: 390, height: 844 });
+    const headings = Array.from({ length: 60 }, (_, index) => `<h2 id="section-${index + 1}">第 ${index + 1} 节</h2>\n<p>本节正文。</p>`).join('\n');
+    const source = `<html xmlns="http://www.w3.org/1999/xhtml"><head><title>长章节大纲</title></head><body>\n${headings}\n</body></html>`;
+    await page.goto('/');
+    await page.getByLabel('选择 XHTML 文件').setInputFiles({ name: 'long-outline.xhtml', mimeType: 'application/xhtml+xml', buffer: Buffer.from(source) });
+    const iframe = page.locator('iframe[title="阅读预览"]');
+    const frame = iframe.contentFrame();
+    const chapter = page.locator('.breadcrumbs strong');
+    await expect(chapter).toHaveText('long-outline.xhtml');
+    await expect(iframe).toHaveAttribute('aria-busy', 'false');
+    const firstTarget = frame.locator('#section-45');
+    await firstTarget.click();
+    await expect(firstTarget).toHaveAttribute('data-selected', 'true');
+    const readingScroll = () => frame.locator('body').evaluate(() => Math.round(window.scrollY));
+    await frame.locator('body').evaluate(() => window.scrollTo({ top: 850, behavior: 'instant' }));
+    await expect.poll(readingScroll).toBe(850);
+    const sourceScroll = () => page.locator('.cm-scroller').evaluate(element => Math.round(element.scrollTop));
+    if (layout === 'desktop') await expect.poll(sourceScroll).toBeGreaterThan(0);
+    const previousSourceScroll = await sourceScroll();
+
+    const opener = page.getByRole('button', { name: '章节大纲', exact: true });
+    await opener.focus();
+    await page.keyboard.press('Enter');
+    const outline = page.getByRole('region', { name: '当前章节大纲' });
+    const headingsList = outline.locator('ol');
+    const close = outline.getByRole('button', { name: '关闭大纲', exact: true });
+    const first = outline.getByRole('button', { name: 'H2 第 45 节', exact: true });
+    await expect(first).toHaveAttribute('aria-current', 'location');
+    await expect(first).toBeInViewport({ ratio: 0.95 });
+    await expect(close).toBeInViewport({ ratio: 0.95 });
+    await expect(opener).toBeFocused();
+    await expect.poll(readingScroll).toBe(850);
+    await expect.poll(sourceScroll).toBe(previousSourceScroll);
+
+    await headingsList.evaluate(element => { element.scrollTop = 0; });
+    await expect(first).not.toBeInViewport();
+    await page.getByLabel('阅读缩放').selectOption('110');
+    await expect(frame.locator('html')).toHaveCSS('zoom', '1.1');
+    await firstTarget.click();
+    await expect(first).toHaveAttribute('aria-current', 'location');
+    await expect(first).not.toBeInViewport();
+    expect(await headingsList.evaluate(element => element.scrollTop)).toBe(0);
+
+    const finalTarget = frame.locator('#section-54');
+    await finalTarget.click();
+    await expect(finalTarget).toHaveAttribute('data-selected', 'true');
+    const final = outline.getByRole('button', { name: 'H2 第 54 节', exact: true });
+    await expect(final).toHaveAttribute('aria-current', 'location');
+    await expect(final).toBeInViewport({ ratio: 0.95 });
+    await expect(close).toBeInViewport({ ratio: 0.95 });
+    await expect(final).not.toBeFocused();
+    await expect(page.locator('.modified')).toHaveCount(0);
+  });
+}
+
 test('the outline shows ruby base text and locates the annotated heading', async ({ page }) => {
   const heading = '<h2 id="ruby-outline">前<ruby>日<rp>（</rp><rt>に</rt><rp>）</rp>本<rt>ほん</rt></ruby>後</h2>';
   const source = `<html xmlns="http://www.w3.org/1999/xhtml"><head><title>注音大纲</title></head><body>\n<h1>普通标题</h1>\n${heading}\n</body></html>`;

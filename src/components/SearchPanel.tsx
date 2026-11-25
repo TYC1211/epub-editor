@@ -57,7 +57,7 @@ export default function SearchPanel({ files, focusKey, disabled, onComposition, 
     if (blocked) return;
     locate(activeIndex < 0 ? direction === 1 ? 0 : report.hits.length - 1 : (activeIndex + direction + report.hits.length) % report.hits.length);
   }
-  return <section className="search-panel" aria-label="全书搜索结果" data-has-query={hasQuery || undefined}>
+  return <section id="book-search" className="search-panel" aria-label="全书搜索结果" data-has-query={hasQuery || undefined}>
     <div className="search-controls"><input ref={input} autoFocus aria-label="搜索内容" placeholder="查找章节与目录文字…" maxLength={256} value={query} onChange={event => { setQuery(event.target.value); setActive(null); }}
       onCompositionStart={() => { composingNow.current = true; setComposing(true); onComposition(true); }} onCompositionEnd={() => { composingNow.current = false; setComposing(false); onComposition(false); }}
       onKeyDown={event => {

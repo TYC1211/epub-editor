@@ -80,6 +80,8 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [issues, setIssues] = useState<BookIssue[] | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
+  const searchToggle = useRef<HTMLButtonElement>(null);
+  const returnSearchFocusToSource = useRef(false);
   const [searchTarget, setSearchTarget] = useState<SearchHit | null>(null);
   const [searchFocusKey, setSearchFocusKey] = useState(0);
   const [searchComposing, setSearchComposing] = useState(false);
@@ -334,15 +336,32 @@ export default function App() {
       if (shortcut === 'save') saveDraftNow();
       else if (shortcut === 'goto') openSourceJump();
       else if (shortcut === 'replace') openSourceReplace();
-      else { setSearchOpen(true); setSearchFocusKey(key => key + 1); }
+      else {
+        if (editor.current?.view.hasFocus) returnSearchFocusToSource.current = true;
+        else if (!searchOpen) returnSearchFocusToSource.current = false;
+        setSearchOpen(true); setSearchFocusKey(key => key + 1);
+      }
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
   });
 
   function toggleSearch() {
-    if (busy || composing || readingComposing || readingComposingNow.current || searchComposingNow.current || editor.current?.view.compositionStarted) return;
-    setSearchOpen(open => !open);
+    if (!dialogOpeningAllowed()) return;
+    if (searchOpen) { closeSearch(false); return; }
+    returnSearchFocusToSource.current = false;
+    setSearchOpen(true);
+  }
+
+  function closeSearch(returnToSource = returnSearchFocusToSource.current) {
+    setSearchOpen(false);
+    if (modalOpen || !dialogOpeningAllowed()) return;
+    const view = editor.current?.view;
+    if (returnToSource && view?.contentDOM.getClientRects().length) {
+      view.focus();
+      if (view.hasFocus) return;
+    }
+    searchToggle.current?.focus({ preventScroll: true });
   }
 
   function sourceDisplayChangeAllowed() {
@@ -973,7 +992,9 @@ export default function App() {
       </div>
       <div className="header-actions">
         <span className="prototype-label">{busy ? '正在处理文件…' : '阶段 C · 本地草稿'}</span>
-        <button disabled={busy || composing || readingComposing || searchComposing} title="全书搜索（Ctrl / ⌘ + Shift + F）" aria-keyshortcuts="Control+Shift+F Meta+Shift+F" onClick={toggleSearch}>全书搜索</button>
+        <button ref={searchToggle} disabled={busy || composing || readingComposing || searchComposing} title="全书搜索（Ctrl / ⌘ + Shift + F）"
+          aria-keyshortcuts="Control+Shift+F Meta+Shift+F" aria-expanded={searchOpen} aria-controls={searchOpen ? 'book-search' : undefined}
+          onClick={toggleSearch}>全书搜索</button>
         {book && <button disabled={dialogOpeningBlocked} onClick={() => openDialog('contents')}>书籍目录</button>}
         {book && <button disabled={dialogOpeningBlocked} onClick={() => openDialog('info')}>书籍信息</button>}
         <button disabled={dialogOpeningBlocked} onClick={() => openDialog('drafts')}>本地草稿</button>
@@ -1013,7 +1034,7 @@ export default function App() {
 
       <main className="main-workspace">
         {searchOpen && <SearchPanel files={searchableFiles} focusKey={searchFocusKey} disabled={busy || composing || readingComposing || !!edit || modalOpen}
-          onComposition={updateSearchComposition} onLocate={locateSearchHit} onClose={() => setSearchOpen(false)} />}
+          onComposition={updateSearchComposition} onLocate={locateSearchHit} onClose={closeSearch} />}
         <div className="document-bar">
           <div className="breadcrumbs">{book ? book.title : '文档'} <span>/</span> <strong>{filename}</strong>{dirty && <span className="modified">{book ? `${book.changes.size} 个文件已修改` : '已修改'}</span>}</div>
           {book && <div className="book-controls"><select aria-label="选择书内文件" value={filename} disabled={busy} onChange={event => switchFile(event.target.value)}>

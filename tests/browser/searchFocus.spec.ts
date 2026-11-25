@@ -95,3 +95,87 @@ test('closing shortcut search uses the toolbar when the narrow source view is hi
   await expect(query(page)).toHaveCount(0);
   await expect(toggle(page)).toBeFocused();
 });
+
+test('Escape from a search result returns to the current source after a chapter change', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'search-result-escape.epub', mimeType: 'application/epub+zip',
+    buffer: Buffer.from(await createFixture()) });
+  const activePath = page.locator('.breadcrumbs strong');
+  await expect(activePath).toHaveText(paths.one);
+  await expect(page.locator('.sync-badge')).toHaveText('预览已同步');
+  await code(page).focus();
+  await page.keyboard.press(searchShortcut);
+  await query(page).fill('第二章的原始文字');
+  const result = page.locator('.search-results button');
+  await expect(result).toHaveCount(1);
+  await query(page).press('Enter');
+  await expect(activePath).toHaveText(paths.two);
+  await expect(page.frameLocator('iframe[title="阅读预览"]').locator('[data-selected]')).toHaveText('第二章的原始文字。');
+  const selection = page.getByLabel('源码选区统计', { exact: true });
+  await expect(selection).toContainText('UTF-16');
+  const matchSelection = await selection.textContent();
+  await result.focus();
+  await expect(result).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(query(page)).toHaveCount(0);
+  await expect(code(page)).toBeFocused();
+  await expect(selection).toHaveText(matchSelection!);
+  await expect(page.getByRole('button', { name: '撤销', exact: true })).toBeDisabled();
+  await expect(page.locator('.modified')).toHaveCount(0);
+});
+
+test('Escape closes from search controls while leaving native selects, dialogs and composed keys alone', async ({ page }) => {
+  await page.goto('/');
+  await toggle(page).click();
+  const scope = page.getByLabel('搜索文件范围', { exact: true });
+  await scope.focus();
+  await page.keyboard.press('Escape');
+  await expect(scope).toBeFocused();
+  await expect(query(page)).toBeVisible();
+
+  await code(page).focus();
+  await page.keyboard.press('Escape');
+  await expect(code(page)).toBeFocused();
+  await expect(query(page)).toBeVisible();
+  await page.getByRole('button', { name: '跳转行', exact: true }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(query(page)).toBeVisible();
+
+  const option = page.getByLabel('区分大小写', { exact: true });
+  await option.focus();
+  expect(await option.evaluate(element => [
+    { isComposing: true }, { repeat: true }, { altKey: true }, { ctrlKey: true }, { metaKey: true }, { shiftKey: true },
+  ].every(init => element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true, ...init }))))).toBe(true);
+  await option.evaluate(element => {
+    const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    event.preventDefault();
+    element.dispatchEvent(event);
+  });
+  await expect(option).toBeFocused();
+  const consumed = await option.evaluate(element => {
+    const input = document.querySelector<HTMLInputElement>('.search-controls input[aria-label="搜索内容"]')!;
+    input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    element.dispatchEvent(event);
+    return event.defaultPrevented;
+  });
+  expect(consumed).toBe(false);
+  await expect(query(page)).toBeVisible();
+  await query(page).dispatchEvent('compositionend');
+  await expect(option).toBeEnabled();
+  await option.focus();
+  await page.keyboard.press('Escape');
+  await expect(query(page)).toHaveCount(0);
+  await expect(toggle(page)).toBeFocused();
+
+  await page.keyboard.press('Enter');
+  await query(page).fill('相同的段落');
+  const next = page.getByRole('button', { name: '下一结果', exact: true });
+  await expect(next).toBeEnabled();
+  await next.focus();
+  await page.keyboard.press('Escape');
+  await expect(query(page)).toHaveCount(0);
+  await expect(toggle(page)).toBeFocused();
+});

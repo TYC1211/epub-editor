@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { sameSearchFiles, searchText, type SearchFile, type SearchHit, type SearchReport } from '../core/search';
 
 interface Props { files: SearchFile[]; focusKey: number; disabled: boolean; onComposition: (active: boolean) => void;
@@ -57,15 +57,21 @@ export default function SearchPanel({ files, focusKey, disabled, onComposition, 
     if (blocked) return;
     locate(activeIndex < 0 ? direction === 1 ? 0 : report.hits.length - 1 : (activeIndex + direction + report.hits.length) % report.hits.length);
   }
-  return <section id="book-search" className="search-panel" aria-label="全书搜索结果" data-has-query={hasQuery || undefined}>
+  function acceptsSearchKey(event: ReactKeyboardEvent<HTMLElement>) {
+    return !event.defaultPrevented && !event.nativeEvent.isComposing && !composingNow.current && !composing &&
+      !event.repeat && !event.altKey && !event.ctrlKey && !event.metaKey && !event.nativeEvent.getModifierState('AltGraph');
+  }
+  return <section id="book-search" className="search-panel" aria-label="全书搜索结果" data-has-query={hasQuery || undefined}
+    onKeyDown={event => {
+      if (event.key !== 'Escape' || event.shiftKey || !acceptsSearchKey(event) ||
+        (event.target instanceof Element && event.target.closest('select'))) return;
+      event.preventDefault(); onClose();
+    }}>
     <div className="search-controls"><input ref={input} autoFocus aria-label="搜索内容" placeholder="查找章节与目录文字…" maxLength={256} value={query} onChange={event => { setQuery(event.target.value); setActive(null); }}
       onCompositionStart={() => { composingNow.current = true; setComposing(true); onComposition(true); }} onCompositionEnd={() => { composingNow.current = false; setComposing(false); onComposition(false); }}
       onKeyDown={event => {
-        if (event.nativeEvent.isComposing || composingNow.current || composing || event.defaultPrevented) return;
-        if (event.key === 'Escape') { event.preventDefault(); onClose(); }
-        else if (event.key === 'Enter' && !event.repeat && !event.altKey && !event.ctrlKey && !event.metaKey && !event.nativeEvent.getModifierState('AltGraph') && !blocked) {
-          event.preventDefault(); step(event.shiftKey ? -1 : 1);
-        }
+        if (event.key !== 'Enter' || blocked || !acceptsSearchKey(event)) return;
+        event.preventDefault(); step(event.shiftKey ? -1 : 1);
       }} />
       <select aria-label="搜索文件范围" value={scope} disabled={composing} onChange={event => { if (composingNow.current) return; setScope(event.target.value); setActive(null); }}>
         <option value="">全部 XHTML（{files.length} 个文件）</option>

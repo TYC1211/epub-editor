@@ -11,7 +11,7 @@ export default function ChapterOutline({ outline, disabled, selected, inFilterCo
   const filterInput = useRef<HTMLInputElement>(null);
   const filterComposing = useRef(false);
   const [filterValue, setFilterValue] = useState('');
-  const [view, setView] = useState({ needle: '', page: 0 });
+  const [view, setView] = useState<{ needle: string; page: number; selection: string | null }>({ needle: '', page: 0, selection: null });
   const { needle } = view;
   const [focusedHeading, setFocusedHeading] = useState<string | null>(null);
   useEffect(() => () => onFilterComposition(false), [onFilterComposition]);
@@ -19,8 +19,11 @@ export default function ChapterOutline({ outline, disabled, selected, inFilterCo
   const total = outline?.headings.length ?? 0;
   const matches = useMemo(() => matchOutlineHeadings(outline, needle), [outline, needle]);
   const lastPage = Math.max(0, Math.ceil(matches.length / OUTLINE_PAGE_SIZE) - 1);
-  const page = Math.min(view.page, lastPage);
-  if (page !== view.page) setView({ needle, page });
+  const selection = inFilterComposition ? view.selection : outline ? selected : null;
+  // A new selection can reveal its page. Repeated selections leave manual paging in place.
+  const selectedIndex = selection && selection !== view.selection ? matches.findIndex(heading => heading.nodeId === selection) : -1;
+  const page = selectedIndex < 0 ? Math.min(view.page, lastPage) : Math.floor(selectedIndex / OUTLINE_PAGE_SIZE);
+  if (selection !== view.selection || page !== view.page) setView({ needle, page, selection });
   const start = page * OUTLINE_PAGE_SIZE;
   const headings = matches.slice(start, start + OUTLINE_PAGE_SIZE);
   const selectedHeading = headings.find(heading => heading.nodeId === selected)?.nodeId;
@@ -35,20 +38,20 @@ export default function ChapterOutline({ outline, disabled, selected, inFilterCo
 
   function updateQuery(value: string) {
     const nextNeedle = value.trim().toLowerCase();
-    setView(current => current.needle === nextNeedle ? current : { needle: nextNeedle, page: 0 });
+    setView(current => current.needle === nextNeedle ? current : { needle: nextNeedle, page: 0, selection: outline ? selected : null });
   }
 
   function clearFilter() {
     if (filterComposing.current) return;
     setFilterValue('');
-    setView({ needle: '', page: 0 });
+    setView({ ...view, needle: '', page: 0 });
     filterInput.current?.focus({ preventScroll: true });
   }
 
   function stepPage(delta: -1 | 1) {
     const next = page + delta;
     if (filterComposing.current || inFilterComposition || next < 0 || next > lastPage) return;
-    setView({ needle, page: next });
+    setView({ ...view, page: next });
   }
 
   function handlePanelKeyDown(event: ReactKeyboardEvent<HTMLElement>) {

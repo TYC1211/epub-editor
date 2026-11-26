@@ -194,6 +194,92 @@ for (const layout of ['desktop', 'narrow'] as const) {
   });
 }
 
+for (const layout of ['desktop', 'narrow'] as const) {
+  test(`a paginated outline follows a new reading selection without overriding manual paging (${layout})`, async ({ page }) => {
+    if (layout === 'narrow') await page.setViewportSize({ width: 390, height: 844 });
+    const headings = Array.from({ length: 1006 }, (_, index) => `<h2 id="paged-${index + 2}">共同 第 ${index + 2} 节</h2>`).join('\n');
+    const source = `<html xmlns="http://www.w3.org/1999/xhtml"><head><title>分页大纲</title></head><body>\n<h2>引言</h2>\n${headings}\n<h2 id="appendix">补遗</h2>\n</body></html>`;
+    await page.goto('/');
+    await page.getByLabel('选择 XHTML 文件').setInputFiles({ name: 'paged-outline.xhtml', mimeType: 'application/xhtml+xml', buffer: Buffer.from(source) });
+    const frame = page.frameLocator('iframe[title="阅读预览"]');
+    const firstTarget = frame.locator('#paged-1007');
+    const selection = page.getByLabel('源码选区统计', { exact: true });
+    await firstTarget.click();
+    await expect(firstTarget).toHaveAttribute('data-selected', 'true');
+    const originalSelection = await selection.textContent();
+    const readingScroll = () => frame.locator('body').evaluate(() => Math.round(window.scrollY));
+    const sourceScroll = () => page.locator('.cm-scroller').evaluate(element => Math.round(element.scrollTop));
+    await frame.locator('body').evaluate(() => window.scrollTo({ top: 850, behavior: 'instant' }));
+    await expect.poll(readingScroll).toBe(850);
+    const originalSourceScroll = await sourceScroll();
+
+    const opener = page.getByRole('button', { name: '章节大纲', exact: true });
+    await opener.press('Enter');
+    const outline = page.getByRole('region', { name: '当前章节大纲' });
+    const previous = outline.getByRole('button', { name: '上一页', exact: true });
+    const filter = outline.getByRole('textbox', { name: '筛选章节标题', exact: true });
+    const current = outline.locator('ol button[aria-current="location"]');
+    await expect(outline.getByText('第 1001–1008 项，共 1008 项', { exact: true })).toBeVisible();
+    await expect(current).toHaveAccessibleName('H2 共同 第 1007 节');
+    await expect(current).toBeInViewport({ ratio: 0.95 });
+    await expect(current).toHaveAttribute('tabindex', '0');
+    await expect(opener).toBeFocused();
+    await expect(selection).toHaveText(originalSelection!);
+    await expect.poll(readingScroll).toBe(850);
+    await expect.poll(sourceScroll).toBe(originalSourceScroll);
+
+    await previous.click();
+    const middle = outline.getByText('第 501–1000 项，共 1008 项', { exact: true });
+    await expect(middle).toBeVisible();
+    await firstTarget.click();
+    await expect(middle).toBeVisible();
+    await expect(current).toHaveCount(0);
+
+    await frame.locator('#paged-42').click();
+    await expect(outline.getByText('第 1–500 项，共 1008 项', { exact: true })).toBeVisible();
+    await expect(current).toHaveAccessibleName('H2 共同 第 42 节');
+    await expect(current).toBeInViewport({ ratio: 0.95 });
+    await expect(current).not.toBeFocused();
+
+    await filter.fill('共同');
+    const firstFiltered = outline.getByText('第 1–500 项，共 1006 项', { exact: true });
+    const middleFiltered = outline.getByText('第 501–1000 项，共 1006 项', { exact: true });
+    const filteredTarget = frame.locator('#paged-1001');
+    await filter.dispatchEvent('compositionstart');
+    await filteredTarget.evaluate(element => (element as HTMLElement).click());
+    await expect(filteredTarget).toHaveAttribute('data-selected', 'true');
+    await expect(firstFiltered).toBeVisible();
+    await expect(filter).toBeFocused();
+    await filter.dispatchEvent('compositionend');
+    await expect(middleFiltered).toBeVisible();
+    await expect(current).toHaveAccessibleName('H2 共同 第 1001 节');
+    await expect(current).toBeInViewport({ ratio: 0.95 });
+    const excluded = frame.locator('#appendix');
+    await excluded.click();
+    await expect(excluded).toHaveAttribute('data-selected', 'true');
+    await expect(middleFiltered).toBeVisible();
+    await expect(current).toHaveCount(0);
+    await expect(filter).toHaveValue('共同');
+    await filter.click();
+    await expect(filter).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(outline.getByText('第 1–500 项，共 1008 项', { exact: true })).toBeVisible();
+    await expect(filter).toBeFocused();
+
+    if (layout === 'narrow') await page.getByRole('button', { name: '代码', exact: true }).click();
+    await page.getByRole('button', { name: '源码光标位置', exact: true }).click();
+    const jump = page.getByRole('dialog', { name: '跳转到源码行' });
+    const lines = source.split('\n');
+    const targetLine = lines.findIndex(line => line.includes('id="paged-1007"'));
+    await jump.getByLabel('行号或行号:列号').fill(`${targetLine + 1}:${lines[targetLine].indexOf('共同') + 1}`);
+    await jump.getByRole('button', { name: '跳转', exact: true }).click();
+    await expect(outline.getByText('第 1001–1008 项，共 1008 项', { exact: true })).toBeVisible();
+    await expect(current).toHaveAccessibleName('H2 共同 第 1007 节');
+    await expect(page.locator('.cm-content')).toBeFocused();
+    await expect(page.locator('.modified')).toHaveCount(0);
+  });
+}
+
 test('the outline shows ruby base text and locates the annotated heading', async ({ page }) => {
   const heading = '<h2 id="ruby-outline">前<ruby>日<rp>（</rp><rt>に</rt><rp>）</rp>本<rt>ほん</rt></ruby>後</h2>';
   const source = `<html xmlns="http://www.w3.org/1999/xhtml"><head><title>注音大纲</title></head><body>\n<h1>普通标题</h1>\n${heading}\n</body></html>`;

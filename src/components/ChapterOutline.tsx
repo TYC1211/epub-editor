@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type KeyboardEventHandler } from 'react';
-import type { ChapterOutline as Outline } from '../core/outline';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type KeyboardEventHandler } from 'react';
+import { matchOutlineHeadings, OUTLINE_DISPLAY_LIMIT, type ChapterOutline as Outline } from '../core/outline';
 import { isUnmodifiedEscape } from '../core/shortcuts';
 import { revealInScrollContainer } from './revealInScrollContainer';
 
@@ -15,9 +15,9 @@ export default function ChapterOutline({ outline, disabled, selected, inFilterCo
   const [focusedHeading, setFocusedHeading] = useState<string | null>(null);
   useEffect(() => () => onFilterComposition(false), [onFilterComposition]);
   const headingsDisabled = disabled || inFilterComposition;
-  const allHeadings = outline?.headings ?? [];
+  const total = outline?.headings.length ?? 0;
   const needle = filterQuery.trim().toLowerCase();
-  const headings = needle ? allHeadings.filter(heading => heading.label.toLowerCase().includes(needle)) : allHeadings;
+  const { headings, matched } = useMemo(() => matchOutlineHeadings(outline, needle), [outline, needle]);
   const selectedHeading = headings.find(heading => heading.nodeId === selected)?.nodeId;
   const tabHeading = headings.some(heading => heading.nodeId === focusedHeading) ? focusedHeading : selectedHeading ?? headings[0]?.nodeId;
   useLayoutEffect(() => { if (list.current) list.current.scrollTop = 0; }, [needle]);
@@ -67,7 +67,7 @@ export default function ChapterOutline({ outline, disabled, selected, inFilterCo
 
   return <section id="chapter-outline" className="outline-panel" aria-label="当前章节大纲" onKeyDown={handlePanelKeyDown}>
     <div className="check-title">
-      <strong aria-live="polite">当前章节大纲 · {needle ? `${headings.length} / ${allHeadings.length}` : allHeadings.length} 个标题</strong>
+      <strong aria-live="polite">当前章节大纲 · {needle ? `${matched} / ${total}` : total} 个标题</strong>
       <div className="outline-filter">
         <input ref={filterInput} aria-label="筛选章节标题" placeholder="筛选标题" value={filterValue}
           onChange={event => {
@@ -87,8 +87,8 @@ export default function ChapterOutline({ outline, disabled, selected, inFilterCo
       <button disabled={inFilterComposition} onClick={onClose}>关闭大纲</button>
     </div>
     {disabled && <p role="status">请等待预览同步，并完成或取消当前文字编辑后再定位标题。</p>}
-    {allHeadings.length === 0 && <p>当前章节没有标题。</p>}
-    {allHeadings.length > 0 && !headings.length && <p>没有匹配的标题。</p>}
+    {total === 0 && <p>当前章节没有标题。</p>}
+    {total > 0 && matched === 0 && <p>没有匹配的标题。</p>}
     <ol ref={list} tabIndex={!headingsDisabled && headings.length ? -1 : undefined}
       onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFocusedHeading(null); }}>
       {headings.map((heading, index) => <li key={heading.nodeId} style={{ paddingLeft: `${(heading.level - 1) * 12}px` }}>
@@ -98,6 +98,6 @@ export default function ChapterOutline({ outline, disabled, selected, inFilterCo
           <span>H{heading.level}</span>{heading.label}</button>
       </li>)}
     </ol>
-    {outline?.truncated && <p>仅显示前 500 个标题，原文件内容不变。</p>}
+    {matched > OUTLINE_DISPLAY_LIMIT && <p>仅显示前 {OUTLINE_DISPLAY_LIMIT} 个{needle ? '匹配' : ''}标题。</p>}
   </section>;
 }

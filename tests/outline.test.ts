@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { parseChapter } from '../src/core/xhtml';
-import { chapterOutline } from '../src/core/outline';
+import { chapterOutline, matchOutlineHeadings } from '../src/core/outline';
 
 const source = (body: string) => `<html xmlns="http://www.w3.org/1999/xhtml"><head><title>不计入</title></head><body>${body}</body></html>`;
 it('lists heading levels, decoded inline text, empty and duplicate labels with exact node identities', () => {
@@ -41,8 +41,28 @@ it('separates real heading line breaks while preserving inline and ruby label ru
 it('caps display at 500 headings without changing source', () => {
   const chapter = parseChapter(source('<h2>标题</h2>'.repeat(501)), 0);
   const outline = chapterOutline(chapter);
-  expect(outline.headings).toHaveLength(500); expect(outline.truncated).toBe(true);
+  const { headings, matched } = matchOutlineHeadings(outline, '');
+  expect(headings).toHaveLength(500);
+  expect(matched).toBe(501);
+  expect(headings.at(-1)?.nodeId).toBe(outline.headings[499].nodeId);
   expect(chapter.source).toContain('<h2>标题</h2>'.repeat(501));
+});
+
+it('matches the full chapter before applying the cap and preserves duplicate heading targets', () => {
+  const earlier = '<h2>Common</h2>'.repeat(505);
+  const late = ['<h3 id="late-one">附录 <em>Index</em> &amp; 说明</h3>', '<h4 id="late-two">附录 Index &amp; 说明</h4>'];
+  const chapter = parseChapter(source(`${earlier}${late.join('')}`), 0);
+  const outline = chapterOutline(chapter);
+  const result = matchOutlineHeadings(outline, 'index &');
+  expect(result.matched).toBe(2);
+  expect(result.headings.map(heading => [heading.level, heading.label])).toEqual([[3, '附录 Index & 说明'], [4, '附录 Index & 说明']]);
+  expect(result.headings.map(heading => {
+    const node = chapter.nodes.find(candidate => candidate.id === heading.nodeId)!;
+    return chapter.source.slice(node.from, node.to);
+  })).toEqual(late);
+  const broad = matchOutlineHeadings(outline, 'common');
+  expect(broad.matched).toBe(505);
+  expect(broad.headings).toHaveLength(500);
 });
 
 it('uses image alternative text for image-only headings while retaining existing text labels', () => {

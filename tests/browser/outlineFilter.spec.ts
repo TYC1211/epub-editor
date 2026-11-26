@@ -103,3 +103,45 @@ test('outline filtering waits for composition and clears when the chapter change
   await expect(outline.getByRole('button', { name: 'H1 第二章 · 保留原文', exact: true })).toBeEnabled();
   await expect(page.locator('.modified')).toHaveCount(0);
 });
+
+test('outline filtering can locate a heading beyond the initial 500 and still caps the displayed matches', async ({ page }) => {
+  const extra = '<h3 id="late-heading">附录 <em>Index</em> &amp; 说明</h3>';
+  const earlier = Array.from({ length: 505 }, (_, index) => `<h2>共同 第 ${index + 1} 节</h2>`).join('\n');
+  const longChapter = `<html xmlns="http://www.w3.org/1999/xhtml"><head><title>完整标题筛选</title></head><body>\n${earlier}\n${extra}\n</body></html>`;
+  await page.goto('/');
+  await page.getByLabel('选择 XHTML 文件').setInputFiles({
+    name: 'outline-filter-beyond-limit.xhtml', mimeType: 'application/xhtml+xml', buffer: Buffer.from(longChapter),
+  });
+  await expect(page.locator('.breadcrumbs strong')).toHaveText('outline-filter-beyond-limit.xhtml');
+  await page.getByRole('button', { name: '章节大纲', exact: true }).click();
+  const outline = page.getByRole('region', { name: '当前章节大纲' });
+  const filter = outline.getByRole('textbox', { name: '筛选章节标题', exact: true });
+  const rows = outline.locator('ol li button');
+  await expect(rows).toHaveCount(500);
+  const late = outline.getByRole('button', { name: 'H3 附录 Index & 说明', exact: true });
+  await expect(late).toHaveCount(0);
+  await filter.fill('  INDEX &  ');
+  await expect(rows).toHaveCount(1);
+  await expect(late).toBeEnabled();
+  await expect(outline.getByText('当前章节大纲 · 1 / 506 个标题', { exact: true })).toBeVisible();
+  await expect(outline.getByText(/仅显示前 500/)).toHaveCount(0);
+  await late.focus();
+  await page.keyboard.press('Enter');
+  const target = page.frameLocator('iframe[title="阅读预览"]').locator('#late-heading');
+  await expect(target).toHaveAttribute('data-selected', 'true');
+  await expect(target).toBeInViewport();
+  await expect(page.getByLabel('源码选区统计', { exact: true })).toHaveText(`选区 ${extra.length} UTF-16 · 1 行`);
+
+  await filter.fill('共同');
+  await expect(outline.getByText('当前章节大纲 · 505 / 506 个标题', { exact: true })).toBeVisible();
+  await expect(outline.getByText('仅显示前 500 个匹配标题。', { exact: true })).toBeVisible();
+  await expect(rows).toHaveCount(500);
+  await expect(rows.last()).toHaveAttribute('aria-label', 'H2 共同 第 500 节');
+  await filter.press('Escape');
+  await expect(filter).toHaveValue('');
+  await expect(rows).toHaveCount(500);
+  await expect(target).toHaveAttribute('data-selected', 'true');
+  await expect(late).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '撤销', exact: true })).toBeDisabled();
+  await expect(page.locator('.modified')).toHaveCount(0);
+});

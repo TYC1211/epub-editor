@@ -124,7 +124,7 @@ test('outline filtering can locate a heading beyond the initial 500 and still ca
   await expect(rows).toHaveCount(1);
   await expect(late).toBeEnabled();
   await expect(outline.getByText('当前章节大纲 · 1 / 506 个标题', { exact: true })).toBeVisible();
-  await expect(outline.getByText(/仅显示前 500/)).toHaveCount(0);
+  await expect(outline.getByRole('button', { name: '下一页' })).toHaveCount(0);
   await late.focus();
   await page.keyboard.press('Enter');
   const target = page.frameLocator('iframe[title="阅读预览"]').locator('#late-heading');
@@ -134,7 +134,7 @@ test('outline filtering can locate a heading beyond the initial 500 and still ca
 
   await filter.fill('共同');
   await expect(outline.getByText('当前章节大纲 · 505 / 506 个标题', { exact: true })).toBeVisible();
-  await expect(outline.getByText('仅显示前 500 个匹配标题。', { exact: true })).toBeVisible();
+  await expect(outline.getByText('第 1–500 项，共 505 项', { exact: true })).toBeVisible();
   await expect(rows).toHaveCount(500);
   await expect(rows.last()).toHaveAttribute('aria-label', 'H2 共同 第 500 节');
   await filter.press('Escape');
@@ -145,3 +145,84 @@ test('outline filtering can locate a heading beyond the initial 500 and still ca
   await expect(page.getByRole('button', { name: '撤销', exact: true })).toBeDisabled();
   await expect(page.locator('.modified')).toHaveCount(0);
 });
+
+for (const layout of ['desktop', 'narrow'] as const) {
+  test(`outline pagination reaches identical headings beyond the first page (${layout})`, async ({ page }) => {
+    if (layout === 'narrow') await page.setViewportSize({ width: 390, height: 844 });
+    const heading = (index: number) => `<h2 id="repeated-${index}">共同<em>标题</em></h2>`;
+    const headings = Array.from({ length: 505 }, (_, index) => heading(index + 1)).join('\n');
+    const chapter = `<html xmlns="http://www.w3.org/1999/xhtml"><head><title>相同标题</title></head><body>\n${headings}\n</body></html>`;
+    await page.goto('/');
+    await page.getByLabel('选择 XHTML 文件').setInputFiles({
+      name: 'outline-pagination.xhtml', mimeType: 'application/xhtml+xml', buffer: Buffer.from(chapter),
+    });
+    const frame = page.frameLocator('iframe[title="阅读预览"]');
+    const initial = frame.locator('#repeated-1');
+    const target = frame.locator('#repeated-501');
+    const selection = page.getByLabel('源码选区统计', { exact: true });
+    await initial.click();
+    await expect(initial).toHaveAttribute('data-selected', 'true');
+    const originalSelection = await selection.textContent();
+    await page.getByRole('button', { name: '章节大纲', exact: true }).click();
+    const outline = page.getByRole('region', { name: '当前章节大纲' });
+    const rows = outline.locator('ol li button');
+    const filter = outline.getByRole('textbox', { name: '筛选章节标题', exact: true });
+    const previous = outline.getByRole('button', { name: '上一页', exact: true });
+    const next = outline.getByRole('button', { name: '下一页', exact: true });
+    await filter.fill('共同标题');
+    await expect(rows).toHaveCount(500);
+    await expect(outline.getByText('当前章节大纲 · 505 / 505 个标题', { exact: true })).toBeVisible();
+    await expect(next).toBeInViewport({ ratio: 0.95 });
+    await expect(previous).toBeDisabled();
+    await filter.evaluate(element => {
+      element.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+      element.closest('section')!.querySelectorAll<HTMLButtonElement>('nav button')[1].click();
+    });
+    await expect(next).toBeDisabled();
+    await expect(rows).toHaveCount(500);
+    await expect(filter).toBeFocused();
+    await filter.dispatchEvent('compositionend');
+    await expect(next).toBeEnabled();
+    await next.press('Enter');
+    await expect(rows).toHaveCount(5);
+    await expect(outline.getByText('第 501–505 项，共 505 项', { exact: true })).toBeVisible();
+    await expect(next).toBeFocused();
+    await expect(next).toBeDisabled();
+    await expect(initial).toHaveAttribute('data-selected', 'true');
+    await expect(selection).toHaveText(originalSelection!);
+
+    await page.keyboard.press('Tab');
+    await expect(rows.first()).toBeFocused();
+    await page.keyboard.press('End');
+    await expect(rows.last()).toBeFocused();
+    await page.keyboard.press('Home');
+    await expect(rows.first()).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(target).toHaveAttribute('data-selected', 'true');
+    await expect(target).toBeInViewport();
+    await expect(selection).toHaveText(`选区 ${heading(501).length} UTF-16 · 1 行`);
+
+    await previous.click();
+    await expect(rows).toHaveCount(500);
+    await next.click();
+    await expect(rows.first()).toHaveAttribute('aria-current', 'location');
+    await filter.fill(' 共同标题 ');
+    await expect(rows).toHaveCount(5);
+    await filter.fill('共同');
+    await expect(rows).toHaveCount(500);
+    await next.click();
+    await expect(rows).toHaveCount(5);
+    await filter.press('Escape');
+    await expect(filter).toBeFocused();
+    await expect(filter).toHaveValue('');
+    await expect(rows).toHaveCount(500);
+    await expect(previous).toBeDisabled();
+    await expect(target).toHaveAttribute('data-selected', 'true');
+    await next.press('Enter');
+    await expect(rows).toHaveCount(5);
+    await expect(rows.first()).toHaveAttribute('aria-current', 'location');
+    if (layout === 'narrow') await page.getByRole('button', { name: '代码', exact: true }).click();
+    await expect(page.getByRole('button', { name: '撤销', exact: true })).toBeDisabled();
+    await expect(page.locator('.modified')).toHaveCount(0);
+  });
+}

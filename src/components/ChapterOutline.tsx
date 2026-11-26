@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type KeyboardEventHandler } from 'react';
-import { matchOutlineHeadings, OUTLINE_DISPLAY_LIMIT, type ChapterOutline as Outline } from '../core/outline';
+import { matchOutlineHeadings, OUTLINE_PAGE_SIZE, type ChapterOutline as Outline } from '../core/outline';
 import { isUnmodifiedEscape } from '../core/shortcuts';
 import { revealInScrollContainer } from './revealInScrollContainer';
 
@@ -11,28 +11,44 @@ export default function ChapterOutline({ outline, disabled, selected, inFilterCo
   const filterInput = useRef<HTMLInputElement>(null);
   const filterComposing = useRef(false);
   const [filterValue, setFilterValue] = useState('');
-  const [filterQuery, setFilterQuery] = useState('');
+  const [view, setView] = useState({ needle: '', page: 0 });
+  const { needle } = view;
   const [focusedHeading, setFocusedHeading] = useState<string | null>(null);
   useEffect(() => () => onFilterComposition(false), [onFilterComposition]);
   const headingsDisabled = disabled || inFilterComposition;
   const total = outline?.headings.length ?? 0;
-  const needle = filterQuery.trim().toLowerCase();
-  const { headings, matched } = useMemo(() => matchOutlineHeadings(outline, needle), [outline, needle]);
+  const matches = useMemo(() => matchOutlineHeadings(outline, needle), [outline, needle]);
+  const lastPage = Math.max(0, Math.ceil(matches.length / OUTLINE_PAGE_SIZE) - 1);
+  const page = Math.min(view.page, lastPage);
+  if (page !== view.page) setView({ needle, page });
+  const start = page * OUTLINE_PAGE_SIZE;
+  const headings = matches.slice(start, start + OUTLINE_PAGE_SIZE);
   const selectedHeading = headings.find(heading => heading.nodeId === selected)?.nodeId;
   const tabHeading = headings.some(heading => heading.nodeId === focusedHeading) ? focusedHeading : selectedHeading ?? headings[0]?.nodeId;
-  useLayoutEffect(() => { if (list.current) list.current.scrollTop = 0; }, [needle]);
+  useLayoutEffect(() => { if (list.current) list.current.scrollTop = 0; }, [needle, page]);
   useLayoutEffect(() => {
     const container = list.current;
     if (!container || !selectedHeading) return;
     const item = container.querySelector<HTMLButtonElement>('button[aria-current="location"]');
     if (item) revealInScrollContainer(container, item);
-  }, [selectedHeading, needle]);
+  }, [selectedHeading, needle, page]);
+
+  function updateQuery(value: string) {
+    const nextNeedle = value.trim().toLowerCase();
+    setView(current => current.needle === nextNeedle ? current : { needle: nextNeedle, page: 0 });
+  }
 
   function clearFilter() {
     if (filterComposing.current) return;
     setFilterValue('');
-    setFilterQuery('');
+    setView({ needle: '', page: 0 });
     filterInput.current?.focus({ preventScroll: true });
+  }
+
+  function stepPage(delta: -1 | 1) {
+    const next = page + delta;
+    if (filterComposing.current || inFilterComposition || next < 0 || next > lastPage) return;
+    setView({ needle, page: next });
   }
 
   function handlePanelKeyDown(event: ReactKeyboardEvent<HTMLElement>) {
@@ -67,19 +83,19 @@ export default function ChapterOutline({ outline, disabled, selected, inFilterCo
 
   return <section id="chapter-outline" className="outline-panel" aria-label="当前章节大纲" onKeyDown={handlePanelKeyDown}>
     <div className="check-title">
-      <strong aria-live="polite">当前章节大纲 · {needle ? `${matched} / ${total}` : total} 个标题</strong>
+      <strong aria-live="polite">当前章节大纲 · {needle ? `${matches.length} / ${total}` : total} 个标题</strong>
       <div className="outline-filter">
         <input ref={filterInput} aria-label="筛选章节标题" placeholder="筛选标题" value={filterValue}
           onChange={event => {
             const value = event.currentTarget.value;
             setFilterValue(value);
-            if (!filterComposing.current) setFilterQuery(value);
+            if (!filterComposing.current) updateQuery(value);
           }}
           onCompositionStart={() => { filterComposing.current = true; onFilterComposition(true); }}
           onCompositionEnd={event => {
             filterComposing.current = false;
             setFilterValue(event.currentTarget.value);
-            setFilterQuery(event.currentTarget.value);
+            updateQuery(event.currentTarget.value);
             onFilterComposition(false);
           }} />
         <button aria-label="清空标题筛选" disabled={inFilterComposition || !filterValue} onClick={clearFilter}>清空</button>
@@ -88,7 +104,14 @@ export default function ChapterOutline({ outline, disabled, selected, inFilterCo
     </div>
     {disabled && <p role="status">请等待预览同步，并完成或取消当前文字编辑后再定位标题。</p>}
     {total === 0 && <p>当前章节没有标题。</p>}
-    {total > 0 && matched === 0 && <p>没有匹配的标题。</p>}
+    {total > 0 && matches.length === 0 && <p>没有匹配的标题。</p>}
+    {lastPage > 0 && <nav className="outline-pages" aria-label="大纲分页">
+      <button disabled={inFilterComposition} aria-disabled={page === 0} tabIndex={page === 0 ? -1 : undefined}
+        onClick={() => stepPage(-1)}>上一页</button>
+      <span aria-live="polite">第 {start + 1}–{start + headings.length} 项，共 {matches.length} 项</span>
+      <button disabled={inFilterComposition} aria-disabled={page === lastPage} tabIndex={page === lastPage ? -1 : undefined}
+        onClick={() => stepPage(1)}>下一页</button>
+    </nav>}
     <ol ref={list} tabIndex={!headingsDisabled && headings.length ? -1 : undefined}
       onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFocusedHeading(null); }}>
       {headings.map((heading, index) => <li key={heading.nodeId} style={{ paddingLeft: `${(heading.level - 1) * 12}px` }}>
@@ -98,6 +121,5 @@ export default function ChapterOutline({ outline, disabled, selected, inFilterCo
           <span>H{heading.level}</span>{heading.label}</button>
       </li>)}
     </ol>
-    {matched > OUTLINE_DISPLAY_LIMIT && <p>仅显示前 {OUTLINE_DISPLAY_LIMIT} 个{needle ? '匹配' : ''}标题。</p>}
   </section>;
 }

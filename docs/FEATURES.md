@@ -70,6 +70,8 @@
 
 - Tab 进入标题列表时优先到当前标题，无当前标题时从首项开始。↑／↓ 浏览相邻标题，Home／End 到首尾，按 Enter 才定位正文。见 [大纲键盘浏览验收](OUTLINE-KEYBOARD-BROWSING-ACCEPTANCE.md)。
 
+- “筛选标题”从当前大纲可显示的前 500 个标题中查找文字，忽略大小写和查询首尾空白，保留标题层级和顺序。筛选框里有输入时，Esc 先清空筛选。切换文件会重新显示完整大纲。见 [大纲标题筛选验收](OUTLINE-TITLE-FILTER-ACCEPTANCE.md)。
+
 - 激活“关闭大纲”，或在大纲条目和开关上按 Esc，关闭后焦点回到“章节大纲”开关，可按 Enter 重新打开。组合输入期间优先保留正在输入的位置。见 [大纲键盘关闭验收](OUTLINE-KEYBOARD-DISMISSAL-ACCEPTANCE.md)。
 
 - 阅读滚离标题后，再次点击当前大纲条目或按 Enter，可回到原标题并选中对应源码。预览就绪前连续选择时，以最新条目为准。见 [大纲重复定位验收](OUTLINE-REPEAT-LOCATION-ACCEPTANCE.md)。

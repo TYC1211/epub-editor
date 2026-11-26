@@ -1,25 +1,53 @@
-import { useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type KeyboardEventHandler } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type KeyboardEventHandler } from 'react';
 import type { ChapterOutline as Outline } from '../core/outline';
+import { isUnmodifiedEscape } from '../core/shortcuts';
 import { revealInScrollContainer } from './revealInScrollContainer';
 
-interface Props { outline: Outline | null; disabled: boolean; selected: string | null; onLocate: (id: string) => void; onClose: () => void;
+interface Props { outline: Outline | null; disabled: boolean; selected: string | null; inFilterComposition: boolean;
+  onFilterComposition: (active: boolean) => void; onLocate: (id: string) => void; onClose: () => void;
   onKeyDown: KeyboardEventHandler<HTMLElement> }
-export default function ChapterOutline({ outline, disabled, selected, onLocate, onClose, onKeyDown }: Props) {
+export default function ChapterOutline({ outline, disabled, selected, inFilterComposition, onFilterComposition, onLocate, onClose, onKeyDown }: Props) {
   const list = useRef<HTMLOListElement>(null);
+  const filterInput = useRef<HTMLInputElement>(null);
+  const filterComposing = useRef(false);
+  const [filterValue, setFilterValue] = useState('');
+  const [filterQuery, setFilterQuery] = useState('');
   const [focusedHeading, setFocusedHeading] = useState<string | null>(null);
-  const headings = outline?.headings ?? [];
+  useEffect(() => () => onFilterComposition(false), [onFilterComposition]);
+  const headingsDisabled = disabled || inFilterComposition;
+  const allHeadings = outline?.headings ?? [];
+  const needle = filterQuery.trim().toLowerCase();
+  const headings = needle ? allHeadings.filter(heading => heading.label.toLowerCase().includes(needle)) : allHeadings;
   const selectedHeading = headings.find(heading => heading.nodeId === selected)?.nodeId;
   const tabHeading = headings.some(heading => heading.nodeId === focusedHeading) ? focusedHeading : selectedHeading ?? headings[0]?.nodeId;
+  useLayoutEffect(() => { if (list.current) list.current.scrollTop = 0; }, [needle]);
   useLayoutEffect(() => {
     const container = list.current;
     if (!container || !selectedHeading) return;
     const item = container.querySelector<HTMLButtonElement>('button[aria-current="location"]');
     if (item) revealInScrollContainer(container, item);
-  }, [selectedHeading]);
+  }, [selectedHeading, needle]);
+
+  function clearFilter() {
+    if (filterComposing.current) return;
+    setFilterValue('');
+    setFilterQuery('');
+    filterInput.current?.focus({ preventScroll: true });
+  }
+
+  function handlePanelKeyDown(event: ReactKeyboardEvent<HTMLElement>) {
+    if (event.key === 'Escape' && filterComposing.current) return;
+    if (event.target === filterInput.current && filterValue && isUnmodifiedEscape(event.nativeEvent)) {
+      event.preventDefault();
+      clearFilter();
+      return;
+    }
+    onKeyDown(event);
+  }
 
   function browseHeadings(event: ReactKeyboardEvent<HTMLButtonElement>, index: number) {
     const container = list.current;
-    if (!container || disabled || event.currentTarget !== event.currentTarget.ownerDocument.activeElement ||
+    if (!container || headingsDisabled || filterComposing.current || event.currentTarget !== event.currentTarget.ownerDocument.activeElement ||
       event.defaultPrevented || event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey ||
       event.shiftKey || event.getModifierState('AltGraph')) return;
     let next: number;
@@ -37,16 +65,36 @@ export default function ChapterOutline({ outline, disabled, selected, onLocate, 
     revealInScrollContainer(container, target);
   }
 
-  return <section id="chapter-outline" className="outline-panel" aria-label="当前章节大纲" onKeyDown={onKeyDown}>
-    <div className="check-title"><strong>当前章节大纲 · {outline?.headings.length ?? 0} 个标题</strong><button onClick={onClose}>关闭大纲</button></div>
+  return <section id="chapter-outline" className="outline-panel" aria-label="当前章节大纲" onKeyDown={handlePanelKeyDown}>
+    <div className="check-title">
+      <strong aria-live="polite">当前章节大纲 · {needle ? `${headings.length} / ${allHeadings.length}` : allHeadings.length} 个标题</strong>
+      <div className="outline-filter">
+        <input ref={filterInput} aria-label="筛选章节标题" placeholder="筛选标题" value={filterValue}
+          onChange={event => {
+            const value = event.currentTarget.value;
+            setFilterValue(value);
+            if (!filterComposing.current) setFilterQuery(value);
+          }}
+          onCompositionStart={() => { filterComposing.current = true; onFilterComposition(true); }}
+          onCompositionEnd={event => {
+            filterComposing.current = false;
+            setFilterValue(event.currentTarget.value);
+            setFilterQuery(event.currentTarget.value);
+            onFilterComposition(false);
+          }} />
+        <button aria-label="清空标题筛选" disabled={inFilterComposition || !filterValue} onClick={clearFilter}>清空</button>
+      </div>
+      <button disabled={inFilterComposition} onClick={onClose}>关闭大纲</button>
+    </div>
     {disabled && <p role="status">请等待预览同步，并完成或取消当前文字编辑后再定位标题。</p>}
-    {!outline?.headings.length && <p>当前章节没有标题。</p>}
-    <ol ref={list} tabIndex={!disabled && headings.length ? -1 : undefined}
+    {allHeadings.length === 0 && <p>当前章节没有标题。</p>}
+    {allHeadings.length > 0 && !headings.length && <p>没有匹配的标题。</p>}
+    <ol ref={list} tabIndex={!headingsDisabled && headings.length ? -1 : undefined}
       onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFocusedHeading(null); }}>
       {headings.map((heading, index) => <li key={heading.nodeId} style={{ paddingLeft: `${(heading.level - 1) * 12}px` }}>
-        <button disabled={disabled} tabIndex={!disabled && tabHeading === heading.nodeId ? 0 : -1} aria-label={`H${heading.level} ${heading.label}`}
+        <button disabled={headingsDisabled} tabIndex={!headingsDisabled && tabHeading === heading.nodeId ? 0 : -1} aria-label={`H${heading.level} ${heading.label}`}
           aria-current={selected === heading.nodeId ? 'location' : undefined} onFocus={() => setFocusedHeading(heading.nodeId)}
-          onKeyDown={event => browseHeadings(event, index)} onClick={() => onLocate(heading.nodeId)}>
+          onKeyDown={event => browseHeadings(event, index)} onClick={() => { if (!filterComposing.current) onLocate(heading.nodeId); }}>
           <span>H{heading.level}</span>{heading.label}</button>
       </li>)}
     </ol>

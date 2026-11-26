@@ -89,6 +89,11 @@ export default function App() {
   const updateSearchComposition = useCallback((active: boolean) => {
     searchComposingNow.current = active; setSearchComposing(active);
   }, []);
+  const [outlineComposing, setOutlineComposing] = useState(false);
+  const outlineComposingNow = useRef(false);
+  const updateOutlineComposition = useCallback((active: boolean) => {
+    outlineComposingNow.current = active; setOutlineComposing(active);
+  }, []);
   const [contentsOpen, setContentsOpen] = useState(false);
   const [bookInfoOpen, setBookInfoOpen] = useState(false);
   const [changesOpen, setChangesOpen] = useState(false);
@@ -165,7 +170,7 @@ export default function App() {
   const selectedNode = preview?.chapter.nodes.find(node => node.id === selected);
   const readingProblem = edit && !readingComposing ? readingTextProblem(edit.text) : null;
   const readingEditStale = !!edit && (edit.chapter.revision !== revision || edit.chapter.source !== source);
-  const dialogOpeningBlocked = busy || composing || readingComposing || searchComposing;
+  const dialogOpeningBlocked = busy || composing || readingComposing || searchComposing || outlineComposing;
   const modalOpen = draftPanelOpen || contentsOpen || bookInfoOpen || comparisonOpen || !!sourceJump || !!sourceRestore || !!sourceReplace;
   const sourceReadingNode = useMemo(() => synced && !isCss && preview && codeRangeCount === 1
     ? sourceBlockAtOffset(preview.chapter, codeSelection.head) : undefined, [synced, isCss, preview, codeRangeCount, codeSelection.head]);
@@ -252,10 +257,10 @@ export default function App() {
     if (!localDrafts.ready || offeredRecovery.current) return;
     // Starting work dismisses the startup offer; transient input or dialogs only defer it.
     if (!localDrafts.drafts.length || dirty || edit || book || draftSession) { offeredRecovery.current = true; return; }
-    if (dialogOpeningBlocked || modalOpen || readingComposingNow.current || searchComposingNow.current || editor.current?.view.compositionStarted) return;
+    if (dialogOpeningBlocked || modalOpen || readingComposingNow.current || searchComposingNow.current || outlineComposingNow.current || editor.current?.view.compositionStarted) return;
     // A native compositionend can precede CodeMirror's pending DOM changes.
     const frame = window.requestAnimationFrame(() => {
-      if (offeredRecovery.current || readingComposingNow.current || searchComposingNow.current || editor.current?.view.compositionStarted) return;
+      if (offeredRecovery.current || readingComposingNow.current || searchComposingNow.current || outlineComposingNow.current || editor.current?.view.compositionStarted) return;
       offeredRecovery.current = true;
       if (editor.current && editor.current.view.state.doc.toString() !== baseline) return;
       setDraftPanelOpen(true);
@@ -326,7 +331,7 @@ export default function App() {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const shortcut = editorShortcut(event);
-      if (!shortcut || event.defaultPrevented || searchComposingNow.current || draftPanelOpen || contentsOpen || bookInfoOpen || comparisonOpen || sourceJump || sourceRestore || sourceReplace) return;
+      if (!shortcut || event.defaultPrevented || searchComposingNow.current || outlineComposingNow.current || draftPanelOpen || contentsOpen || bookInfoOpen || comparisonOpen || sourceJump || sourceRestore || sourceReplace) return;
       if (shortcut === 'locate-reading') {
         if (sourceReadingNode && locateReadingFromSource()) event.preventDefault();
         return;
@@ -375,7 +380,7 @@ export default function App() {
   }
 
   function dialogOpeningAllowed() {
-    return !dialogOpeningBlocked && !readingComposingNow.current && !searchComposingNow.current && !editor.current?.view.compositionStarted;
+    return !dialogOpeningBlocked && !readingComposingNow.current && !searchComposingNow.current && !outlineComposingNow.current && !editor.current?.view.compositionStarted;
   }
 
   function openFilePicker(input: HTMLInputElement | null) {
@@ -883,6 +888,7 @@ export default function App() {
   }
 
   function closeChapterOutline() {
+    if (outlineComposingNow.current) return;
     setOutlineOpen(false);
     if (!modalOpen && dialogOpeningAllowed()) outlineToggle.current?.focus({ preventScroll: true });
   }
@@ -992,7 +998,7 @@ export default function App() {
       </div>
       <div className="header-actions">
         <span className="prototype-label">{busy ? '正在处理文件…' : '阶段 C · 本地草稿'}</span>
-        <button ref={searchToggle} disabled={busy || composing || readingComposing || searchComposing} title="全书搜索（Ctrl / ⌘ + Shift + F）"
+        <button ref={searchToggle} disabled={dialogOpeningBlocked} title="全书搜索（Ctrl / ⌘ + Shift + F）"
           aria-keyshortcuts="Control+Shift+F Meta+Shift+F" aria-expanded={searchOpen} aria-controls={searchOpen ? 'book-search' : undefined}
           onClick={toggleSearch}>全书搜索</button>
         {book && <button disabled={dialogOpeningBlocked} onClick={() => openDialog('contents')}>书籍目录</button>}
@@ -1046,11 +1052,12 @@ export default function App() {
           <span className={`sync-badge ${error ? 'error' : synced ? 'synced' : 'pending'}`} role="status">
             <i />{error ? '预览未同步' : synced ? '预览已同步' : composing ? '输入中' : '等待同步'}
           </span>
-          <button ref={outlineToggle} disabled={busy || !!isCss} aria-expanded={outlineOpen && !isCss}
+          <button ref={outlineToggle} disabled={busy || !!isCss || outlineComposing} aria-expanded={outlineOpen && !isCss}
             aria-controls={outlineOpen && !isCss ? 'chapter-outline' : undefined}
             onClick={() => { if (outlineOpen) closeChapterOutline(); else setOutlineOpen(true); }} onKeyDown={handleOutlineEscape}>章节大纲</button>
         </div>
-        {outlineOpen && !isCss && <ChapterOutline outline={outline} selected={selected} disabled={!synced || busy || !!edit || readingComposing}
+        {outlineOpen && !isCss && <ChapterOutline key={editorKey} outline={outline} selected={selected} disabled={!synced || busy || !!edit || readingComposing}
+          inFilterComposition={outlineComposing} onFilterComposition={updateOutlineComposition}
           onLocate={locateHeading} onClose={closeChapterOutline} onKeyDown={handleOutlineEscape} />}
         <div className="draft-status-bar"><span className={`draft-status ${draftStatus}`} role="status">{
           draftStatus === 'saved' ? '草稿已保存到本机' : draftStatus === 'saving' ? '正在保存草稿…' : draftStatus === 'pending' ? '草稿待保存' : draftStatus === 'failed' ? '草稿未保存' : draftStatus === 'conflict' ? '草稿保存已暂停' : '编辑后自动保存本机草稿'

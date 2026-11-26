@@ -1,4 +1,5 @@
 import type { BookProject, ManifestItem, SpineItem } from './project';
+export { isUnmodifiedEscape as clearsFileFilter } from './shortcuts';
 
 export const MAX_FILE_FILTER_LENGTH = 128;
 export interface SpineFileRow { item: SpineItem; index: number }
@@ -25,11 +26,4 @@ export function filterBookFiles(book: BookProject, query: string): BookFileGroup
   const needle = query.trim().toLowerCase(), matches = (item: ManifestItem) => item.path.toLowerCase().includes(needle);
   const spine = allSpine.filter(row => matches(row.item)), other = allOther.filter(matches), assets = allAssets.filter(matches);
   return { spine, other, assets, total, shown: spine.length + other.length + assets.length, filtered: !!needle, error: '' };
-}
-
-interface FilterKey { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean;
-  isComposing: boolean; repeat: boolean; defaultPrevented: boolean; getModifierState?: (key: string) => boolean }
-export function clearsFileFilter(event: FilterKey): boolean {
-  return event.key === 'Escape' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey &&
-    !event.isComposing && !event.repeat && !event.defaultPrevented && !event.getModifierState?.('AltGraph');
 }

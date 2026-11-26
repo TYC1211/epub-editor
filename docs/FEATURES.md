@@ -68,6 +68,8 @@
 
 - 打开大纲或改选另一标题时，列表会把当前条目带入视野，上方“关闭大纲”仍可见。手动滚走后再选同一标题，列表保留手动位置。见 [大纲当前项验收](OUTLINE-CURRENT-HEADING-VISIBILITY-ACCEPTANCE.md)。
 
+- Tab 进入标题列表时优先到当前标题，无当前标题时从首项开始。↑／↓ 浏览相邻标题，Home／End 到首尾，按 Enter 才定位正文。见 [大纲键盘浏览验收](OUTLINE-KEYBOARD-BROWSING-ACCEPTANCE.md)。
+
 - 激活“关闭大纲”，或在大纲条目和开关上按 Esc，关闭后焦点回到“章节大纲”开关，可按 Enter 重新打开。组合输入期间优先保留正在输入的位置。见 [大纲键盘关闭验收](OUTLINE-KEYBOARD-DISMISSAL-ACCEPTANCE.md)。
 
 - 阅读滚离标题后，再次点击当前大纲条目或按 Enter，可回到原标题并选中对应源码。预览就绪前连续选择时，以最新条目为准。见 [大纲重复定位验收](OUTLINE-REPEAT-LOCATION-ACCEPTANCE.md)。

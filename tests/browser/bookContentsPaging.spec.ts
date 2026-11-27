@@ -16,6 +16,34 @@ async function importBook(page: Page, name: string, toc: string) {
   await expect(page.locator('.sync-badge')).toHaveText('预览已同步');
 }
 
+test('locating the current chapter does not move focus during same-task source composition', async ({ page }) => {
+  await page.goto('/');
+  await importBook(page, 'directory-composition.epub', navigation);
+  const contents = page.locator('.sidebar').getByRole('navigation', { name: '书籍目录', exact: true });
+  const locate = contents.getByRole('button', { name: '定位当前章节', exact: true });
+  const target = contents.getByRole('button', { name: '第一章', exact: true });
+  const source = page.locator('.cm-content');
+  await source.focus();
+  await expect(locate).toBeEnabled();
+  const compositionKeepsFocus = await source.evaluate(element => {
+    const button = [...document.querySelectorAll<HTMLButtonElement>('.sidebar .contents-tree button')]
+      .find(item => item.textContent === '定位当前章节');
+    if (!button || button.disabled) throw new Error('Directory locator was not enabled');
+    element.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    button.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    return document.activeElement === element;
+  });
+  expect(compositionKeepsFocus).toBe(true);
+  await expect(source).toBeFocused();
+  await expect(locate).toBeDisabled();
+  await source.dispatchEvent('compositionend');
+  await expect(locate).toBeEnabled();
+  await expect(source).toBeFocused();
+  await locate.press('Enter');
+  await expect(target).toBeFocused();
+  await expect(page.locator('.modified')).toHaveCount(0);
+});
+
 for (const layout of ['desktop sidebar', 'narrow dialog']) {
   test(`book contents pages keep ancestors and reach entries after 500 (${layout})`, async ({ page }) => {
     const narrow = layout === 'narrow dialog';
@@ -69,5 +97,67 @@ for (const layout of ['desktop sidebar', 'narrow dialog']) {
     if (narrow) await opener.click();
     await expect(contents.getByText('第 1–500 项，共 505 项', { exact: true })).toBeVisible();
     await expect(contents.getByText('另一部 · 分组', { exact: true })).toBeVisible();
+  });
+
+  test(`locating the current chapter reveals its first directory link (${layout})`, async ({ page }) => {
+    const narrow = layout === 'narrow dialog';
+    if (narrow) await page.setViewportSize({ width: 390, height: 844 });
+    const earlier = '<li><a href="nav.xhtml">前段</a></li>'.repeat(680);
+    const current = '<li><span>后段分组</span><ol><li><a href="Text/two.xhtml#second">当前章首条链接</a></li>' +
+      '<li><a href="Text/two.xhtml#">同章另一链接</a></li></ol></li>';
+    const other = '<li><span>末尾分组</span><ol><li><a href="nav.xhtml">末尾</a></li></ol></li>';
+    const toc = navigation.replace(/<ol>.*<\/ol>/, `<ol><li><span>卷内分组</span><ol>${earlier}${current}${other}</ol></li></ol>`);
+    await page.goto('/');
+    await importBook(page, 'locate-directory.epub', toc);
+    await page.getByRole('button', { name: '下一章', exact: true }).click();
+    await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.two);
+    const reading = page.frameLocator('iframe[title="阅读预览"]');
+    await reading.getByText('第二章的原始文字。', { exact: true }).click();
+    await expect(reading.locator('[data-selected]')).toHaveText('第二章的原始文字。');
+    const sourceSelection = page.getByLabel('源码选区统计', { exact: true });
+    const selected = await sourceSelection.textContent();
+    const readingScroll = () => reading.locator('body').evaluate(() => window.scrollY);
+    const sourceScroll = () => page.locator('.cm-scroller').evaluate(element => element.scrollTop);
+    const priorReadingScroll = await readingScroll();
+    const priorSourceScroll = await sourceScroll();
+
+    const dialog = page.getByRole('dialog', { name: '书籍目录', exact: true });
+    if (narrow) await page.getByRole('button', { name: '书籍目录', exact: true }).click();
+    const contents = (narrow ? dialog : page.locator('.sidebar')).getByRole('navigation', { name: '书籍目录', exact: true });
+    const locate = contents.getByRole('button', { name: '定位当前章节', exact: true });
+    const target = contents.getByRole('button', { name: '当前章首条链接', exact: true });
+    await expect(contents.getByText('第 1–500 项，共 686 项', { exact: true })).toBeVisible();
+    await expect(locate).toBeEnabled();
+    await locate.press('Enter');
+    await expect(contents.getByText('第 501–686 项，共 686 项', { exact: true })).toBeAttached();
+    await expect(target).toBeFocused();
+    await expect(target).toBeInViewport({ ratio: 0.95 });
+    await expect(target).toHaveAttribute('title', `${paths.two}#second`);
+
+    const subgroup = contents.locator('details').filter({ hasText: '后段分组' }).last();
+    const otherGroup = contents.locator('details').filter({ hasText: '末尾分组' }).last();
+    await subgroup.locator(':scope > summary').click();
+    await otherGroup.locator(':scope > summary').click();
+    await expect(subgroup).toHaveJSProperty('open', false);
+    await expect(otherGroup).toHaveJSProperty('open', false);
+    await locate.click();
+    await expect(subgroup).toHaveJSProperty('open', true);
+    await expect(otherGroup).toHaveJSProperty('open', false);
+    await expect(target).toBeFocused();
+    await expect(target).toBeInViewport({ ratio: 0.95 });
+    await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.two);
+    await expect(reading.locator('[data-selected]')).toHaveText('第二章的原始文字。');
+    await expect(sourceSelection).toHaveText(selected!);
+    await expect.poll(readingScroll).toBe(priorReadingScroll);
+    await expect.poll(sourceScroll).toBe(priorSourceScroll);
+    await expect(page.locator('.modified')).toHaveCount(0);
+
+    if (narrow) await dialog.getByRole('button', { name: '关闭目录', exact: true }).click();
+    await page.getByRole('button', { name: '上一章', exact: true }).click();
+    await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.one);
+    if (narrow) await page.getByRole('button', { name: '书籍目录', exact: true }).click();
+    await expect(locate).toBeDisabled();
+    await expect(locate).toHaveAttribute('title', '当前章节不在书籍目录中');
+    await expect(contents.getByText('第 501–686 项，共 686 项', { exact: true })).toBeAttached();
   });
 }

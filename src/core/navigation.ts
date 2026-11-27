@@ -3,7 +3,7 @@ import { descendants, parseXml, xhtmlLabelText, type XmlElement } from './xml';
 import { resolveBookReference, type BookReference } from './paths';
 
 export interface TocEntry { index: number; subtreeEnd: number; label: string; target: BookReference | null; issue: string; children: TocEntry[] }
-export interface TocReport { entries: TocEntry[]; count: number; error: string; depthLimited: boolean }
+export interface TocReport { entries: TocEntry[]; count: number; firstIndexByPath: ReadonlyMap<string, number>; error: string; depthLimited: boolean }
 export const TOC_PAGE_SIZE = 500;
 const XHTML = 'http://www.w3.org/1999/xhtml';
 const is = (element: XmlElement, name: string) => element.namespace === XHTML && element.name === name;
@@ -28,6 +28,7 @@ export function readNavigation(book: BookProject): TocReport {
     const list = navs[0].children.find(element => is(element, 'ol'));
     if (!list) throw new Error('目录缺少有序列表 ol。');
     const xhtmlPaths = new Set(book.manifest.filter(item => item.mediaType === 'application/xhtml+xml').map(item => item.path));
+    const firstIndexByPath = new Map<string, number>();
     let count = 0;
     let depthLimited = false;
     function entries(list: XmlElement, depth: number): TocEntry[] {
@@ -50,12 +51,13 @@ export function readNavigation(book: BookProject): TocReport {
             }
           } catch { issue = '目录链接缺失或路径无效。'; target = null; }
         }
+        if (target && !firstIndexByPath.has(target.path)) firstIndexByPath.set(target.path, index);
         const children = li.children.filter(element => is(element, 'ol')).flatMap(list => entries(list, depth + 1));
         result.push({ index, subtreeEnd: count, label, target, issue, children });
       }
       return result;
     }
     const result = entries(list, 0);
-    return { entries: result, count, error: result.length ? '' : '目录为空，请使用阅读顺序打开章节。', depthLimited };
-  } catch (failure) { return { entries: [], count: 0, error: failure instanceof Error ? failure.message : '目录解析失败。', depthLimited: false }; }
+    return { entries: result, count, firstIndexByPath, error: result.length ? '' : '目录为空，请使用阅读顺序打开章节。', depthLimited };
+  } catch (failure) { return { entries: [], count: 0, firstIndexByPath: new Map(), error: failure instanceof Error ? failure.message : '目录解析失败。', depthLimited: false }; }
 }

@@ -43,6 +43,7 @@ it('disables remote and missing targets without removing the entries', async () 
   const report = readNavigation(book);
   expect(report.entries).toHaveLength(2);
   expect(report.entries.every(entry => entry.target === null && !!entry.issue)).toBe(true);
+  expect(report.firstIndexByPath.size).toBe(0);
 });
 it('updates from edited navigation and reports malformed or missing toc', async () => {
   const book = await importEpub(await createFixture(), 'test.epub');
@@ -61,6 +62,7 @@ it('retains late entries with preorder subtree bounds and exact anchor targets',
   expect(report.entries[0]).toMatchObject({ index: 0, subtreeEnd: 511 });
   expect(report.entries[0].children.at(-1)).toMatchObject({ index: 510, subtreeEnd: 511, target: { path: paths.one } });
   expect(report.entries.at(-1)).toMatchObject({ index: 512, subtreeEnd: 513, target: { path: paths.two, fragment: 'second' } });
+  expect([...report.firstIndexByPath]).toEqual([[paths.one, 1], [paths.two, 512]]);
   expect(book.changes.size).toBe(0);
 });
 

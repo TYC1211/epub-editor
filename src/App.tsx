@@ -1019,7 +1019,7 @@ export default function App() {
         <div className="sidebar-title">{book ? '阅读顺序' : '当前文档'} <span>{book ? book.spine.length : '01'}</span></div>
         {book ? <div className="book-files"><h2 className="book-title">{book.title}</h2>
           {contents && <details className="sidebar-contents" open><summary>书籍目录</summary><BookContents key={bookFileListKey} report={contents} activePath={filename}
-            disabled={busy || composing || readingComposing || !!edit} onNavigate={navigateContents} /></details>}
+            disabled={busy || composing || readingComposing || !!edit} canLocate={dialogOpeningAllowed} onNavigate={navigateContents} /></details>}
           <BookFileList key={bookFileListKey} book={book} activePath={filename} disabled={busy || composing || readingComposing || !!edit || modalOpen}
             onOpenFile={path => { if (!busy && !composing && !readingComposing && !edit && !modalOpen) switchFile(path); }} />
         </div> : <button className="file-item" title={filename} onClick={() => setMobileView('code')}>
@@ -1211,7 +1211,7 @@ export default function App() {
       </main>
     </div>
     {contents && <ContentsDialog key={bookFileListKey} open={contentsOpen} onClose={() => setContentsOpen(false)} report={contents} activePath={filename}
-      disabled={busy || composing || readingComposing || !!edit} onNavigate={navigateContents} />}
+      disabled={busy || composing || readingComposing || !!edit} canLocate={dialogOpeningAllowed} onNavigate={navigateContents} />}
     {book && <BookInfo book={book} open={bookInfoOpen} onClose={() => setBookInfoOpen(false)} />}
     {comparisonOpen && <SourceComparison filename={filename} original={originalSource} current={source} pending={!!edit} onClose={() => setComparisonOpen(false)} />}
     {sourceRestore && <RestoreSource filename={sourceRestore.filename} originalLength={sourceRestore.original.length} currentLength={sourceRestore.current.length}

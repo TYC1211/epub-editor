@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { importEpub } from '../src/core/epub';
 import { updateBookText } from '../src/core/project';
-import { readNavigation } from '../src/core/navigation';
+import { filterNavigation, readNavigation } from '../src/core/navigation';
 import { createFixture, navigation, paths } from './fixtures/book';
 
 it('reads decoded labels, namespace aliases, nested groups and relative anchors', async () => {
@@ -75,4 +75,21 @@ it('keeps the existing depth limit separate from the page count', async () => {
   expect(report.depthLimited).toBe(true);
   expect(report.count).toBe(18);
   expect(report.entries.map(({ index, subtreeEnd }) => [index, subtreeEnd])).toEqual([[0, 17], [17, 18]]);
+});
+
+it('filters nonadjacent titles without counting or linking their unmatched ancestors', async () => {
+  const first = '<li><a href="Text/two.xhtml">分组一</a><ol><li><a href="Text/one.xhtml#start">Alpha 首章</a></li><li><span>略过一</span></li></ol></li>';
+  const last = '<li><span>分组二</span><ol><li><a href="Text/two.xhtml#second">alpha 次章</a></li><li><span>略过二</span></li></ol></li>';
+  const text = navigation.replace(/<ol>.*<\/ol>/, `<ol>${first}<li><span>略过三</span></li>${last}</ol>`);
+  const book = await importEpub(await createFixture({ [paths.nav]: text }), 'directory-filter.epub');
+  const report = readNavigation(book);
+  const matches = filterNavigation(report, 'alpha');
+  expect(matches.count).toBe(2);
+  expect(matches.entries.map(({ label, index, subtreeEnd, contextOnly }) => [label, index, subtreeEnd, contextOnly]))
+    .toEqual([['分组一', 0, 1, true], ['分组二', 1, 2, true]]);
+  expect(matches.entries.map(entry => entry.children.map(child => child.target)))
+    .toEqual([[{ path: paths.one, fragment: 'start' }], [{ path: paths.two, fragment: 'second' }]]);
+  expect([...matches.firstIndexByPath]).toEqual([[paths.one, 0], [paths.two, 1]]);
+  expect(report.count).toBe(7);
+  expect(filterNavigation(report, '')).toBe(report);
 });

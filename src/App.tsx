@@ -94,6 +94,13 @@ export default function App() {
   const updateOutlineComposition = useCallback((active: boolean) => {
     outlineComposingNow.current = active; setOutlineComposing(active);
   }, []);
+  const [contentsComposing, setContentsComposing] = useState(false);
+  const contentsComposingNow = useRef(new Set<string>());
+  const updateContentsComposition = useCallback((id: string, active: boolean) => {
+    if (active) contentsComposingNow.current.add(id);
+    else contentsComposingNow.current.delete(id);
+    setContentsComposing(contentsComposingNow.current.size > 0);
+  }, []);
   const [contentsOpen, setContentsOpen] = useState(false);
   const [bookInfoOpen, setBookInfoOpen] = useState(false);
   const [changesOpen, setChangesOpen] = useState(false);
@@ -170,7 +177,7 @@ export default function App() {
   const selectedNode = preview?.chapter.nodes.find(node => node.id === selected);
   const readingProblem = edit && !readingComposing ? readingTextProblem(edit.text) : null;
   const readingEditStale = !!edit && (edit.chapter.revision !== revision || edit.chapter.source !== source);
-  const dialogOpeningBlocked = busy || composing || readingComposing || searchComposing || outlineComposing;
+  const dialogOpeningBlocked = busy || composing || readingComposing || searchComposing || outlineComposing || contentsComposing;
   const modalOpen = draftPanelOpen || contentsOpen || bookInfoOpen || comparisonOpen || !!sourceJump || !!sourceRestore || !!sourceReplace;
   const sourceReadingNode = useMemo(() => synced && !isCss && preview && codeRangeCount === 1
     ? sourceBlockAtOffset(preview.chapter, codeSelection.head) : undefined, [synced, isCss, preview, codeRangeCount, codeSelection.head]);
@@ -331,7 +338,8 @@ export default function App() {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const shortcut = editorShortcut(event);
-      if (!shortcut || event.defaultPrevented || searchComposingNow.current || outlineComposingNow.current || draftPanelOpen || contentsOpen || bookInfoOpen || comparisonOpen || sourceJump || sourceRestore || sourceReplace) return;
+      if (!shortcut || event.defaultPrevented || searchComposingNow.current || outlineComposingNow.current || contentsComposingNow.current.size ||
+        draftPanelOpen || contentsOpen || bookInfoOpen || comparisonOpen || sourceJump || sourceRestore || sourceReplace) return;
       if (shortcut === 'locate-reading') {
         if (sourceReadingNode && locateReadingFromSource()) event.preventDefault();
         return;
@@ -380,7 +388,8 @@ export default function App() {
   }
 
   function dialogOpeningAllowed() {
-    return !dialogOpeningBlocked && !readingComposingNow.current && !searchComposingNow.current && !outlineComposingNow.current && !editor.current?.view.compositionStarted;
+    return !dialogOpeningBlocked && !readingComposingNow.current && !searchComposingNow.current && !outlineComposingNow.current &&
+      !contentsComposingNow.current.size && !editor.current?.view.compositionStarted;
   }
 
   function openFilePicker(input: HTMLInputElement | null) {
@@ -1018,8 +1027,9 @@ export default function App() {
       <aside className="sidebar" aria-label="章节与原型说明">
         <div className="sidebar-title">{book ? '阅读顺序' : '当前文档'} <span>{book ? book.spine.length : '01'}</span></div>
         {book ? <div className="book-files"><h2 className="book-title">{book.title}</h2>
-          {contents && <details className="sidebar-contents" open><summary>书籍目录</summary><BookContents key={bookFileListKey} report={contents} activePath={filename}
-            disabled={busy || composing || readingComposing || !!edit} canLocate={dialogOpeningAllowed} onNavigate={navigateContents} /></details>}
+          {contents && <details className="sidebar-contents" open><summary onClick={event => { if (contentsComposingNow.current.size) event.preventDefault(); }}>书籍目录</summary>
+            <BookContents key={bookFileListKey} report={contents} activePath={filename} disabled={busy || composing || readingComposing || !!edit}
+              canLocate={dialogOpeningAllowed} onFilterComposition={updateContentsComposition} onNavigate={navigateContents} /></details>}
           <BookFileList key={bookFileListKey} book={book} activePath={filename} disabled={busy || composing || readingComposing || !!edit || modalOpen}
             onOpenFile={path => { if (!busy && !composing && !readingComposing && !edit && !modalOpen) switchFile(path); }} />
         </div> : <button className="file-item" title={filename} onClick={() => setMobileView('code')}>
@@ -1210,8 +1220,9 @@ export default function App() {
           <span className="footer-version">LOCAL / 0.3</span></footer>
       </main>
     </div>
-    {contents && <ContentsDialog key={bookFileListKey} open={contentsOpen} onClose={() => setContentsOpen(false)} report={contents} activePath={filename}
-      disabled={busy || composing || readingComposing || !!edit} canLocate={dialogOpeningAllowed} onNavigate={navigateContents} />}
+    {contents && <ContentsDialog key={bookFileListKey} open={contentsOpen} onClose={() => setContentsOpen(false)} canClose={() => !contentsComposingNow.current.size}
+      report={contents} activePath={filename} disabled={busy || composing || readingComposing || !!edit}
+      canLocate={dialogOpeningAllowed} onFilterComposition={updateContentsComposition} onNavigate={navigateContents} />}
     {book && <BookInfo book={book} open={bookInfoOpen} onClose={() => setBookInfoOpen(false)} />}
     {comparisonOpen && <SourceComparison filename={filename} original={originalSource} current={source} pending={!!edit} onClose={() => setComparisonOpen(false)} />}
     {sourceRestore && <RestoreSource filename={sourceRestore.filename} originalLength={sourceRestore.original.length} currentLength={sourceRestore.current.length}

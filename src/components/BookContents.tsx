@@ -1,9 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 'react';
-import { TOC_PAGE_SIZE, type TocEntry, type TocReport } from '../core/navigation';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import { filterNavigation, TOC_PAGE_SIZE, type TocEntry, type TocReport } from '../core/navigation';
 import type { BookReference } from '../core/paths';
+import { isUnmodifiedEscape } from '../core/shortcuts';
 import { revealInScrollContainer } from './revealInScrollContainer';
 
-interface Props { report: TocReport; activePath: string; disabled: boolean; canLocate: () => boolean; onNavigate: (target: BookReference) => void }
+interface Props { report: TocReport; activePath: string; disabled: boolean; canLocate: () => boolean;
+  onFilterComposition: (id: string, active: boolean) => void; onNavigate: (target: BookReference) => void }
 
 function revealContentsEntry(button: HTMLButtonElement | null) {
   const tree = button?.closest('nav');
@@ -18,73 +20,126 @@ function revealContentsEntry(button: HTMLButtonElement | null) {
   revealInScrollContainer(viewport, button);
 }
 
-export default function BookContents({ report, activePath, disabled, canLocate, onNavigate }: Props) {
-  const [requestedPage, setPage] = useState(0);
+export default function BookContents({ report: originalReport, activePath, disabled, canLocate, onFilterComposition, onNavigate }: Props) {
+  const id = useId();
+  const filterInput = useRef<HTMLInputElement>(null);
+  const filterComposing = useRef(false);
+  const [inFilterComposition, setFilterComposition] = useState(false);
+  const [filterValue, setFilterValue] = useState('');
+  const [view, setView] = useState({ needle: '', page: 0 });
+  const { needle } = view;
+  const report = useMemo(() => filterNavigation(originalReport, needle), [originalReport, needle]);
+  const actionsDisabled = disabled || inFilterComposition;
   const currentEntry = useRef<HTMLButtonElement>(null);
   const pendingReveal = useRef<{ report: TocReport; path: string } | null>(null);
   const currentIndex = report.firstIndexByPath.get(activePath);
   const lastPage = Math.max(0, Math.ceil(report.count / TOC_PAGE_SIZE) - 1);
-  const page = Math.min(requestedPage, lastPage);
-  if (page !== requestedPage) setPage(page);
+  const page = Math.min(view.page, lastPage);
+  if (page !== view.page) setView({ needle, page });
   const start = page * TOC_PAGE_SIZE;
   const end = Math.min(start + TOC_PAGE_SIZE, report.count);
+  useEffect(() => () => onFilterComposition(id, false), [id, onFilterComposition]);
   useLayoutEffect(() => {
     const request = pendingReveal.current;
     pendingReveal.current = null;
-    if (!disabled && request?.report === report && request.path === activePath && canLocate()) revealContentsEntry(currentEntry.current);
-  }, [page, report, activePath, disabled, canLocate]);
+    if (!actionsDisabled && !filterComposing.current && request?.report === report && request.path === activePath && canLocate()) revealContentsEntry(currentEntry.current);
+  }, [page, report, activePath, actionsDisabled, canLocate]);
+
+  function updateQuery(value: string) {
+    const nextNeedle = value.trim().toLowerCase();
+    setView(current => current.needle === nextNeedle ? current : { needle: nextNeedle, page: 0 });
+  }
+
+  function clearFilter() {
+    if (disabled || filterComposing.current || !canLocate()) return;
+    setFilterValue('');
+    setView({ needle: '', page: 0 });
+    filterInput.current?.focus({ preventScroll: true });
+  }
 
   function stepPage(delta: -1 | 1) {
     const next = page + delta;
-    if (!disabled && next >= 0 && next <= lastPage) setPage(next);
+    if (!actionsDisabled && !filterComposing.current && next >= 0 && next <= lastPage) setView({ needle, page: next });
   }
 
   function locateCurrent() {
-    if (disabled || currentIndex === undefined || !canLocate()) return;
+    if (actionsDisabled || filterComposing.current || currentIndex === undefined || !canLocate()) return;
     const destination = Math.floor(currentIndex / TOC_PAGE_SIZE);
     if (destination === page) {
       revealContentsEntry(currentEntry.current);
       return;
     }
     pendingReveal.current = { report, path: activePath };
-    setPage(destination);
+    setView({ needle, page: destination });
   }
 
   function item(entry: TocEntry): ReactElement | null {
     // Keep an earlier ancestor only if part of its subtree falls on this page.
     if (entry.index >= end || entry.subtreeEnd <= start) return null;
     const children = entry.children.map(item).filter(child => child !== null);
-    const label = entry.target && entry.index >= start ? <button ref={entry.index === currentIndex ? currentEntry : undefined}
-      disabled={disabled} className={entry.target.path === activePath ? 'current' : ''}
+    const label = entry.target && !entry.contextOnly && entry.index >= start ? <button ref={entry.index === currentIndex ? currentEntry : undefined}
+      disabled={actionsDisabled} className={entry.target.path === activePath ? 'current' : ''}
       title={`${entry.target.path}${entry.target.fragment === undefined ? '' : '#' + entry.target.fragment}`}
-      onClick={() => onNavigate(entry.target!)}>{entry.label}</button> : <span title={entry.issue || undefined}>{entry.label}{entry.issue && <small>（链接不可用）</small>}</span>;
+      onClick={() => { if (!filterComposing.current) onNavigate(entry.target!); }}>{entry.label}</button> : <span title={entry.issue || undefined}>{entry.label}{entry.issue && <small>（链接不可用）</small>}</span>;
     return <li key={entry.index}>{children.length ? <details open><summary>{label}</summary><ol>{children}</ol></details> : label}</li>;
   }
   return <nav className="contents-tree" aria-label="书籍目录">
     {report.error && <p className="contents-warning" role="status">{report.error}</p>}
-    {report.count > 0 && <div className="contents-pages" role="group" aria-label="书籍目录操作">
+    {originalReport.count > 0 && <div className="contents-filter">
+      <input ref={filterInput} aria-label="筛选书籍目录标题" placeholder="筛选目录标题" value={filterValue} disabled={disabled}
+        onChange={event => {
+          const value = event.currentTarget.value;
+          setFilterValue(value);
+          if (!filterComposing.current) updateQuery(value);
+        }}
+        onKeyDown={event => {
+          if (!filterComposing.current && filterValue && isUnmodifiedEscape(event.nativeEvent)) {
+            event.preventDefault();
+            clearFilter();
+          }
+        }}
+        onCompositionStart={() => {
+          filterComposing.current = true;
+          pendingReveal.current = null;
+          setFilterComposition(true);
+          onFilterComposition(id, true);
+        }}
+        onCompositionEnd={event => {
+          filterComposing.current = false;
+          setFilterValue(event.currentTarget.value);
+          updateQuery(event.currentTarget.value);
+          setFilterComposition(false);
+          onFilterComposition(id, false);
+        }} />
+      <button aria-label="清空书籍目录筛选" disabled={actionsDisabled || !filterValue} onClick={clearFilter}>清空</button>
+    </div>}
+    {needle && originalReport.count > 0 && <p className="contents-filter-count" role="status">{report.count} / {originalReport.count} 个目录项</p>}
+    {needle && originalReport.count > 0 && report.count === 0 && <p className="contents-warning">没有匹配的目录项。</p>}
+    {originalReport.count > 0 && <div className="contents-pages" role="group" aria-label="书籍目录操作">
       {lastPage > 0 && <>
         <span role="status">第 {start + 1}–{end} 项，共 {report.count} 项</span>
-        <button disabled={disabled} aria-disabled={page === 0} tabIndex={page === 0 ? -1 : undefined} onClick={() => stepPage(-1)}>上一页</button>
-        <button disabled={disabled} aria-disabled={page === lastPage} tabIndex={page === lastPage ? -1 : undefined} onClick={() => stepPage(1)}>下一页</button>
+        <button disabled={actionsDisabled} aria-disabled={page === 0} tabIndex={page === 0 ? -1 : undefined} onClick={() => stepPage(-1)}>上一页</button>
+        <button disabled={actionsDisabled} aria-disabled={page === lastPage} tabIndex={page === lastPage ? -1 : undefined} onClick={() => stepPage(1)}>下一页</button>
       </>}
-      <button disabled={disabled || currentIndex === undefined} title={currentIndex === undefined ? '当前章节不在书籍目录中' : undefined}
+      <button disabled={actionsDisabled || currentIndex === undefined}
+        title={currentIndex === undefined ? (needle ? '当前章节没有匹配的目录项' : '当前章节不在书籍目录中') : undefined}
         onClick={locateCurrent}>定位当前章节</button>
     </div>}
-    {!!report.entries.length && <ol key={page}>{report.entries.map(item)}</ol>}
+    {!!report.entries.length && <ol key={`${needle}:${page}`}>{report.entries.map(item)}</ol>}
     {report.depthLimited && <p className="contents-warning">目录嵌套过深，已略过更深的条目。可从阅读顺序打开章节。</p>}
   </nav>;
 }
 
-export function ContentsDialog({ open, onClose, ...props }: Props & { open: boolean; onClose: () => void }) {
+export function ContentsDialog({ open, onClose, canClose, ...props }: Props & { open: boolean; onClose: () => void; canClose: () => boolean }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     if (open && !dialog.current?.open) dialog.current?.showModal();
     if (!open && dialog.current?.open) dialog.current?.close();
   }, [open]);
-  return <dialog ref={dialog} className="draft-dialog contents-dialog" aria-labelledby="contents-title" onCancel={onClose}
+  return <dialog ref={dialog} className="draft-dialog contents-dialog" aria-labelledby="contents-title"
+    onCancel={event => { if (canClose()) onClose(); else event.preventDefault(); }}
     onClose={event => { if (open && !event.currentTarget.open) onClose(); }}>
-    <div className="draft-header"><div><h2 id="contents-title">书籍目录</h2><p>目录与阅读顺序分别保留；点击条目定位章节。</p></div><button onClick={onClose}>关闭目录</button></div>
+    <div className="draft-header"><div><h2 id="contents-title">书籍目录</h2><p>目录与阅读顺序分别保留；点击条目定位章节。</p></div><button onClick={() => { if (canClose()) onClose(); }}>关闭目录</button></div>
     <BookContents {...props} />
   </dialog>;
 }

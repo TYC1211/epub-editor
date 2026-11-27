@@ -2,7 +2,7 @@ import { bookText, type BookProject } from './project';
 import { descendants, parseXml, xhtmlLabelText, type XmlElement } from './xml';
 import { resolveBookReference, type BookReference } from './paths';
 
-export interface TocEntry { index: number; subtreeEnd: number; label: string; target: BookReference | null; issue: string; children: TocEntry[] }
+export interface TocEntry { index: number; subtreeEnd: number; label: string; target: BookReference | null; issue: string; children: TocEntry[]; contextOnly?: boolean }
 export interface TocReport { entries: TocEntry[]; count: number; firstIndexByPath: ReadonlyMap<string, number>; error: string; depthLimited: boolean }
 export const TOC_PAGE_SIZE = 500;
 const XHTML = 'http://www.w3.org/1999/xhtml';
@@ -11,6 +11,26 @@ const normalizeLabel = (value = '') => value.replace(/\s+/g, ' ').trim();
 
 function tocLabel(node: XmlElement): string {
   return xhtmlLabelText(node, { imageTitleFallback: true }) || normalizeLabel(node.attributes.title);
+}
+
+/** Give matching entries consecutive positions, with nonmatching ancestors as context. */
+export function filterNavigation(report: TocReport, needle: string): TocReport {
+  if (!needle) return report;
+  let count = 0;
+  const firstIndexByPath = new Map<string, number>();
+  function match(entry: TocEntry): TocEntry[] {
+    const index = count;
+    const matches = entry.label.toLowerCase().includes(needle);
+    if (matches) {
+      count++;
+      if (entry.target && !firstIndexByPath.has(entry.target.path)) firstIndexByPath.set(entry.target.path, index);
+    }
+    const children = entry.children.flatMap(match);
+    if (!matches && children.length === 0) return [];
+    return [{ ...entry, index, subtreeEnd: count, children, contextOnly: !matches }];
+  }
+  const entries = report.entries.flatMap(match);
+  return { ...report, entries, count, firstIndexByPath };
 }
 
 export function readNavigation(book: BookProject): TocReport {

@@ -2,8 +2,9 @@ import { bookText, type BookProject } from './project';
 import { descendants, parseXml, xhtmlLabelText, type XmlElement } from './xml';
 import { resolveBookReference, type BookReference } from './paths';
 
-export interface TocEntry { key: string; label: string; target: BookReference | null; issue: string; children: TocEntry[] }
-export interface TocReport { entries: TocEntry[]; error: string; truncated: boolean }
+export interface TocEntry { index: number; subtreeEnd: number; label: string; target: BookReference | null; issue: string; children: TocEntry[] }
+export interface TocReport { entries: TocEntry[]; count: number; error: string; depthLimited: boolean }
+export const TOC_PAGE_SIZE = 500;
 const XHTML = 'http://www.w3.org/1999/xhtml';
 const is = (element: XmlElement, name: string) => element.namespace === XHTML && element.name === name;
 const normalizeLabel = (value = '') => value.replace(/\s+/g, ' ').trim();
@@ -26,14 +27,14 @@ export function readNavigation(book: BookProject): TocReport {
     }
     const list = navs[0].children.find(element => is(element, 'ol'));
     if (!list) throw new Error('目录缺少有序列表 ol。');
+    const xhtmlPaths = new Set(book.manifest.filter(item => item.mediaType === 'application/xhtml+xml').map(item => item.path));
     let count = 0;
-    let truncated = false;
+    let depthLimited = false;
     function entries(list: XmlElement, depth: number): TocEntry[] {
-      if (depth > 16) { truncated = true; return []; }
+      if (depth > 16) { depthLimited = true; return []; }
       const result: TocEntry[] = [];
       for (const li of list.children.filter(element => is(element, 'li'))) {
-        if (count >= 500) { truncated = true; break; }
-        const key = `toc-${count++}`;
+        const index = count++;
         const labelNode = li.children.find(element => is(element, 'a') || is(element, 'span'));
         const label = (labelNode && tocLabel(labelNode)) || '未命名目录项';
         let target: BookReference | null = null;
@@ -44,17 +45,17 @@ export function readNavigation(book: BookProject): TocReport {
             if (href === undefined) throw new Error('缺少链接');
             target = resolveBookReference(book.navigationPath, href);
             if (!target) issue = '外部链接不在编辑器中打开。';
-            else if (!book.manifest.some(item => item.path === target!.path && item.mediaType === 'application/xhtml+xml') || !book.originalEntries.has(target.path)) {
+            else if (!xhtmlPaths.has(target.path) || !book.originalEntries.has(target.path)) {
               issue = '目标不是可打开的书内 XHTML 文件。'; target = null;
             }
           } catch { issue = '目录链接缺失或路径无效。'; target = null; }
         }
         const children = li.children.filter(element => is(element, 'ol')).flatMap(list => entries(list, depth + 1));
-        result.push({ key, label, target, issue, children });
+        result.push({ index, subtreeEnd: count, label, target, issue, children });
       }
       return result;
     }
     const result = entries(list, 0);
-    return { entries: result, error: result.length ? '' : '目录为空，请使用阅读顺序打开章节。', truncated };
-  } catch (failure) { return { entries: [], error: failure instanceof Error ? failure.message : '目录解析失败。', truncated: false }; }
+    return { entries: result, count, error: result.length ? '' : '目录为空，请使用阅读顺序打开章节。', depthLimited };
+  } catch (failure) { return { entries: [], count: 0, error: failure instanceof Error ? failure.message : '目录解析失败。', depthLimited: false }; }
 }

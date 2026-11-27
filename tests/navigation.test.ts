@@ -51,9 +51,26 @@ it('updates from edited navigation and reports malformed or missing toc', async 
   expect(readNavigation(updateBookText(book, paths.nav, navigation.replace('epub:type="toc"', 'epub:type="landmarks"'))).error).toContain('toc');
   expect(readNavigation(updateBookText(book, paths.nav, navigation.replace('<body>', '<body xml:base="elsewhere/">'))).error).toContain('xml:base');
 });
-it('limits oversized displayed directories while leaving source unchanged', async () => {
-  const text = navigation.replace('<ol>', '<ol>' + '<li><a href="Text/one.xhtml">重复</a></li>'.repeat(510));
+it('retains late entries with preorder subtree bounds and exact anchor targets', async () => {
+  const repeated = '<li><a href="Text/one.xhtml">重复</a></li>'.repeat(510);
+  const text = navigation.replace('<ol>', `<ol><li><span>组</span><ol>${repeated}</ol></li>`);
   const book = await importEpub(await createFixture({ [paths.nav]: text }), 'test.epub');
   const report = readNavigation(book);
-  expect(report.entries).toHaveLength(500); expect(report.truncated).toBe(true); expect(book.changes.size).toBe(0);
+  expect(report.count).toBe(513);
+  expect(report.depthLimited).toBe(false);
+  expect(report.entries[0]).toMatchObject({ index: 0, subtreeEnd: 511 });
+  expect(report.entries[0].children.at(-1)).toMatchObject({ index: 510, subtreeEnd: 511, target: { path: paths.one } });
+  expect(report.entries.at(-1)).toMatchObject({ index: 512, subtreeEnd: 513, target: { path: paths.two, fragment: 'second' } });
+  expect(book.changes.size).toBe(0);
+});
+
+it('keeps the existing depth limit separate from the page count', async () => {
+  const leaf = '<li><a href="Text/two.xhtml#second">过深目录项</a></li>';
+  const nested = '<li><span>分组</span><ol>'.repeat(17) + leaf + '</ol></li>'.repeat(17);
+  const text = navigation.replace(/<ol>.*<\/ol>/, `<ol>${nested}<li><a href="Text/one.xhtml#start">后续</a></li></ol>`);
+  const book = await importEpub(await createFixture({ [paths.nav]: text }), 'depth.epub');
+  const report = readNavigation(book);
+  expect(report.depthLimited).toBe(true);
+  expect(report.count).toBe(18);
+  expect(report.entries.map(({ index, subtreeEnd }) => [index, subtreeEnd])).toEqual([[0, 17], [17, 18]]);
 });

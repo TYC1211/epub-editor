@@ -13,6 +13,7 @@ type ContentsReveal = {
   page: number;
   target: 'currentChapter' | 'firstEntry';
 };
+const contentsKeyboardControls = 'button:enabled, details > summary';
 
 function revealContentsControl(control: HTMLElement | null): boolean {
   const tree = control?.closest('nav');
@@ -99,29 +100,26 @@ export default function BookContents({ report: originalReport, activePath, disab
   function handleListKeyDown(event: ReactKeyboardEvent<HTMLOListElement>) {
     const { key, currentTarget, target } = event;
     if (!['ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'].includes(key) || !isUnmodifiedKey(event.nativeEvent, key) ||
-      actionsDisabled || filterComposing.current || target !== currentTarget.ownerDocument.activeElement || !canLocate()) return;
+      actionsDisabled || filterComposing.current || !(target instanceof HTMLElement) ||
+      target !== currentTarget.ownerDocument.activeElement || !canLocate()) return;
     if (key === 'PageUp' || key === 'PageDown') {
-      if (target instanceof HTMLElement && target.matches('button:enabled, details > summary') &&
+      if (target.matches(contentsKeyboardControls) &&
         !target.closest('details:not([open]) > ol') && stepPage(key === 'PageUp' ? -1 : 1, true)) event.preventDefault();
       return;
     }
-    const entries = [...currentTarget.querySelectorAll<HTMLButtonElement>('button:enabled')]
-      .filter(button => !button.closest('details:not([open]) > ol'));
-    const index = entries.findIndex(button => button === target);
+    const controls = [...currentTarget.querySelectorAll<HTMLElement>(contentsKeyboardControls)]
+      .filter(control => !control.closest('details:not([open]) > ol'));
+    const index = controls.indexOf(target);
     if (index < 0) return;
-    if (key === 'ArrowUp' && index === 0) {
-      const input = filterInput.current;
-      if (input && !input.disabled && revealContentsControl(input)) event.preventDefault();
-      return;
-    }
-    let next: number;
+    let candidates: HTMLElement[];
     switch (key) {
-      case 'ArrowUp': next = index - 1; break;
-      case 'ArrowDown': next = index + 1; break;
-      case 'Home': next = 0; break;
-      default: next = entries.length - 1;
+      case 'ArrowUp': candidates = controls.slice(0, index).reverse(); break;
+      case 'ArrowDown': candidates = controls.slice(index + 1); break;
+      case 'Home': candidates = controls; break;
+      default: candidates = controls.reverse();
     }
-    if (revealContentsControl(entries[next] ?? null)) event.preventDefault();
+    const entry = candidates.find(control => control instanceof HTMLButtonElement);
+    if (revealContentsControl(entry ?? (key === 'ArrowUp' ? filterInput.current : null))) event.preventDefault();
   }
 
   function stepPage(delta: -1 | 1, focusFirstEntry = false): boolean {

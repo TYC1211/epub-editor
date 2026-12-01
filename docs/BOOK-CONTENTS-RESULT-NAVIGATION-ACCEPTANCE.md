@@ -36,4 +36,10 @@ Chromium 基线在折叠的分组标题按 PageDown 后仍留在第一页。桌�
 
 Chromium 基线在嵌套分组折叠后翻页时重新展开了内层分组。桌面侧栏和模拟窄屏弹窗均核对了普通及筛选后的跨页分组、嵌套分组独立开合、键盘展开目标、重用跨页状态，以及改筛选或换书后的默认展开。独立生产构建和 20 项相关单元通过。Chromium、Firefox、WebKit 各通过 19 项目录专项，共 57 项，用时 22.2 秒。见 [浏览器用例](../tests/browser/bookContentsPaging.spec.ts)及[第一百三十九轮提交](https://github.com/TYC1211/epub-editor/commit/c94637aa30a7102968aa8d9a49f3118361cdb176)。
 
+## 第一百四十一轮 从分组标题浏览本页链接
+
+2026-12-02。分组标题获得焦点后，↑／↓ 可按目录顺序移动到前后可用链接，Home／End 到本页首尾。标题自带链接时，↓ 先聚焦该链接。没有前序可用链接时，↑ 回到筛选框。失效链接和折叠分组的子项会跳过，分组开合保持原样。
+
+Chromium 基线在页首分组标题上按 ↑ 未能回到筛选框。桌面侧栏和模拟窄屏弹窗均核对了前后浏览、修饰键、Home／End、分组自带链接、折叠状态及 Enter 打开原锚点。独立生产构建和 20 项相关单元通过。Chromium、Firefox、WebKit 各通过 19 项目录专项，共 57 项，用时 24.5 秒。见 [浏览器用例](../tests/browser/bookContentsKeyboard.spec.ts)及[第一百四十轮提交](https://github.com/TYC1211/epub-editor/commit/06fe13c44e0f5ebe700358a24918cf318068ede3)。
+
 上述各轮均按改动范围验证。真实设备、中文输入法和屏幕阅读器待人工验收。

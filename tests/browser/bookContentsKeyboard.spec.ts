@@ -38,6 +38,16 @@ for (const layout of ['desktop sidebar', 'narrow dialog']) {
     await expect(first).toBeFocused();
     await expect(first).toBeInViewport({ ratio: 0.95 });
     await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.one);
+    await page.keyboard.press('Shift+ArrowUp');
+    await expect(first).toBeFocused();
+    const directoryScroll = narrow ? dialog : page.locator('.sidebar .book-files');
+    await directoryScroll.evaluate(element => { element.scrollTop = element.scrollHeight; });
+    await expect(filter).not.toBeInViewport();
+    await page.keyboard.press('ArrowUp');
+    await expect(filter).toBeFocused();
+    await expect(filter).toBeInViewport({ ratio: 0.95 });
+    await expect(filter).toHaveValue('检索');
+    await expect(contents.getByText('第 1–500 项，共 503 项', { exact: true })).toBeVisible();
 
     await contents.getByRole('button', { name: '下一页', exact: true }).press('Enter');
     await expect(contents.getByText('第 501–503 项，共 503 项', { exact: true })).toBeVisible();
@@ -56,6 +66,15 @@ for (const layout of ['desktop sidebar', 'narrow dialog']) {
     await expect(filter).toHaveValue('检索');
     await expect(sourceSelection).toHaveText(before!);
     await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.one);
+
+    await page.keyboard.press('ArrowUp');
+    await expect(filter).toBeFocused();
+    await expect(filter).toHaveValue('检索');
+    await expect(contents.getByText('第 501–503 项，共 503 项', { exact: true })).toBeVisible();
+    await expect(branch).toHaveJSProperty('open', true);
+    await expect(sourceSelection).toHaveText(before!);
+    await page.keyboard.press('ArrowDown');
+    await expect(target).toBeFocused();
 
     await page.keyboard.press('Enter');
     await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.two);

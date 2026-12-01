@@ -7,18 +7,18 @@ import { revealInScrollContainer } from './revealInScrollContainer';
 interface Props { report: TocReport; activePath: string; disabled: boolean; canLocate: () => boolean;
   onFilterComposition: (id: string, active: boolean) => void; onNavigate: (target: BookReference) => void }
 
-function revealContentsEntry(button: HTMLButtonElement | null): boolean {
-  const tree = button?.closest('nav');
+function revealContentsControl(control: HTMLElement | null): boolean {
+  const tree = control?.closest('nav');
   const viewport = tree?.closest<HTMLElement>('.book-files, .contents-dialog');
-  if (!button || !tree || !viewport) return false;
-  let branch = button.closest('li')?.parentElement?.closest('details');
+  if (!control || !tree || !viewport) return false;
+  let branch = control.closest('li')?.parentElement?.closest('details');
   while (branch && tree.contains(branch)) {
     branch.open = true;
     branch = branch.parentElement?.closest('details');
   }
-  button.focus({ preventScroll: true });
-  if (button.ownerDocument.activeElement !== button) return false;
-  revealInScrollContainer(viewport, button);
+  control.focus({ preventScroll: true });
+  if (control.ownerDocument.activeElement !== control) return false;
+  revealInScrollContainer(viewport, control);
   return true;
 }
 
@@ -47,7 +47,7 @@ export default function BookContents({ report: originalReport, activePath, disab
   useLayoutEffect(() => {
     const request = pendingReveal.current;
     pendingReveal.current = null;
-    if (!actionsDisabled && !filterComposing.current && request?.report === report && request.path === activePath && canLocate()) revealContentsEntry(currentEntry.current);
+    if (!actionsDisabled && !filterComposing.current && request?.report === report && request.path === activePath && canLocate()) revealContentsControl(currentEntry.current);
   }, [page, report, activePath, actionsDisabled, canLocate]);
 
   function updateQuery(value: string) {
@@ -72,7 +72,7 @@ export default function BookContents({ report: originalReport, activePath, disab
     if (!isUnmodifiedKey(event.nativeEvent, 'ArrowDown') || actionsDisabled ||
       event.currentTarget !== event.currentTarget.ownerDocument.activeElement || !canLocate()) return;
     const entry = list.current?.querySelector<HTMLButtonElement>('button:enabled') ?? null;
-    if (revealContentsEntry(entry)) event.preventDefault();
+    if (revealContentsControl(entry)) event.preventDefault();
   }
 
   function handleListKeyDown(event: ReactKeyboardEvent<HTMLOListElement>) {
@@ -83,6 +83,11 @@ export default function BookContents({ report: originalReport, activePath, disab
       .filter(button => !button.closest('details:not([open]) > ol'));
     const index = entries.findIndex(button => button === target);
     if (index < 0) return;
+    if (key === 'ArrowUp' && index === 0) {
+      const input = filterInput.current;
+      if (input && !input.disabled && revealContentsControl(input)) event.preventDefault();
+      return;
+    }
     let next: number;
     switch (key) {
       case 'ArrowUp': next = index - 1; break;
@@ -90,7 +95,7 @@ export default function BookContents({ report: originalReport, activePath, disab
       case 'Home': next = 0; break;
       default: next = entries.length - 1;
     }
-    if (revealContentsEntry(entries[next] ?? null)) event.preventDefault();
+    if (revealContentsControl(entries[next] ?? null)) event.preventDefault();
   }
 
   function stepPage(delta: -1 | 1) {
@@ -102,7 +107,7 @@ export default function BookContents({ report: originalReport, activePath, disab
     if (actionsDisabled || filterComposing.current || locateIndex === undefined || !canLocate()) return;
     const destination = Math.floor(locateIndex / TOC_PAGE_SIZE);
     if (!clearToLocate && destination === page) {
-      revealContentsEntry(currentEntry.current);
+      revealContentsControl(currentEntry.current);
       return;
     }
     pendingReveal.current = { report: clearToLocate ? originalReport : report, path: activePath };

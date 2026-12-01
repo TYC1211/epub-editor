@@ -6,4 +6,10 @@
 
 Chromium 基线在普通目录链接上按 ↓ 时没有移到相邻条目。桌面侧栏和模拟窄屏弹窗均验证了跳过缺失链接和折叠子项、展开后可浏览、修饰键、末项与 Enter 进入章节。生产构建和 20 项相关单元测试通过。Chromium、Firefox、WebKit 各通过 13 项目录专项，共 39 项，用时 18.0 秒。见 [浏览器用例](../tests/browser/bookContentsKeyboard.spec.ts)及[第一百三十四轮提交](https://github.com/TYC1211/epub-editor/commit/f19d5efe44e61fd7dab8c43ce4e1225c65590904)。
 
+## 第一百三十六轮 返回筛选框
+
+2026-12-01。在本页首个可用链接上按 ↑，焦点回到当前侧栏或弹窗的筛选框。目录会滚动到输入框，保留查询、页码和分组状态。
+
+Chromium 基线在首项按 ↑ 后筛选框仍未获得焦点。桌面侧栏和模拟窄屏弹窗均验证了从项目列表滚回筛选框、保留原查询和第二页、保留打开分组与源码选区，以及按 ↓ 再次进入目录。生产构建和 20 项相关单元测试通过。Chromium、Firefox、WebKit 各通过 13 项目录专项，共 39 项，用时 17.6 秒。见 [浏览器用例](../tests/browser/bookContentsKeyboard.spec.ts)及[第一百三十五轮提交](https://github.com/TYC1211/epub-editor/commit/b65e8d794536d1e5da80f5ba4390789bd1d7d97c)。
+
 真实设备、中文输入法和屏幕阅读器待人工验收。

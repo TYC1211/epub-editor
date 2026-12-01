@@ -33,6 +33,8 @@ export default function BookContents({ report: originalReport, activePath, disab
   const currentEntry = useRef<HTMLButtonElement>(null);
   const pendingReveal = useRef<{ report: TocReport; path: string } | null>(null);
   const currentIndex = report.firstIndexByPath.get(activePath);
+  const locateIndex = currentIndex ?? originalReport.firstIndexByPath.get(activePath);
+  const clearToLocate = currentIndex === undefined && locateIndex !== undefined;
   const lastPage = Math.max(0, Math.ceil(report.count / TOC_PAGE_SIZE) - 1);
   const page = Math.min(view.page, lastPage);
   if (page !== view.page) setView({ needle, page });
@@ -63,14 +65,15 @@ export default function BookContents({ report: originalReport, activePath, disab
   }
 
   function locateCurrent() {
-    if (actionsDisabled || filterComposing.current || currentIndex === undefined || !canLocate()) return;
-    const destination = Math.floor(currentIndex / TOC_PAGE_SIZE);
-    if (destination === page) {
+    if (actionsDisabled || filterComposing.current || locateIndex === undefined || !canLocate()) return;
+    const destination = Math.floor(locateIndex / TOC_PAGE_SIZE);
+    if (!clearToLocate && destination === page) {
       revealContentsEntry(currentEntry.current);
       return;
     }
-    pendingReveal.current = { report, path: activePath };
-    setView({ needle, page: destination });
+    pendingReveal.current = { report: clearToLocate ? originalReport : report, path: activePath };
+    if (clearToLocate) setFilterValue('');
+    setView({ needle: clearToLocate ? '' : needle, page: destination });
   }
 
   function item(entry: TocEntry): ReactElement | null {
@@ -121,9 +124,9 @@ export default function BookContents({ report: originalReport, activePath, disab
         <button disabled={actionsDisabled} aria-disabled={page === 0} tabIndex={page === 0 ? -1 : undefined} onClick={() => stepPage(-1)}>上一页</button>
         <button disabled={actionsDisabled} aria-disabled={page === lastPage} tabIndex={page === lastPage ? -1 : undefined} onClick={() => stepPage(1)}>下一页</button>
       </>}
-      <button disabled={actionsDisabled || currentIndex === undefined}
-        title={currentIndex === undefined ? (needle ? '当前章节没有匹配的目录项' : '当前章节不在书籍目录中') : undefined}
-        onClick={locateCurrent}>定位当前章节</button>
+      <button disabled={actionsDisabled || locateIndex === undefined}
+        title={locateIndex === undefined ? '当前章节不在书籍目录中' : undefined}
+        onClick={locateCurrent}>{clearToLocate ? '清空筛选并定位' : '定位当前章节'}</button>
     </div>}
     {!!report.entries.length && <ol key={`${needle}:${page}`}>{report.entries.map(item)}</ol>}
     {report.depthLimited && <p className="contents-warning">目录嵌套过深，已略过更深的条目。可从阅读顺序打开章节。</p>}

@@ -20,6 +20,8 @@ for (const layout of ['desktop sidebar', 'narrow dialog']) {
     const contents = (narrow ? dialog : page.locator('.sidebar')).getByRole('navigation', { name: '书籍目录', exact: true });
     const filter = contents.getByRole('textbox', { name: '筛选书籍目录标题', exact: true });
     const result = contents.getByRole('button', { name: '独有 Index & 校读', exact: true });
+    const locate = contents.getByRole('button', { name: '定位当前章节', exact: true });
+    const clearAndLocate = contents.getByRole('button', { name: '清空筛选并定位', exact: true });
     await expect(contents.locator('ol li')).toHaveCount(500);
     await expect(result).toHaveCount(0);
     await filter.fill('  INDEX &  ');
@@ -27,18 +29,36 @@ for (const layout of ['desktop sidebar', 'narrow dialog']) {
     await expect(contents.locator('ol li')).toHaveCount(2);
     await expect(contents.getByText('原目录分组', { exact: true })).toBeVisible();
     await expect(contents.getByRole('button', { name: '原目录分组', exact: true })).toHaveCount(0);
-    await expect(contents.getByRole('button', { name: '定位当前章节', exact: true })).toBeDisabled();
+    await expect(clearAndLocate).toBeEnabled();
+    await clearAndLocate.press('Enter');
+    await expect(filter).toHaveValue('');
+    await expect(contents.getByRole('button', { name: '原目录分组', exact: true })).toBeFocused();
+    await expect(contents.getByText('第 1–500 项，共 507 项', { exact: true })).toBeVisible();
+    await expect(result).toHaveCount(0);
+    await filter.fill('  INDEX &  ');
     await expect(result).toHaveAttribute('title', `${paths.two}#second`);
     await result.press('Enter');
     await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.two);
     await expect(page.frameLocator('iframe[title="阅读预览"]').locator('#second')).toHaveAttribute('data-selected', 'true');
     if (narrow) await opener.click();
     await expect(filter).toHaveValue('  INDEX &  ');
+    await locate.press('Enter');
+    await expect(result).toBeFocused();
+    await expect(filter).toHaveValue('  INDEX &  ');
+    const sourceSelection = page.getByLabel('源码选区统计', { exact: true });
+    const selection = await sourceSelection.textContent();
 
     await filter.fill('仅正文中出现');
     await expect(contents.getByText('没有匹配的目录项。', { exact: true })).toBeVisible();
     await expect(contents.locator('ol li')).toHaveCount(0);
-    await expect(contents.getByRole('button', { name: '定位当前章节', exact: true })).toBeDisabled();
+    await expect(clearAndLocate).toBeEnabled();
+    await clearAndLocate.press('Enter');
+    await expect(filter).toHaveValue('');
+    await expect(contents.getByText('第 501–507 项，共 507 项', { exact: true })).toBeVisible();
+    await expect(result).toBeFocused();
+    await expect(result).toBeInViewport({ ratio: 0.95 });
+    await expect(sourceSelection).toHaveText(selection!);
+    await expect(page.frameLocator('iframe[title="阅读预览"]').locator('#second')).toHaveAttribute('data-selected', 'true');
     await filter.fill('共同标题');
     await expect(contents.getByText('505 / 507 个目录项', { exact: true })).toBeVisible();
     await expect(contents.locator('ol li')).toHaveCount(501);
@@ -66,6 +86,8 @@ for (const surface of ['sidebar', 'dialog']) {
       name: 'toc-composition.epub', mimeType: 'application/epub+zip', buffer: Buffer.from(await createFixture({ [paths.nav]: toc })),
     });
     await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.one);
+    await page.getByRole('button', { name: '下一章', exact: true }).click();
+    await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.two);
     const dialog = page.getByRole('dialog', { name: '书籍目录', exact: true });
     if (surface === 'dialog') await page.getByRole('button', { name: '书籍目录', exact: true }).click();
     const contents = (surface === 'dialog' ? dialog : page.locator('.sidebar')).getByRole('navigation', { name: '书籍目录', exact: true });
@@ -81,6 +103,7 @@ for (const surface of ['sidebar', 'dialog']) {
       element.dispatchEvent(search);
       scope.querySelector<HTMLButtonElement>('[aria-label="清空书籍目录筛选"]')!.click();
       [...scope.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '下一页')!.click();
+      [...scope.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '清空筛选并定位')!.click();
       const close = element.closest('dialog');
       const cancel = new Event('cancel', { cancelable: true });
       close?.dispatchEvent(cancel);
@@ -92,9 +115,12 @@ for (const surface of ['sidebar', 'dialog']) {
     await expect(page.getByLabel('搜索内容')).toHaveCount(0);
     await expect(filter).toBeFocused();
     await expect(filter).toHaveValue('独有');
+    await expect(contents.getByRole('button', { name: '清空筛选并定位', exact: true })).toBeDisabled();
     if (surface === 'sidebar') await expect(page.locator('.sidebar-contents')).toHaveJSProperty('open', true);
     await expect(contents.getByText('第 1–500 项，共 505 项', { exact: true })).toBeVisible();
     await filter.dispatchEvent('compositionend');
+    await expect(filter).toBeFocused();
+    await expect(filter).toHaveValue('独有');
     await expect(contents.getByText('1 / 507 个目录项', { exact: true })).toBeVisible();
     await expect(contents.getByRole('button', { name: '独有 Index & 校读', exact: true })).toBeEnabled();
   });

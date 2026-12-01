@@ -7,17 +7,19 @@ import { revealInScrollContainer } from './revealInScrollContainer';
 interface Props { report: TocReport; activePath: string; disabled: boolean; canLocate: () => boolean;
   onFilterComposition: (id: string, active: boolean) => void; onNavigate: (target: BookReference) => void }
 
-function revealContentsEntry(button: HTMLButtonElement | null) {
+function revealContentsEntry(button: HTMLButtonElement | null): boolean {
   const tree = button?.closest('nav');
   const viewport = tree?.closest<HTMLElement>('.book-files, .contents-dialog');
-  if (!button || !tree || !viewport) return;
+  if (!button || !tree || !viewport) return false;
   let branch = button.closest('li')?.parentElement?.closest('details');
   while (branch && tree.contains(branch)) {
     branch.open = true;
     branch = branch.parentElement?.closest('details');
   }
   button.focus({ preventScroll: true });
+  if (button.ownerDocument.activeElement !== button) return false;
   revealInScrollContainer(viewport, button);
+  return true;
 }
 
 export default function BookContents({ report: originalReport, activePath, disabled, canLocate, onFilterComposition, onNavigate }: Props) {
@@ -69,10 +71,26 @@ export default function BookContents({ report: originalReport, activePath, disab
     }
     if (!isUnmodifiedKey(event.nativeEvent, 'ArrowDown') || actionsDisabled ||
       event.currentTarget !== event.currentTarget.ownerDocument.activeElement || !canLocate()) return;
-    const entry = list.current?.querySelector<HTMLButtonElement>('button:enabled');
-    if (!entry) return;
-    revealContentsEntry(entry);
-    if (entry.ownerDocument.activeElement === entry) event.preventDefault();
+    const entry = list.current?.querySelector<HTMLButtonElement>('button:enabled') ?? null;
+    if (revealContentsEntry(entry)) event.preventDefault();
+  }
+
+  function handleListKeyDown(event: ReactKeyboardEvent<HTMLOListElement>) {
+    const { key, currentTarget, target } = event;
+    if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(key) || !isUnmodifiedKey(event.nativeEvent, key) ||
+      actionsDisabled || filterComposing.current || target !== currentTarget.ownerDocument.activeElement || !canLocate()) return;
+    const entries = [...currentTarget.querySelectorAll<HTMLButtonElement>('button:enabled')]
+      .filter(button => !button.closest('details:not([open]) > ol'));
+    const index = entries.findIndex(button => button === target);
+    if (index < 0) return;
+    let next: number;
+    switch (key) {
+      case 'ArrowUp': next = index - 1; break;
+      case 'ArrowDown': next = index + 1; break;
+      case 'Home': next = 0; break;
+      default: next = entries.length - 1;
+    }
+    if (revealContentsEntry(entries[next] ?? null)) event.preventDefault();
   }
 
   function stepPage(delta: -1 | 1) {
@@ -139,7 +157,7 @@ export default function BookContents({ report: originalReport, activePath, disab
         title={locateIndex === undefined ? '当前章节不在书籍目录中' : undefined}
         onClick={locateCurrent}>{clearToLocate ? '清空筛选并定位' : '定位当前章节'}</button>
     </div>}
-    {!!report.entries.length && <ol ref={list} key={`${needle}:${page}`}>{report.entries.map(item)}</ol>}
+    {!!report.entries.length && <ol ref={list} key={`${needle}:${page}`} onKeyDown={handleListKeyDown}>{report.entries.map(item)}</ol>}
     {report.depthLimited && <p className="contents-warning">目录嵌套过深，已略过更深的条目。可从阅读顺序打开章节。</p>}
   </nav>;
 }

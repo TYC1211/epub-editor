@@ -18,4 +18,10 @@ Chromium 基线在首项按 ↑ 后筛选框仍未获得焦点。桌面侧栏和
 
 Chromium 基线在目录链接上按 PageDown 后仍显示第一页。桌面侧栏和模拟窄屏弹窗均验证了上下翻页、焦点和可见性、修饰键与边界、保留查询和源码选区，以及 Enter 打开原锚点。侧栏另验证了整页链接失效时的焦点回退，以及组字刚开始时拒绝键盘翻页。生产构建和 20 项相关单元测试通过。对本轮提交内容单独构建后，Chromium、Firefox、WebKit 各通过 16 项目录专项，共 48 项，用时 20.8 秒。见 [浏览器用例](../tests/browser/bookContentsKeyboard.spec.ts)及[第一百三十六轮提交](https://github.com/TYC1211/epub-editor/commit/72b7d6717e29adfa8cd64d60201821086e59e4c8)。
 
+## 第一百三十八轮 从无可用链接的页面继续翻页
+
+2026-12-01。目录当前页没有可用链接时，筛选框聚焦后可按 PageUp／PageDown 到相邻页。目标页有可用链接就聚焦首个链接，否则焦点留在筛选框。当前页有可用链接时，筛选框保留 PageUp／PageDown 的默认行为，折叠分组内的可用链接也计算在内。
+
+Chromium 基线在第二页全是失效链接时，筛选框按 PageDown 未进入第三页。桌面侧栏和模拟窄屏弹窗均用 1,001 项目录验证三页往返、焦点和可见性、查询与源码选区保留、修饰键与组字保护，并验证了仅有折叠链接时筛选框的行为。独立生产构建和 20 项相关单元测试通过。Chromium、Firefox、WebKit 各通过 17 项目录专项，共 51 项，用时 25.2 秒。见 [浏览器用例](../tests/browser/bookContentsKeyboard.spec.ts)及[第一百三十七轮提交](https://github.com/TYC1211/epub-editor/commit/3a472ed2e4d2925443ab4b2b805e9c69a94c2f89)。
+
 上述各轮均按改动范围验证。真实设备、中文输入法和屏幕阅读器待人工验收。

@@ -78,15 +78,21 @@ export default function BookContents({ report: originalReport, activePath, disab
 
   function handleFilterKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
     if (filterComposing.current) return;
-    if (filterValue && isUnmodifiedEscape(event.nativeEvent)) {
+    const { key, currentTarget, nativeEvent } = event;
+    if (filterValue && isUnmodifiedEscape(nativeEvent)) {
       event.preventDefault();
       clearFilter();
       return;
     }
-    if (!isUnmodifiedKey(event.nativeEvent, 'ArrowDown') || actionsDisabled ||
-      event.currentTarget !== event.currentTarget.ownerDocument.activeElement || !canLocate()) return;
+    if ((key !== 'ArrowDown' && key !== 'PageUp' && key !== 'PageDown') ||
+      !isUnmodifiedKey(nativeEvent, key) || actionsDisabled ||
+      currentTarget !== currentTarget.ownerDocument.activeElement || !canLocate()) return;
     const entry = list.current?.querySelector<HTMLButtonElement>('button:enabled') ?? null;
-    if (revealContentsControl(entry)) event.preventDefault();
+    if (key === 'ArrowDown') {
+      if (revealContentsControl(entry)) event.preventDefault();
+      return;
+    }
+    if (!entry && stepPage(key === 'PageUp' ? -1 : 1, true)) event.preventDefault();
   }
 
   function handleListKeyDown(event: ReactKeyboardEvent<HTMLOListElement>) {

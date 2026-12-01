@@ -67,6 +67,7 @@ export default function BookContents({ report: originalReport, activePath, disab
   if (page !== view.page) setView({ needle, page });
   const start = page * TOC_PAGE_SIZE;
   const end = Math.min(start + TOC_PAGE_SIZE, report.count);
+  const pageCurrentIndex = currentIndex !== undefined && currentIndex >= start && currentIndex < end ? currentIndex : undefined;
   useEffect(() => () => onFilterComposition(id, false), [id, onFilterComposition]);
   useLayoutEffect(() => {
     const request = pendingReveal.current;
@@ -179,14 +180,19 @@ export default function BookContents({ report: originalReport, activePath, disab
     // Keep an earlier ancestor only if part of its subtree falls on this page.
     if (entry.index >= end || entry.subtreeEnd <= start) return null;
     const children = entry.children.map(item).filter(child => child !== null);
-    const isCurrent = entry.index === currentIndex;
+    const isCurrent = entry.index === pageCurrentIndex;
     const label = entry.target && !entry.contextOnly && entry.index >= start ? <button ref={isCurrent ? currentEntry : undefined}
       disabled={actionsDisabled} className={isCurrent ? 'current' : ''} aria-current={isCurrent ? 'page' : undefined}
       title={`${entry.target.path}${entry.target.fragment === undefined ? '' : '#' + entry.target.fragment}`}
       onClick={() => { if (!filterComposing.current) onNavigate(entry.target!); }}>{entry.label}</button> : <span title={entry.issue || undefined}>{entry.label}{entry.issue && <small>（链接不可用）</small>}</span>;
-    return <li key={entry.index}>{children.length ? <details ref={details => restoreGroup(entry, details)}>
-      <summary>{label}</summary><ol>{children}</ol>
-    </details> : label}</li>;
+    if (!children.length) return <li key={entry.index}>{label}</li>;
+    // A context-only heading shares its index with its first matching descendant.
+    const firstDescendantIndex = entry.index + (entry.contextOnly ? 0 : 1);
+    const containsCurrent = pageCurrentIndex !== undefined &&
+      pageCurrentIndex >= firstDescendantIndex && pageCurrentIndex < entry.subtreeEnd;
+    return <li key={entry.index}><details ref={details => restoreGroup(entry, details)}>
+      <summary>{label}{containsCurrent && <small className="contents-current-group">含当前章节</small>}</summary><ol>{children}</ol>
+    </details></li>;
   }
   return <nav className="contents-tree" aria-label="书籍目录">
     {report.error && <p className="contents-warning" role="status">{report.error}</p>}

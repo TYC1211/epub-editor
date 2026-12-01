@@ -7,6 +7,13 @@ import { revealInScrollContainer } from './revealInScrollContainer';
 interface Props { report: TocReport; activePath: string; disabled: boolean; canLocate: () => boolean;
   onFilterComposition: (id: string, active: boolean) => void; onNavigate: (target: BookReference) => void }
 
+type ContentsReveal = {
+  report: TocReport;
+  path: string;
+  page: number;
+  target: 'currentChapter' | 'firstEntry';
+};
+
 function revealContentsControl(control: HTMLElement | null): boolean {
   const tree = control?.closest('nav');
   const viewport = tree?.closest<HTMLElement>('.book-files, .contents-dialog');
@@ -34,7 +41,7 @@ export default function BookContents({ report: originalReport, activePath, disab
   const report = useMemo(() => filterNavigation(originalReport, needle), [originalReport, needle]);
   const actionsDisabled = disabled || inFilterComposition;
   const currentEntry = useRef<HTMLButtonElement>(null);
-  const pendingReveal = useRef<{ report: TocReport; path: string } | null>(null);
+  const pendingReveal = useRef<ContentsReveal | null>(null);
   const currentIndex = report.firstIndexByPath.get(activePath);
   const locateIndex = currentIndex ?? originalReport.firstIndexByPath.get(activePath);
   const clearToLocate = currentIndex === undefined && locateIndex !== undefined;
@@ -47,16 +54,23 @@ export default function BookContents({ report: originalReport, activePath, disab
   useLayoutEffect(() => {
     const request = pendingReveal.current;
     pendingReveal.current = null;
-    if (!actionsDisabled && !filterComposing.current && request?.report === report && request.path === activePath && canLocate()) revealContentsControl(currentEntry.current);
+    if (actionsDisabled || filterComposing.current || request?.report !== report ||
+      request.path !== activePath || request.page !== page || !canLocate()) return;
+    const control = request.target === 'currentChapter'
+      ? currentEntry.current
+      : list.current?.querySelector<HTMLButtonElement>('button:enabled') ?? filterInput.current;
+    revealContentsControl(control);
   }, [page, report, activePath, actionsDisabled, canLocate]);
 
   function updateQuery(value: string) {
+    pendingReveal.current = null;
     const nextNeedle = value.trim().toLowerCase();
     setView(current => current.needle === nextNeedle ? current : { needle: nextNeedle, page: 0 });
   }
 
   function clearFilter() {
     if (disabled || filterComposing.current || !canLocate()) return;
+    pendingReveal.current = null;
     setFilterValue('');
     setView({ needle: '', page: 0 });
     filterInput.current?.focus({ preventScroll: true });
@@ -77,12 +91,16 @@ export default function BookContents({ report: originalReport, activePath, disab
 
   function handleListKeyDown(event: ReactKeyboardEvent<HTMLOListElement>) {
     const { key, currentTarget, target } = event;
-    if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(key) || !isUnmodifiedKey(event.nativeEvent, key) ||
+    if (!['ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'].includes(key) || !isUnmodifiedKey(event.nativeEvent, key) ||
       actionsDisabled || filterComposing.current || target !== currentTarget.ownerDocument.activeElement || !canLocate()) return;
     const entries = [...currentTarget.querySelectorAll<HTMLButtonElement>('button:enabled')]
       .filter(button => !button.closest('details:not([open]) > ol'));
     const index = entries.findIndex(button => button === target);
     if (index < 0) return;
+    if (key === 'PageUp' || key === 'PageDown') {
+      if (stepPage(key === 'PageUp' ? -1 : 1, true)) event.preventDefault();
+      return;
+    }
     if (key === 'ArrowUp' && index === 0) {
       const input = filterInput.current;
       if (input && !input.disabled && revealContentsControl(input)) event.preventDefault();
@@ -98,19 +116,28 @@ export default function BookContents({ report: originalReport, activePath, disab
     if (revealContentsControl(entries[next] ?? null)) event.preventDefault();
   }
 
-  function stepPage(delta: -1 | 1) {
+  function stepPage(delta: -1 | 1, focusFirstEntry = false): boolean {
     const next = page + delta;
-    if (!actionsDisabled && !filterComposing.current && next >= 0 && next <= lastPage) setView({ needle, page: next });
+    if (actionsDisabled || filterComposing.current || next < 0 || next > lastPage) return false;
+    pendingReveal.current = focusFirstEntry ? { report, path: activePath, page: next, target: 'firstEntry' } : null;
+    setView({ needle, page: next });
+    return true;
   }
 
   function locateCurrent() {
     if (actionsDisabled || filterComposing.current || locateIndex === undefined || !canLocate()) return;
     const destination = Math.floor(locateIndex / TOC_PAGE_SIZE);
     if (!clearToLocate && destination === page) {
+      pendingReveal.current = null;
       revealContentsControl(currentEntry.current);
       return;
     }
-    pendingReveal.current = { report: clearToLocate ? originalReport : report, path: activePath };
+    pendingReveal.current = {
+      report: clearToLocate ? originalReport : report,
+      path: activePath,
+      page: destination,
+      target: 'currentChapter',
+    };
     if (clearToLocate) setFilterValue('');
     setView({ needle: clearToLocate ? '' : needle, page: destination });
   }

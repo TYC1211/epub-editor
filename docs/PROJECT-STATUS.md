@@ -4,6 +4,8 @@
 
 ## 当前结论
 
+第一百三十七轮支持从书籍目录条目用 PageUp／PageDown 翻页。已核对切换后聚焦首个可用链接、仅有失效链接时返回筛选框、首尾页边界与 Enter 打开章节锚点。构建、20 项相关单元及三引擎 48 项浏览器专项通过。见 [第一百三十七轮](BOOK-CONTENTS-RESULT-NAVIGATION-ACCEPTANCE.md#第一百三十七轮-键盘翻页)。
+
 第一百三十六轮支持从本页首个可用目录条目按 ↑ 返回筛选框。已核对滚回输入框、保留查询与第二页，以及再次进入目录条目。构建、20 项相关单元及三引擎 39 项浏览器专项通过。见 [第一百三十六轮](BOOK-CONTENTS-RESULT-NAVIGATION-ACCEPTANCE.md#第一百三十六轮-返回筛选框)。
 
 第一百三十五轮支持在目录链接间用 ↑／↓、Home／End 移动焦点。已核对跳过失效链接和折叠子项、页尾及 Enter 导航。构建、20 项相关单元及三引擎 39 项浏览器专项通过。见 [第一百三十五轮](BOOK-CONTENTS-RESULT-NAVIGATION-ACCEPTANCE.md)。

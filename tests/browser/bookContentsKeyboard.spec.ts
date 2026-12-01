@@ -174,6 +174,31 @@ for (const layout of ['desktop sidebar', 'narrow dialog']) {
     await expect(firstRange).toBeVisible();
     await expect(first).toBeFocused();
 
+    const group = contents.locator('summary').filter({ hasText: '卷内目录' });
+    await group.focus();
+    await expect(group).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(group.locator('..')).toHaveJSProperty('open', false);
+    await page.keyboard.press('Space');
+    await expect(group.locator('..')).toHaveJSProperty('open', true);
+    await page.keyboard.press('Space');
+    await expect(group.locator('..')).toHaveJSProperty('open', false);
+    await page.keyboard.press('Shift+PageDown');
+    await expect(firstRange).toBeVisible();
+    await expect(group).toBeFocused();
+    await page.keyboard.press('PageDown');
+    await expect(lastRange).toBeVisible();
+    await expect(lastPageFirst).toBeFocused();
+
+    await group.focus();
+    await expect(group).toBeFocused();
+    await page.keyboard.press('PageUp');
+    await expect(firstRange).toBeVisible();
+    await expect(first).toBeFocused();
+    await expect(filter).toHaveValue('检索');
+    await expect(chapter).toHaveText(paths.one);
+    await expect(sourceSelection).toHaveText(before!);
+
     await page.keyboard.press('PageDown');
     await expect(lastPageFirst).toBeFocused();
     await page.keyboard.press('Enter');

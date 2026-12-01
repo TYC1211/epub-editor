@@ -99,14 +99,15 @@ export default function BookContents({ report: originalReport, activePath, disab
     const { key, currentTarget, target } = event;
     if (!['ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'].includes(key) || !isUnmodifiedKey(event.nativeEvent, key) ||
       actionsDisabled || filterComposing.current || target !== currentTarget.ownerDocument.activeElement || !canLocate()) return;
+    if (key === 'PageUp' || key === 'PageDown') {
+      if (target instanceof HTMLElement && target.matches('button:enabled, details > summary') &&
+        !target.closest('details:not([open]) > ol') && stepPage(key === 'PageUp' ? -1 : 1, true)) event.preventDefault();
+      return;
+    }
     const entries = [...currentTarget.querySelectorAll<HTMLButtonElement>('button:enabled')]
       .filter(button => !button.closest('details:not([open]) > ol'));
     const index = entries.findIndex(button => button === target);
     if (index < 0) return;
-    if (key === 'PageUp' || key === 'PageDown') {
-      if (stepPage(key === 'PageUp' ? -1 : 1, true)) event.preventDefault();
-      return;
-    }
     if (key === 'ArrowUp' && index === 0) {
       const input = filterInput.current;
       if (input && !input.disabled && revealContentsControl(input)) event.preventDefault();

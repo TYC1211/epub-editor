@@ -30,6 +30,21 @@ function revealContentsControl(control: HTMLElement | null): boolean {
   return true;
 }
 
+function handleGroupKey(list: HTMLOListElement, target: HTMLElement, key: 'ArrowLeft' | 'ArrowRight'): boolean {
+  const group = target.closest('details');
+  if (!group || !list.contains(group)) return false;
+  const isHeading = target.matches('details > summary');
+  const open = key === 'ArrowRight';
+  if (isHeading && group.open !== open) {
+    group.open = open;
+    return true;
+  }
+  if (open) return false;
+  const parentGroup = isHeading ? group.parentElement?.closest('details') : group;
+  return !!parentGroup && list.contains(parentGroup) &&
+    revealContentsControl(parentGroup.querySelector<HTMLElement>(':scope > summary'));
+}
+
 export default function BookContents({ report: originalReport, activePath, disabled, canLocate, onFilterComposition, onNavigate }: Props) {
   const id = useId();
   const filterInput = useRef<HTMLInputElement>(null);
@@ -99,12 +114,17 @@ export default function BookContents({ report: originalReport, activePath, disab
 
   function handleListKeyDown(event: ReactKeyboardEvent<HTMLOListElement>) {
     const { key, currentTarget, target } = event;
-    if (!['ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'].includes(key) || !isUnmodifiedKey(event.nativeEvent, key) ||
+    if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown'].includes(key) ||
+      !isUnmodifiedKey(event.nativeEvent, key) ||
       actionsDisabled || filterComposing.current || !(target instanceof HTMLElement) ||
-      target !== currentTarget.ownerDocument.activeElement || !canLocate()) return;
+      target !== currentTarget.ownerDocument.activeElement || !target.matches(contentsKeyboardControls) ||
+      target.closest('details:not([open]) > ol') || !canLocate()) return;
+    if (key === 'ArrowLeft' || key === 'ArrowRight') {
+      if (handleGroupKey(currentTarget, target, key)) event.preventDefault();
+      return;
+    }
     if (key === 'PageUp' || key === 'PageDown') {
-      if (target.matches(contentsKeyboardControls) &&
-        !target.closest('details:not([open]) > ol') && stepPage(key === 'PageUp' ? -1 : 1, true)) event.preventDefault();
+      if (stepPage(key === 'PageUp' ? -1 : 1, true)) event.preventDefault();
       return;
     }
     const controls = [...currentTarget.querySelectorAll<HTMLElement>(contentsKeyboardControls)]

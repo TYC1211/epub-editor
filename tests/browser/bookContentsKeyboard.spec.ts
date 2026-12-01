@@ -10,6 +10,9 @@ const browsingToc = navigation.replace(/<ol>.*<\/ol>/, '<ol><li><a href="Text/on
   '<li><span>折叠分组</span><ol><li><a href="Text/two.xhtml#second">组内条目</a></li></ol></li>' +
   '<li><a href="Text/missing.xhtml">失效条目</a></li><li><a href="Text/two.xhtml#second">可用乙</a></li>' +
   '<li><a href="Text/two.xhtml#">可用丙</a></li></ol>');
+const groupingToc = navigation.replace(/<ol>.*<\/ol>/, '<ol><li><span>检索 外层分组</span><ol>' +
+  '<li><a href="Text/two.xhtml#second">检索 内层分组</a><ol><li><a href="Text/two.xhtml#second">检索 子章节</a></li></ol></li>' +
+  '</ol></li><li><a href="Text/one.xhtml#start">检索 顶层条目</a></li></ol>');
 const missing = Array.from({ length: 500 }, (_, index) => `<li><a href="Text/missing.xhtml">检索 缺失 ${index + 1}</a></li>`).join('');
 const missingPageToc = navigation.replace(/<ol>.*<\/ol>/, `<ol>${early}<li><a href="Text/one.xhtml#start">检索 前段 500</a></li>
   ${missing}<li><span>末页分组</span><ol><li><a href="Text/two.xhtml#second">检索 末页可用</a></li></ol></li></ol>`);
@@ -159,6 +162,79 @@ for (const layout of ['desktop sidebar', 'narrow dialog']) {
     await page.keyboard.press('Enter');
     await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.two);
     await expect(page.frameLocator('iframe[title="阅读预览"]').locator('#second')).toHaveAttribute('data-selected', 'true');
+  });
+
+  test(`directory left and right keys manage nested groups and return to headings (${layout})`, async ({ page }) => {
+    const narrow = layout === 'narrow dialog';
+    if (narrow) await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    await page.getByLabel('选择 EPUB 文件').setInputFiles({
+      name: 'directory-keyboard-groups.epub', mimeType: 'application/epub+zip', buffer: Buffer.from(await createFixture({ [paths.nav]: groupingToc })),
+    });
+    const chapter = page.locator('.breadcrumbs strong');
+    await expect(chapter).toHaveText(paths.one);
+    const dialog = page.getByRole('dialog', { name: '书籍目录', exact: true });
+    if (narrow) await page.getByRole('button', { name: '书籍目录', exact: true }).click();
+    const contents = (narrow ? dialog : page.locator('.sidebar')).getByRole('navigation', { name: '书籍目录', exact: true });
+    const filter = contents.getByRole('textbox', { name: '筛选书籍目录标题', exact: true });
+    const outerTitle = contents.locator('summary').filter({ hasText: '检索 外层分组' });
+    const innerTitle = contents.locator('summary').filter({ hasText: '检索 内层分组' });
+    const outer = outerTitle.locator('..');
+    const inner = innerTitle.locator('..');
+    const innerLink = contents.getByRole('button', { name: '检索 内层分组', exact: true });
+    const child = contents.getByRole('button', { name: '检索 子章节', exact: true });
+    const rootLink = contents.getByRole('button', { name: '检索 顶层条目', exact: true });
+    const sourceSelection = page.getByLabel('源码选区统计', { exact: true });
+    const before = await sourceSelection.textContent();
+
+    await filter.fill('检索');
+    await innerTitle.focus();
+    await expect(innerTitle).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await expect(inner).toHaveJSProperty('open', false);
+    await expect(innerTitle).toBeFocused();
+    expect(await innerTitle.evaluate(element => {
+      const input = element.closest('nav')!.querySelector('input')!;
+      input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+      const unhandled = element.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+      input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+      return unhandled;
+    })).toBe(true);
+    await page.keyboard.press('Shift+ArrowRight');
+    await expect(inner).toHaveJSProperty('open', false);
+    await page.keyboard.press('ArrowRight');
+    await expect(inner).toHaveJSProperty('open', true);
+    await expect(innerTitle).toBeFocused();
+    expect(await innerTitle.evaluate(element => element.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true })))).toBe(true);
+    await expect(innerTitle).toBeFocused();
+
+    await child.focus();
+    await page.keyboard.press('ArrowLeft');
+    await expect(innerTitle).toBeFocused();
+    await expect(innerTitle).toBeInViewport({ ratio: 0.95 });
+    await expect(inner).toHaveJSProperty('open', true);
+    await innerLink.focus();
+    await page.keyboard.press('ArrowLeft');
+    await expect(innerTitle).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await expect(inner).toHaveJSProperty('open', false);
+    await page.keyboard.press('ArrowLeft');
+    await expect(outerTitle).toBeFocused();
+    await expect(outer).toHaveJSProperty('open', true);
+    await page.keyboard.press('ArrowLeft');
+    await expect(outer).toHaveJSProperty('open', false);
+    expect(await outerTitle.evaluate(element => element.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true })))).toBe(true);
+    await expect(outerTitle).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await expect(outer).toHaveJSProperty('open', true);
+    await expect(inner).toHaveJSProperty('open', false);
+    await rootLink.focus();
+    expect(await rootLink.evaluate(element => element.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true })))).toBe(true);
+    await expect(rootLink).toBeFocused();
+    if (!narrow) await expect(page.locator('.sidebar-contents')).toHaveJSProperty('open', true);
+    await expect(filter).toHaveValue('检索');
+    await expect(chapter).toHaveText(paths.one);
+    await expect(sourceSelection).toHaveText(before!);
   });
 
   test(`directory keyboard turns pages and focuses the first openable result (${layout})`, async ({ page }) => {

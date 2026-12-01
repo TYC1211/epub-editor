@@ -179,8 +179,9 @@ export default function BookContents({ report: originalReport, activePath, disab
     // Keep an earlier ancestor only if part of its subtree falls on this page.
     if (entry.index >= end || entry.subtreeEnd <= start) return null;
     const children = entry.children.map(item).filter(child => child !== null);
-    const label = entry.target && !entry.contextOnly && entry.index >= start ? <button ref={entry.index === currentIndex ? currentEntry : undefined}
-      disabled={actionsDisabled} className={entry.target.path === activePath ? 'current' : ''}
+    const isCurrent = entry.index === currentIndex;
+    const label = entry.target && !entry.contextOnly && entry.index >= start ? <button ref={isCurrent ? currentEntry : undefined}
+      disabled={actionsDisabled} className={isCurrent ? 'current' : ''} aria-current={isCurrent ? 'page' : undefined}
       title={`${entry.target.path}${entry.target.fragment === undefined ? '' : '#' + entry.target.fragment}`}
       onClick={() => { if (!filterComposing.current) onNavigate(entry.target!); }}>{entry.label}</button> : <span title={entry.issue || undefined}>{entry.label}{entry.issue && <small>（链接不可用）</small>}</span>;
     return <li key={entry.index}>{children.length ? <details ref={details => restoreGroup(entry, details)}>

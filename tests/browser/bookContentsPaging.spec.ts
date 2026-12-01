@@ -59,10 +59,15 @@ for (const layout of ['desktop sidebar', 'narrow dialog']) {
     const rows = contents.locator('ol li');
     const next = contents.getByRole('button', { name: '下一页', exact: true });
     const previous = contents.getByRole('button', { name: '上一页', exact: true });
+    const marked = contents.locator('button[aria-current="page"]');
+    const highlighted = contents.locator('button.current');
     const late = contents.getByRole('button', { name: '第 500 小节', exact: true });
     await expect(rows).toHaveCount(500);
     await expect(late).toHaveCount(0);
     await expect(contents.getByText('第 1–500 项，共 505 项', { exact: true })).toBeVisible();
+    await expect(highlighted).toHaveCount(1);
+    await expect(highlighted).toHaveText('第 1 小节');
+    await expect(marked).toHaveText('第 1 小节');
     const nextButton = (await next.boundingBox())!;
     const previousButton = (await previous.boundingBox())!;
     expect(Math.abs(nextButton.y - previousButton.y)).toBeLessThan(1);
@@ -74,6 +79,8 @@ for (const layout of ['desktop sidebar', 'narrow dialog']) {
     await expect(next).toBeDisabled();
     await expect(contents.getByText('第 501–505 项，共 505 项', { exact: true })).toBeVisible();
     await expect(rows).toHaveCount(6);
+    await expect(marked).toHaveCount(0);
+    await expect(highlighted).toHaveCount(0);
     await expect(group).toHaveJSProperty('open', false);
     await group.locator('summary').click();
     await expect(group.getByRole('button', { name: '第 500 小节', exact: true })).toBeVisible();
@@ -87,12 +94,16 @@ for (const layout of ['desktop sidebar', 'narrow dialog']) {
       await expect(dialog).toBeHidden();
       await opener.click();
     }
+    await expect(marked).toHaveText('第 500 小节');
+    await expect(highlighted).toHaveText('第 500 小节');
     await expect(contents.getByText('第 501–505 项，共 505 项', { exact: true })).toBeVisible();
     await previous.press('Enter');
     await expect(previous).toBeFocused();
     await expect(previous).toBeDisabled();
     await expect(rows).toHaveCount(500);
     await expect(group).toHaveJSProperty('open', true);
+    await expect(marked).toHaveCount(0);
+    await expect(highlighted).toHaveCount(0);
     await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.two);
     await expect(page.locator('.modified')).toHaveCount(0);
 
@@ -171,7 +182,11 @@ for (const layout of ['desktop sidebar', 'narrow dialog']) {
     if (narrow) await page.getByRole('button', { name: '书籍目录', exact: true }).click();
     const contents = (narrow ? dialog : page.locator('.sidebar')).getByRole('navigation', { name: '书籍目录', exact: true });
     const locate = contents.getByRole('button', { name: '定位当前章节', exact: true });
+    const filter = contents.getByRole('textbox', { name: '筛选书籍目录标题', exact: true });
+    const marked = contents.locator('button[aria-current="page"]');
+    const highlighted = contents.locator('button.current');
     const target = contents.getByRole('button', { name: '当前章首条链接', exact: true });
+    const alternate = contents.getByRole('button', { name: '同章另一链接', exact: true });
     await expect(contents.getByText('第 1–500 项，共 686 项', { exact: true })).toBeVisible();
     await expect(locate).toBeEnabled();
     await locate.press('Enter');
@@ -179,6 +194,22 @@ for (const layout of ['desktop sidebar', 'narrow dialog']) {
     await expect(target).toBeFocused();
     await expect(target).toBeInViewport({ ratio: 0.95 });
     await expect(target).toHaveAttribute('title', `${paths.two}#second`);
+    await expect(marked).toHaveText('当前章首条链接');
+    await expect(highlighted).toHaveText('当前章首条链接');
+    await expect(alternate).toBeEnabled();
+
+    await filter.fill('同章另一链接');
+    await expect(marked).toHaveText('同章另一链接');
+    await expect(highlighted).toHaveText('同章另一链接');
+    await locate.press('Enter');
+    await expect(alternate).toBeFocused();
+    await filter.fill('前段');
+    await expect(marked).toHaveCount(0);
+    await expect(highlighted).toHaveCount(0);
+    await contents.getByRole('button', { name: '清空筛选并定位', exact: true }).press('Enter');
+    await expect(filter).toHaveValue('');
+    await expect(target).toBeFocused();
+    await expect(marked).toHaveText('当前章首条链接');
 
     const subgroup = contents.locator('details').filter({ hasText: '后段分组' }).last();
     const otherGroup = contents.locator('details').filter({ hasText: '末尾分组' }).last();
@@ -205,5 +236,6 @@ for (const layout of ['desktop sidebar', 'narrow dialog']) {
     await expect(locate).toBeDisabled();
     await expect(locate).toHaveAttribute('title', '当前章节不在书籍目录中');
     await expect(contents.getByText('第 501–686 项，共 686 项', { exact: true })).toBeAttached();
+    await expect(marked).toHaveCount(0);
   });
 }

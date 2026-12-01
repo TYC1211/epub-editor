@@ -7,6 +7,8 @@ const children = Array.from({ length: 503 }, (_, index) => {
 }).join('');
 const tree = `<li><span>第一部 · 分组</span><ol>${children}</ol></li><li><a href="Text/one.xhtml#start">附录</a></li>`;
 const longNavigation = navigation.replace(/<ol>.*<\/ol>/, `<ol>${tree}</ol>`);
+const nestedNavigation = navigation.replace(/<ol>.*<\/ol>/,
+  `<ol><li><span>外层分组</span><ol><li><span>内层分组</span><ol>${children}</ol></li></ol></li></ol>`);
 
 async function importBook(page: Page, name: string, toc: string) {
   await page.getByLabel('选择 EPUB 文件').setInputFiles({
@@ -72,6 +74,8 @@ for (const layout of ['desktop sidebar', 'narrow dialog']) {
     await expect(next).toBeDisabled();
     await expect(contents.getByText('第 501–505 项，共 505 项', { exact: true })).toBeVisible();
     await expect(rows).toHaveCount(6);
+    await expect(group).toHaveJSProperty('open', false);
+    await group.locator('summary').click();
     await expect(group.getByRole('button', { name: '第 500 小节', exact: true })).toBeVisible();
     await expect(contents.getByText('第 502 小节（链接不可用）', { exact: true })).toHaveAttribute('title', '目标不是可打开的书内 XHTML 文件。');
     await expect(late).toHaveAttribute('title', `${paths.two}#second`);
@@ -88,15 +92,57 @@ for (const layout of ['desktop sidebar', 'narrow dialog']) {
     await expect(previous).toBeFocused();
     await expect(previous).toBeDisabled();
     await expect(rows).toHaveCount(500);
+    await expect(group).toHaveJSProperty('open', true);
     await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.two);
     await expect(page.locator('.modified')).toHaveCount(0);
 
     await next.press('Enter');
+    await group.locator('summary').click();
+    await expect(group).toHaveJSProperty('open', false);
     if (narrow) await dialog.getByRole('button', { name: '关闭目录', exact: true }).click();
     await importBook(page, 'another-directory.epub', longNavigation.replace('第一部 · 分组', '另一部 · 分组'));
     if (narrow) await opener.click();
     await expect(contents.getByText('第 1–500 项，共 505 项', { exact: true })).toBeVisible();
     await expect(contents.getByText('另一部 · 分组', { exact: true })).toBeVisible();
+    await expect(contents.locator('details').filter({ hasText: '另一部 · 分组' })).toHaveJSProperty('open', true);
+  });
+
+  test(`filtered directory remembers each nested group when paging (${layout})`, async ({ page }) => {
+    const narrow = layout === 'narrow dialog';
+    if (narrow) await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    await importBook(page, 'nested-directory.epub', nestedNavigation);
+    const dialog = page.getByRole('dialog', { name: '书籍目录', exact: true });
+    if (narrow) await page.getByRole('button', { name: '书籍目录', exact: true }).click();
+    const contents = (narrow ? dialog : page.locator('.sidebar')).getByRole('navigation', { name: '书籍目录', exact: true });
+    const filter = contents.getByRole('textbox', { name: '筛选书籍目录标题', exact: true });
+    const outer = contents.locator('summary').filter({ hasText: '外层分组' }).locator('..');
+    const innerTitle = contents.locator('summary').filter({ hasText: '内层分组' });
+    const inner = innerTitle.locator('..');
+    const next = contents.getByRole('button', { name: '下一页', exact: true });
+
+    await filter.fill('小节');
+    await expect(contents.getByText('第 1–500 项，共 503 项', { exact: true })).toBeVisible();
+    await innerTitle.click();
+    await expect(inner).toHaveJSProperty('open', false);
+    await next.press('Enter');
+    await expect(contents.getByText('第 501–503 项，共 503 项', { exact: true })).toBeVisible();
+    await expect(outer).toHaveJSProperty('open', true);
+    await expect(inner).toHaveJSProperty('open', false);
+    await contents.getByRole('button', { name: '上一页', exact: true }).press('Enter');
+    await expect(inner).toHaveJSProperty('open', false);
+
+    await filter.press('ArrowDown');
+    await expect(contents.getByRole('button', { name: '第 1 小节', exact: true })).toBeFocused();
+    await next.press('Enter');
+    await expect(inner).toHaveJSProperty('open', true);
+    await innerTitle.click();
+    await expect(inner).toHaveJSProperty('open', false);
+    await filter.fill('第 1 小节');
+    await expect(inner).toHaveJSProperty('open', true);
+    await expect(outer).toHaveJSProperty('open', true);
+    await expect(contents.getByRole('button', { name: '第 1 小节', exact: true })).toBeVisible();
+    await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.one);
   });
 
   test(`locating the current chapter reveals its first directory link (${layout})`, async ({ page }) => {

@@ -39,6 +39,7 @@ export default function BookContents({ report: originalReport, activePath, disab
   const [view, setView] = useState({ needle: '', page: 0 });
   const { needle } = view;
   const report = useMemo(() => filterNavigation(originalReport, needle), [originalReport, needle]);
+  const groupOpenState = useMemo(() => new WeakMap<TocEntry, boolean>(), [report]);
   const actionsDisabled = disabled || inFilterComposition;
   const currentEntry = useRef<HTMLButtonElement>(null);
   const pendingReveal = useRef<ContentsReveal | null>(null);
@@ -149,6 +150,13 @@ export default function BookContents({ report: originalReport, activePath, disab
     setView({ needle: clearToLocate ? '' : needle, page: destination });
   }
 
+  function restoreGroup(entry: TocEntry, details: HTMLDetailsElement | null) {
+    if (!details) return;
+    details.open = groupOpenState.get(entry) ?? true;
+    // Save the native disclosure state before the page unmounts.
+    return () => { groupOpenState.set(entry, details.open); };
+  }
+
   function item(entry: TocEntry): ReactElement | null {
     // Keep an earlier ancestor only if part of its subtree falls on this page.
     if (entry.index >= end || entry.subtreeEnd <= start) return null;
@@ -157,7 +165,9 @@ export default function BookContents({ report: originalReport, activePath, disab
       disabled={actionsDisabled} className={entry.target.path === activePath ? 'current' : ''}
       title={`${entry.target.path}${entry.target.fragment === undefined ? '' : '#' + entry.target.fragment}`}
       onClick={() => { if (!filterComposing.current) onNavigate(entry.target!); }}>{entry.label}</button> : <span title={entry.issue || undefined}>{entry.label}{entry.issue && <small>（链接不可用）</small>}</span>;
-    return <li key={entry.index}>{children.length ? <details open><summary>{label}</summary><ol>{children}</ol></details> : label}</li>;
+    return <li key={entry.index}>{children.length ? <details ref={details => restoreGroup(entry, details)}>
+      <summary>{label}</summary><ol>{children}</ol>
+    </details> : label}</li>;
   }
   return <nav className="contents-tree" aria-label="书籍目录">
     {report.error && <p className="contents-warning" role="status">{report.error}</p>}

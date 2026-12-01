@@ -1,6 +1,16 @@
 import { expect, it } from 'vitest';
-import { editorShortcut } from '../src/core/shortcuts';
+import { editorShortcut, isUnmodifiedEscape, isUnmodifiedKey } from '../src/core/shortcuts';
 const event = { key: 's', ctrlKey: true, metaKey: false, altKey: false, shiftKey: false, isComposing: false, repeat: false };
+it('recognizes a plain input key without stealing modifiers, composition or previously handled keys', () => {
+  const down = { ...event, key: 'ArrowDown', ctrlKey: false, defaultPrevented: false };
+  expect(isUnmodifiedKey(down, 'ArrowDown')).toBe(true);
+  expect(isUnmodifiedEscape({ ...down, key: 'Escape' })).toBe(true);
+  expect(isUnmodifiedEscape(down)).toBe(false);
+  for (const change of [{ key: 'ArrowUp' }, { ctrlKey: true }, { metaKey: true }, { altKey: true }, { shiftKey: true },
+    { isComposing: true }, { repeat: true }, { defaultPrevented: true }, { getModifierState: (key: string) => key === 'AltGraph' }]) {
+    expect(isUnmodifiedKey({ ...down, ...change }, 'ArrowDown')).toBe(false);
+  }
+});
 it('recognizes Windows/Linux and macOS save and search shortcuts', () => {
   expect(editorShortcut(event)).toBe('save');
   expect(editorShortcut({ ...event, key: 'F', shiftKey: true })).toBe('search');

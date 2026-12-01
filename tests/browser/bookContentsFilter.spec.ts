@@ -101,6 +101,8 @@ for (const surface of ['sidebar', 'dialog']) {
       element.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertCompositionText', data: '独有', isComposing: true }));
       const search = new KeyboardEvent('keydown', { key: 'f', code: 'KeyF', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true });
       element.dispatchEvent(search);
+      const down = new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true });
+      element.dispatchEvent(down);
       scope.querySelector<HTMLButtonElement>('[aria-label="清空书籍目录筛选"]')!.click();
       [...scope.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '下一页')!.click();
       [...scope.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '清空筛选并定位')!.click();
@@ -109,9 +111,9 @@ for (const surface of ['sidebar', 'dialog']) {
       close?.dispatchEvent(cancel);
       [...(close?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find(button => button.textContent === '关闭目录')?.click();
       element.closest('.sidebar-contents')?.querySelector('summary')?.click();
-      return { search: search.defaultPrevented, cancel: cancel.defaultPrevented };
+      return { search: search.defaultPrevented, down: down.defaultPrevented, cancel: cancel.defaultPrevented };
     });
-    expect(blocked).toEqual({ search: false, cancel: surface === 'dialog' });
+    expect(blocked).toEqual({ search: false, down: false, cancel: surface === 'dialog' });
     await expect(page.getByLabel('搜索内容')).toHaveCount(0);
     await expect(filter).toBeFocused();
     await expect(filter).toHaveValue('独有');

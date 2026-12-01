@@ -1,7 +1,7 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactElement } from 'react';
 import { filterNavigation, TOC_PAGE_SIZE, type TocEntry, type TocReport } from '../core/navigation';
 import type { BookReference } from '../core/paths';
-import { isUnmodifiedEscape } from '../core/shortcuts';
+import { isUnmodifiedEscape, isUnmodifiedKey } from '../core/shortcuts';
 import { revealInScrollContainer } from './revealInScrollContainer';
 
 interface Props { report: TocReport; activePath: string; disabled: boolean; canLocate: () => boolean;
@@ -23,6 +23,7 @@ function revealContentsEntry(button: HTMLButtonElement | null) {
 export default function BookContents({ report: originalReport, activePath, disabled, canLocate, onFilterComposition, onNavigate }: Props) {
   const id = useId();
   const filterInput = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLOListElement>(null);
   const filterComposing = useRef(false);
   const [inFilterComposition, setFilterComposition] = useState(false);
   const [filterValue, setFilterValue] = useState('');
@@ -59,6 +60,21 @@ export default function BookContents({ report: originalReport, activePath, disab
     filterInput.current?.focus({ preventScroll: true });
   }
 
+  function handleFilterKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
+    if (filterComposing.current) return;
+    if (filterValue && isUnmodifiedEscape(event.nativeEvent)) {
+      event.preventDefault();
+      clearFilter();
+      return;
+    }
+    if (!isUnmodifiedKey(event.nativeEvent, 'ArrowDown') || actionsDisabled ||
+      event.currentTarget !== event.currentTarget.ownerDocument.activeElement || !canLocate()) return;
+    const entry = list.current?.querySelector<HTMLButtonElement>('button:enabled');
+    if (!entry) return;
+    revealContentsEntry(entry);
+    if (entry.ownerDocument.activeElement === entry) event.preventDefault();
+  }
+
   function stepPage(delta: -1 | 1) {
     const next = page + delta;
     if (!actionsDisabled && !filterComposing.current && next >= 0 && next <= lastPage) setView({ needle, page: next });
@@ -89,18 +105,13 @@ export default function BookContents({ report: originalReport, activePath, disab
   return <nav className="contents-tree" aria-label="书籍目录">
     {report.error && <p className="contents-warning" role="status">{report.error}</p>}
     {originalReport.count > 0 && <div className="contents-filter">
-      <input ref={filterInput} aria-label="筛选书籍目录标题" placeholder="筛选目录标题" value={filterValue} disabled={disabled}
+      <input ref={filterInput} aria-label="筛选书籍目录标题" aria-keyshortcuts="ArrowDown" placeholder="筛选目录标题" value={filterValue} disabled={disabled}
         onChange={event => {
           const value = event.currentTarget.value;
           setFilterValue(value);
           if (!filterComposing.current) updateQuery(value);
         }}
-        onKeyDown={event => {
-          if (!filterComposing.current && filterValue && isUnmodifiedEscape(event.nativeEvent)) {
-            event.preventDefault();
-            clearFilter();
-          }
-        }}
+        onKeyDown={handleFilterKeyDown}
         onCompositionStart={() => {
           filterComposing.current = true;
           pendingReveal.current = null;
@@ -128,7 +139,7 @@ export default function BookContents({ report: originalReport, activePath, disab
         title={locateIndex === undefined ? '当前章节不在书籍目录中' : undefined}
         onClick={locateCurrent}>{clearToLocate ? '清空筛选并定位' : '定位当前章节'}</button>
     </div>}
-    {!!report.entries.length && <ol key={`${needle}:${page}`}>{report.entries.map(item)}</ol>}
+    {!!report.entries.length && <ol ref={list} key={`${needle}:${page}`}>{report.entries.map(item)}</ol>}
     {report.depthLimited && <p className="contents-warning">目录嵌套过深，已略过更深的条目。可从阅读顺序打开章节。</p>}
   </nav>;
 }

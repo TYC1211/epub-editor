@@ -150,7 +150,20 @@ describe('EPUB project and round trip', () => {
 
   it('rejects missing navigation and chapter resources', async () => {
     await expect(importEpub(await createFixture({ [paths.nav]: null }), 'no-nav.epub')).rejects.toThrow('导航');
-    await expect(importEpub(await createFixture({ [paths.one]: null }), 'no-chapter.epub')).rejects.toThrow('章节');
+    await expect(importEpub(await createFixture({ [paths.one]: null }), 'no-chapter.epub'))
+      .rejects.toThrow(`EPUB 包文件 OPS/book.opf 的阅读顺序第 1 项缺少章节文件 ${paths.one}。`);
+  });
+
+  it.each([
+    ['<itemref/>', '缺少 idref。'],
+    ['<itemref idref="missing"/>', '引用的 idref “missing” 在 manifest 中不存在。'],
+    ['<itemref idref="css"/>', `引用 ${paths.css}，需要 XHTML 章节。`],
+    ['<itemref idref="two" properties="rendition:layout-pre-paginated"/>', `引用了固定版式章节 ${paths.two}。目前仅支持可重排章节。`],
+  ])('reports the package and reading-order position for %s', async (itemref, detail) => {
+    const fixture = await JSZip.loadAsync(await createFixture());
+    const opf = await fixture.file('OPS/book.opf')!.async('string');
+    const bytes = await createFixture({ 'OPS/book.opf': opf.replace('<itemref idref="two"/>', itemref) });
+    await expect(importEpub(bytes, 'invalid-reading-order.epub')).rejects.toThrow(`EPUB 包文件 OPS/book.opf 的阅读顺序第 2 项${detail}`);
   });
 
   it.each(['META-INF/container.xml', 'OPS/book.opf'])('reports the metadata path when %s has invalid UTF-8', async path => {

@@ -24,4 +24,10 @@ Chromium 基线放行延迟的示例响应后，仍在搜索框组字的项目�
 
 旧版三项核心用例和 Chromium 首章用例复现通用解码错误。生产构建与 53 项相关单元通过。Chromium、Firefox、WebKit 各通过 9 项浏览器专项，共 27 项，用时 16.6 秒，核对首章失败后原编辑器及重做、后续 XHTML 与 CSS 切换失败后保留原文件，以及合法 BOM 源码、草稿和导出字节。见 [核心用例](../tests/epub.test.ts)、[浏览器用例](../tests/browser/epub.spec.ts)和[第一百五十轮提交](https://github.com/TYC1211/epub-editor/commit/05b1376ee6ea9dce6a737d8b46dbb1eaa5859dec)。
 
+## 第一百五十二轮 区分阅读顺序引用错误
+
+2026-12-02。EPUB 导入会分别报告阅读顺序条目缺少 `idref`、清单没有对应资源、引用非 XHTML、章节文件缺失或引用固定版式章节。错误包含 OPF 路径和从 1 开始的阅读顺序条目序号。能确定资源时，提示还包含其书内路径。章节准入和检查顺序沿用原规则。
+
+五项核心基线和 Chromium 浏览器用例复现了原提示缺少原因区分或位置。生产构建与 44 项相关单元通过。Chromium、Firefox、WebKit 各通过 7 项浏览器专项，共 21 项，用时 12.7 秒，核对导入失败后旧书仍可切章、正常导入导出、非主线章节及相关失败流程。见 [核心用例](../tests/epub.test.ts)、[浏览器用例](../tests/browser/epub.spec.ts)和[第一百五十一轮提交](https://github.com/TYC1211/epub-editor/commit/7511eb859d6f869f893850dd2c499b53bf287b1c)。
+
 上述各轮按改动范围验证。真实书籍、独立阅读器和真实中文输入法仍待人工验收。

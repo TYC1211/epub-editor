@@ -146,6 +146,25 @@ test('distinguishes an EPUB 2 package from a missing EPUB container rootfile', a
   await expect(frame(page).getByText('第一章的原始文字。', { exact: true })).toBeVisible();
 });
 
+test('reports the reading-order position and missing EPUB chapter file without replacing the book', async ({ page }) => {
+  await importBook(page);
+  const input = page.getByLabel('选择 EPUB 文件');
+  const status = page.locator('.workspace-footer').getByRole('status');
+  const editor = (await content(page).elementHandle())!;
+  const fixture = await JSZip.loadAsync(await createFixture());
+  const opf = await fixture.file('OPS/book.opf')!.async('string');
+  await input.setInputFiles({ name: 'bad-idref.epub', mimeType: 'application/epub+zip',
+    buffer: Buffer.from(await createFixture({ 'OPS/book.opf': opf.replace('idref="two"', 'idref="missing"') })) });
+  await expect(status).toContainText('EPUB 包文件 OPS/book.opf 的阅读顺序第 2 项引用的 idref “missing” 在 manifest 中不存在。');
+  await input.setInputFiles({ name: 'missing-chapter.epub', mimeType: 'application/epub+zip',
+    buffer: Buffer.from(await createFixture({ [paths.two]: null })) });
+  await expect(status).toContainText(`EPUB 包文件 OPS/book.opf 的阅读顺序第 2 项缺少章节文件 ${paths.two}。`);
+  expect(await editor.evaluate(node => node.isConnected)).toBe(true);
+  await expect(page.getByLabel('选择书内文件')).toHaveValue(paths.one);
+  await page.getByRole('button', { name: '下一章', exact: true }).click();
+  await expect(frame(page).getByText('第二章的原始文字。', { exact: true })).toBeVisible();
+});
+
 test('reports the invalid EPUB opening chapter path and retains the previous editor', async ({ page }) => {
   await importBook(page);
   await replaceSource(page, chapterOne.replace('第一章的原始文字。', '可重做的修改。'));

@@ -33,17 +33,24 @@ import { sourceFoldCount } from './core/sourceFolds';
 import { emptySourceSelection, sourceSelectionSummary } from './core/sourceSelection';
 import { sourceLineSelectionRange } from './core/sourceLineSelection';
 import { encodeSourceUtf8 } from './core/sourceEncoding';
+import { copyTextToClipboard, type ClipboardCopyResult } from './core/clipboard';
 import { MAX_SOURCE_QUERY_LENGTH, sourceReplacementMatches, sourceReplacementPatch, sourceReplacementScope, type SourceMatch, type SourceReplacement } from './core/sourceReplace';
 
 interface Snapshot extends PreviewReport { chapter: Chapter }
 interface EditSession { id: string; chapter: Chapter; text: string }
 interface OriginCandidate { bytes: Uint8Array; kind: 'epub' | 'xhtml'; filename: string; title: string }
-interface ImportFailure { format: 'EPUB' | 'XHTML'; filename: string; reason: string }
+type ImportCopyPhase = 'pending' | 'copied' | 'failed';
+interface ImportFailure { format: 'EPUB' | 'XHTML'; filename: string; reason: string; copyPhase?: ImportCopyPhase }
 interface SourceRestore { filename: string; editorKey: number; revision: number; current: string; original: string }
 interface SourceReplaceSession { filename: string; editorKey: number; revision: number; source: string; initialQuery: string; initialOffset: number; selection?: SourceMatch }
 interface SyntaxDiagnostic extends SourceLocation { filename: string; editorKey: number; revision: number; source: string; offset: number }
 interface ReadingLocation { key: number; id: string; filename: string; editorKey: number; revision: number; source: string; html: string }
 const newDraftSession = (origin: DraftOrigin): DraftSession => ({ id: newDraftId(), activation: newDraftId(), origin, version: 0 });
+const importCopyMessages: Record<ImportCopyPhase, string> = {
+  pending: '正在复制错误详情…',
+  copied: '已复制错误详情。',
+  failed: '无法写入剪贴板，请选中上方详情后手动复制。',
+};
 
 function snapshot(source: string, revision: number, context?: PreviewContext): Snapshot {
   const chapter = parseChapter(source, revision);
@@ -63,6 +70,7 @@ export default function App() {
   const [syntaxDiagnostic, setSyntaxDiagnostic] = useState<SyntaxDiagnostic | null>(null);
   const [previewFailure, setPreviewFailure] = useState(false);
   const [notice, setNotice] = useState<string | ImportFailure>('');
+  const pendingImportCopy = useRef<ImportFailure | null>(null);
   const [filename, setFilename] = useState('chapter-01.xhtml');
   const [editorKey, setEditorKey] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
@@ -947,6 +955,19 @@ export default function App() {
     button.current?.focus({ preventScroll: true });
   }
 
+  async function copyImportFailure(failure: ImportFailure) {
+    if (failure.copyPhase === 'pending' || pendingImportCopy.current === failure) return;
+    const pending: ImportFailure = { ...failure, copyPhase: 'pending' };
+    pendingImportCopy.current = failure;
+    setNotice(current => current === failure ? pending : current);
+    let result: ClipboardCopyResult;
+    try { result = await copyTextToClipboard(`${failure.format} 导入失败\n文件：${failure.filename}\n原因：${failure.reason}`, navigator.clipboard); }
+    catch { result = 'unavailable'; }
+    if (pendingImportCopy.current === failure) pendingImportCopy.current = null;
+    // The underlying write may finish after a dismissal or a new failure.
+    setNotice(current => current === pending ? { ...pending, copyPhase: result === 'copied' ? 'copied' : 'failed' } : current);
+  }
+
   async function openEpub(file: File) {
     if (!beginImport()) return;
     try {
@@ -1078,8 +1099,12 @@ export default function App() {
             <strong>{notice.format} 导入失败 <bdi>{notice.filename}</bdi></strong>
             <span>{notice.reason}</span>
             <span>当前项目已保留。</span>
+            {notice.copyPhase && <span>{importCopyMessages[notice.copyPhase]}</span>}
           </> : notice || '草稿仅保存在当前浏览器。请确认保存状态，并定期导出；恢复草稿不会恢复撤销历史。'}</span>
-          {importFailed ? <button type="button" onClick={() => dismissImportFailure(notice)}>关闭提示</button>
+          {importFailed ? <div className="import-failure-actions">
+            <button type="button" onClick={() => dismissImportFailure(notice)}>关闭提示</button>
+            <button type="button" aria-disabled={notice.copyPhase === 'pending'} onClick={() => void copyImportFailure(notice)}>复制详情</button>
+          </div>
             : <span className="footer-version">LOCAL / 0.3</span>}
         </footer>
         {searchOpen && <SearchPanel files={searchableFiles} focusKey={searchFocusKey} disabled={busy || composing || readingComposing || !!edit || modalOpen}

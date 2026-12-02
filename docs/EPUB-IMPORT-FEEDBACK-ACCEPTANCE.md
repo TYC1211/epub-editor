@@ -84,4 +84,10 @@ Chromium 基线的错误只有原因，缺少正在导入的文件名。初测�
 
 旧版 Chromium 复现了失败提示缺少关闭操作。生产构建通过。三浏览器首轮专项 44 项通过、1 项失败，用时 23.8 秒。macOS WebKit 的键盘用例在普通 Tab 下跳过了原生按钮，改用 Option+Tab 后单项复测通过，用时 2.3 秒。复测沿用同一生产包。三浏览器共 45 项均有通过结果，覆盖按键关闭、重做后的源码备份字节、桌面和模拟窄屏鼠标关闭、示例重试、草稿恢复及分栏回归。见 [浏览器用例](../tests/browser/projectImportComposition.spec.ts)、[上一轮提交](https://github.com/TYC1211/epub-editor/commit/a43997ff137bcd261c844168bf833836acc5b2a1)和 [Apple 的 Safari 键盘快捷键说明](https://support.apple.com/guide/safari/keyboard-shortcuts-and-gestures-cpsh003/mac)。
 
+## 第一百六十二轮 复制导入失败详情
+
+2026-12-02。EPUB、示例和独立 XHTML 的失败提示增加“复制详情”。仅在用户激活按钮时请求写入类型、可见文件名和原因。键盘激活后，等待期间可保留按钮焦点，重复激活不发起新请求。浏览器确认完成后才显示已复制。缺少剪贴板接口或写入失败时，可选中原提示手动复制。关闭提示或开始新导入后，晚到的结果不会更新界面。浏览器已经接收的写入请求仍可能完成。
+
+旧版 Chromium 的对照用例确认失败提示缺少复制入口。生产构建和 9 项相关单元测试通过。Chromium、Firefox、WebKit 各通过 13 项浏览器专项，共 39 项，用时 17.6 秒。覆盖复制的准确文本、无接口、拒绝和显式重试、等待及晚到结果、窄屏按钮和书内路径复制回归。剪贴板写入由测试控制，真实系统剪贴板和权限行为仍待人工验收。见 [导入用例](../tests/browser/projectImportComposition.spec.ts)、[书内路径回归](../tests/browser/bookPathCopy.spec.ts)和[上一轮提交](https://github.com/TYC1211/epub-editor/commit/55683846ff1e47dd968a12e1b3cbebaed9383fe0)。
+
 上述各轮按改动范围验证。真实书籍、独立阅读器和真实中文输入法仍待人工验收。

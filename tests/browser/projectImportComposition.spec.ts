@@ -7,6 +7,8 @@ import { captureRenderWarnings } from './renderWarnings';
 
 interface ImportGate { held: boolean; release: () => void }
 type ImportWindow = Window & { importGate?: ImportGate; importConfirms?: string[]; acceptImport?: boolean };
+type ClipboardProbe = { writes: string[]; requests: { resolve: () => void; reject: () => void }[] };
+type ImportCopyWindow = Window & { importCopyProbe: ClipboardProbe };
 type GateKind = 'file' | 'fetch' | 'response' | 'digest' | 'matching';
 const original = sample.replace('一个词', '待保留异步导入原项目').replace(/\n/g, '\r\n');
 const next = sample.replace('一个词', '明确重试后的新项目');
@@ -56,6 +58,25 @@ async function snapshot(page: Page) {
     pending: await pending(page).count() ? await pending(page).inputValue() : null };
 }
 async function confirmations(page: Page) { return page.evaluate(() => (window as ImportWindow).importConfirms!); }
+
+async function holdImportClipboard(page: Page) {
+  await page.evaluate(() => {
+    const probe: ClipboardProbe = { writes: [], requests: [] };
+    (window as ImportCopyWindow).importCopyProbe = probe;
+    const clipboard = { writeText(text: string) {
+      if (this !== clipboard) throw new Error('Unbound clipboard writer');
+      probe.writes.push(text);
+      return new Promise<void>((resolve, reject) => probe.requests.push({ resolve, reject: () => reject(new Error('Controlled denial')) }));
+    } };
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: clipboard });
+  });
+}
+
+async function clipboardWrites(page: Page) { return page.evaluate(() => (window as ImportCopyWindow).importCopyProbe.writes); }
+async function completeImportCopy(page: Page, index: number, outcome: 'resolve' | 'reject') {
+  await page.evaluate(({ index, outcome }) => (window as ImportCopyWindow).importCopyProbe.requests[index][outcome](), { index, outcome });
+  await frames(page);
+}
 
 async function gate(page: Page, kind: GateKind, digestNumber = 1) {
   await page.evaluate(({ kind, digestNumber }) => {
@@ -356,6 +377,71 @@ test('dismisses an XHTML import failure from the keyboard and retains redo', asy
   expect(await editor.evaluate(node => node.isConnected)).toBe(true);
   await page.getByRole('button', { name: '重做', exact: true }).click();
   expect(await backup(page)).toEqual(marked(original + ' '));
+});
+
+test('copies import error details on demand and leaves them available after a denied write', async ({ page }) => {
+  await currentWithRedo(page);
+  const before = await snapshot(page), editor = (await source(page).elementHandle())!;
+  const footer = page.locator('.workspace-footer'), status = footer.getByRole('status');
+  const copy = footer.getByRole('button', { name: '复制详情', exact: true });
+  const name = '无法打开 的章节.xhtml';
+  const reason = '文件不是有效的 UTF-8。';
+  const expected = `XHTML 导入失败\n文件：${name}\n原因：${reason}`;
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined }));
+  await page.getByLabel('选择 XHTML 文件').setInputFiles({ name, mimeType: 'application/xhtml+xml', buffer: Buffer.from([0xff]) });
+  await expect(status).toContainText(name);
+  await expect(copy).toBeVisible();
+  await copy.click();
+  await expect(status).toContainText('请选中上方详情后手动复制');
+
+  await holdImportClipboard(page);
+  expect(await clipboardWrites(page)).toEqual([]);
+  await copy.focus();
+  await page.keyboard.press('Enter');
+  await expect(copy).toBeDisabled();
+  await expect(copy).toBeFocused();
+  await copy.dispatchEvent('click');
+  expect(await clipboardWrites(page)).toEqual([expected]);
+
+  await completeImportCopy(page, 0, 'reject');
+  await expect(status).toContainText('请选中上方详情后手动复制');
+  await expect(status).toContainText(name);
+  await expect(status).toContainText(reason);
+  await expect(copy).toBeFocused();
+  await copy.click();
+  expect(await clipboardWrites(page)).toEqual([expected, expected]);
+  await completeImportCopy(page, 1, 'resolve');
+  await expect(status).toContainText('已复制错误详情。');
+  await expect(status).toContainText('当前项目已保留。');
+  expect(await snapshot(page)).toEqual(before);
+  expect(await editor.evaluate(node => node.isConnected)).toBe(true);
+});
+
+test('retires late copy feedback after a new import failure or dismissal', async ({ page }) => {
+  await holdImportClipboard(page);
+  const footer = page.locator('.workspace-footer'), status = footer.getByRole('status');
+  const copy = footer.getByRole('button', { name: '复制详情', exact: true });
+  await page.getByLabel('选择 XHTML 文件').setInputFiles({ name: 'old.xhtml', mimeType: 'application/xhtml+xml', buffer: Buffer.from([0xff]) });
+  await copy.click();
+  await expect(status).toContainText('正在复制错误详情');
+
+  await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'new.epub', mimeType: 'application/epub+zip', buffer: Buffer.from([0xff]) });
+  await expect(status).toContainText('EPUB 导入失败 new.epub');
+  await expect(copy).toBeEnabled();
+  await copy.click();
+  expect(await clipboardWrites(page)).toEqual([
+    'XHTML 导入失败\n文件：old.xhtml\n原因：文件不是有效的 UTF-8。',
+    'EPUB 导入失败\n文件：new.epub\n原因：不是有效的 ZIP/EPUB 文件。',
+  ]);
+  await completeImportCopy(page, 0, 'resolve');
+  await expect(status).toContainText('正在复制错误详情');
+  await expect(status).not.toContainText('已复制错误详情');
+
+  await footer.getByRole('button', { name: '关闭提示', exact: true }).click();
+  await expect(copy).toHaveCount(0);
+  await completeImportCopy(page, 1, 'reject');
+  await expect(status).toContainText('草稿仅保存在当前浏览器');
+  await expect(status).not.toContainText('手动复制');
 });
 
 for (const { button, label } of [

@@ -205,6 +205,7 @@ for (const layout of ['desktop', 'narrow'] as const) {
 
     const dismiss = page.getByRole('button', { name: '关闭提示', exact: true });
     await expect(dismiss).toBeInViewport();
+    await expect(page.getByRole('button', { name: '复制详情', exact: true })).toBeInViewport();
     await dismiss.click();
     await expect(dismiss).toHaveCount(0);
     await expect(status).not.toContainText(badName);

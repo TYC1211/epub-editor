@@ -41,6 +41,10 @@ test('failed fixture download preserves the current document', async ({ page }) 
   const before = await page.locator('.cm-content').innerText();
   await page.getByRole('button', { name: '载入综合测试 EPUB ↗', exact: true }).click();
   await expect(page.getByText('无法读取示例 EPUB。', { exact: true })).toBeVisible();
+  const status = page.locator('.workspace-footer').getByRole('status');
+  await expect(status).toContainText('最新版本综合测试.epub');
+  await expect(status).toContainText('当前项目已保留。');
+  expect((await status.boundingBox())!.y).toBeLessThan((await page.locator('.document-bar').boundingBox())!.y);
   expect(await page.locator('.cm-content').innerText()).toBe(before);
   await expect(page.getByRole('button', { name: '载入综合测试 EPUB ↗', exact: true })).toBeEnabled();
 });

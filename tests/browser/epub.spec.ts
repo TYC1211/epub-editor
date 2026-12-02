@@ -184,6 +184,34 @@ test('reports invalid EPUB rootfile attributes and missing package targets', asy
   await expect(page.getByLabel('选择书内文件')).toHaveValue(paths.one);
 });
 
+for (const layout of ['desktop', 'narrow'] as const) {
+  test(`shows the failed EPUB filename and reason above the editor (${layout})`, async ({ page }) => {
+    if (layout === 'narrow') await page.setViewportSize({ width: 390, height: 844 });
+    await importBook(page);
+    const badName = `导入失败-${'longfilename'.repeat(9)}.epub`;
+    const message = 'EPUB 容器 META-INF/container.xml 的 rootfile 缺少 full-path。';
+    const xml = '<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile media-type="application/oebps-package+xml"/></rootfiles></container>';
+    const input = page.getByLabel('选择 EPUB 文件');
+    const status = page.locator('.workspace-footer').getByRole('status');
+    await input.setInputFiles({ name: badName, mimeType: 'application/epub+zip',
+      buffer: Buffer.from(await createFixture({ 'META-INF/container.xml': xml })) });
+    await expect(status).toContainText(badName);
+    await expect(status).toContainText('当前项目已保留。');
+    await expect(page.getByText(message, { exact: true })).toHaveCount(1);
+    expect((await status.boundingBox())!.y).toBeLessThan((await page.locator('.document-bar').boundingBox())!.y);
+    await expect(status).toBeInViewport({ ratio: 0.95 });
+    await expect(frame(page).getByText('第一章的原始文字。', { exact: true })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+    await input.setInputFiles({ name: 'ok-retry.epub', mimeType: 'application/epub+zip',
+      buffer: Buffer.from(await createFixture({ [paths.one]: chapterOne.replace('第一章的原始文字。', '重试后的内容。') })) });
+    await expect(frame(page).getByText('重试后的内容。', { exact: true })).toBeVisible();
+    await expect(status).toContainText('已导入');
+    await expect(status).not.toContainText(badName);
+    expect((await status.boundingBox())!.y).toBeGreaterThan((await page.locator('.document-bar').boundingBox())!.y);
+  });
+}
+
 test('reports invalid EPUB manifest attributes and paths with the package position', async ({ page }) => {
   await importBook(page);
   const input = page.getByLabel('选择 EPUB 文件');

@@ -61,7 +61,7 @@ export default function App() {
   const [error, setError] = useState('');
   const [syntaxDiagnostic, setSyntaxDiagnostic] = useState<SyntaxDiagnostic | null>(null);
   const [previewFailure, setPreviewFailure] = useState(false);
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState<string | { filename: string; reason: string }>('');
   const [filename, setFilename] = useState('chapter-01.xhtml');
   const [editorKey, setEditorKey] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
@@ -932,24 +932,31 @@ export default function App() {
 
   async function openEpub(file: File) {
     if (busy || !projectReplacementAllowed()) return;
+    setNotice(current => typeof current === 'string' ? current : '');
     setBusy(true);
     try {
       if (file.size > 64 * 1024 * 1024) throw new Error('EPUB 超过 64 MiB 的压缩包限制。');
       const bytes = new Uint8Array(await file.arrayBuffer());
       await importAndActivateBook(bytes, file.name);
-    } catch (failure) { setNotice(failure instanceof Error ? failure.message : 'EPUB 导入失败，原文档未修改。'); }
+    } catch (failure) {
+      setNotice({ filename: file.name, reason: failure instanceof Error ? failure.message : '无法读取 EPUB 文件。' });
+    }
     finally { setBusy(false); }
   }
 
   async function openDemo(comprehensive = false) {
     if (busy || !projectReplacementAllowed()) return;
+    const name = comprehensive ? '最新版本综合测试.epub' : '页间示例.epub';
+    setNotice(current => typeof current === 'string' ? current : '');
     setBusy(true);
     try {
       const response = await fetch(comprehensive ? '/latest-test.epub' : '/demo.epub');
       if (!response.ok) throw new Error('无法读取示例 EPUB。');
       const bytes = new Uint8Array(await response.arrayBuffer());
-      await importAndActivateBook(bytes, comprehensive ? '最新版本综合测试.epub' : '页间示例.epub');
-    } catch (failure) { setNotice(failure instanceof Error ? failure.message : '示例读取失败。'); }
+      await importAndActivateBook(bytes, name);
+    } catch (failure) {
+      setNotice({ filename: name, reason: failure instanceof Error ? failure.message : '示例读取失败。' });
+    }
     finally { setBusy(false); }
   }
 
@@ -1000,6 +1007,7 @@ export default function App() {
     setNotice('已生成文字备份；它不是整本 EPUB 导出，也不包含其他文件的修改。');
   }
 
+  const epubImportFailed = typeof notice !== 'string';
   return <div className="app">
     <header className="app-header">
       <div className="brand"><span className="brand-mark" aria-hidden="true">页</span>
@@ -1216,8 +1224,14 @@ export default function App() {
             </div>}
           </section>
         </ResizableSplit>
-        <footer className="workspace-footer"><span role="status">{notice || '草稿仅保存在当前浏览器。请确认保存状态，并定期导出；恢复草稿不会恢复撤销历史。'}</span>
-          <span className="footer-version">LOCAL / 0.3</span></footer>
+        <footer className={epubImportFailed ? 'workspace-footer epub-import-failure' : 'workspace-footer'} tabIndex={epubImportFailed ? 0 : undefined}>
+          <span role="status">{epubImportFailed ? <>
+            <strong>EPUB 导入失败 <bdi>{notice.filename}</bdi></strong>
+            <span>{notice.reason}</span>
+            <span>当前项目已保留。</span>
+          </> : notice || '草稿仅保存在当前浏览器。请确认保存状态，并定期导出；恢复草稿不会恢复撤销历史。'}</span>
+          {!epubImportFailed && <span className="footer-version">LOCAL / 0.3</span>}
+        </footer>
       </main>
     </div>
     {contents && <ContentsDialog key={bookFileListKey} open={contentsOpen} onClose={() => setContentsOpen(false)} canClose={() => !contentsComposingNow.current.size}

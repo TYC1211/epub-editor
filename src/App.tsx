@@ -38,6 +38,7 @@ import { MAX_SOURCE_QUERY_LENGTH, sourceReplacementMatches, sourceReplacementPat
 interface Snapshot extends PreviewReport { chapter: Chapter }
 interface EditSession { id: string; chapter: Chapter; text: string }
 interface OriginCandidate { bytes: Uint8Array; kind: 'epub' | 'xhtml'; filename: string; title: string }
+interface ImportFailure { format: 'EPUB' | 'XHTML'; filename: string; reason: string }
 interface SourceRestore { filename: string; editorKey: number; revision: number; current: string; original: string }
 interface SourceReplaceSession { filename: string; editorKey: number; revision: number; source: string; initialQuery: string; initialOffset: number; selection?: SourceMatch }
 interface SyntaxDiagnostic extends SourceLocation { filename: string; editorKey: number; revision: number; source: string; offset: number }
@@ -61,7 +62,7 @@ export default function App() {
   const [error, setError] = useState('');
   const [syntaxDiagnostic, setSyntaxDiagnostic] = useState<SyntaxDiagnostic | null>(null);
   const [previewFailure, setPreviewFailure] = useState(false);
-  const [notice, setNotice] = useState<string | { filename: string; reason: string }>('');
+  const [notice, setNotice] = useState<string | ImportFailure>('');
   const [filename, setFilename] = useState('chapter-01.xhtml');
   const [editorKey, setEditorKey] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
@@ -930,45 +931,47 @@ export default function App() {
     setMobileView('reading');
   }
 
-  async function openEpub(file: File) {
-    if (busy || !projectReplacementAllowed()) return;
+  function beginImport() {
+    if (busy || !projectReplacementAllowed()) return false;
     setNotice(current => typeof current === 'string' ? current : '');
     setBusy(true);
+    return true;
+  }
+
+  async function openEpub(file: File) {
+    if (!beginImport()) return;
     try {
       if (file.size > 64 * 1024 * 1024) throw new Error('EPUB 超过 64 MiB 的压缩包限制。');
       const bytes = new Uint8Array(await file.arrayBuffer());
       await importAndActivateBook(bytes, file.name);
     } catch (failure) {
-      setNotice({ filename: file.name, reason: failure instanceof Error ? failure.message : '无法读取 EPUB 文件。' });
+      setNotice({ format: 'EPUB', filename: file.name, reason: failure instanceof Error ? failure.message : '无法读取 EPUB 文件。' });
     }
     finally { setBusy(false); }
   }
 
   async function openDemo(comprehensive = false) {
-    if (busy || !projectReplacementAllowed()) return;
+    if (!beginImport()) return;
     const name = comprehensive ? '最新版本综合测试.epub' : '页间示例.epub';
-    setNotice(current => typeof current === 'string' ? current : '');
-    setBusy(true);
     try {
       const response = await fetch(comprehensive ? '/latest-test.epub' : '/demo.epub');
       if (!response.ok) throw new Error('无法读取示例 EPUB。');
       const bytes = new Uint8Array(await response.arrayBuffer());
       await importAndActivateBook(bytes, name);
     } catch (failure) {
-      setNotice({ filename: name, reason: failure instanceof Error ? failure.message : '示例读取失败。' });
+      setNotice({ format: 'EPUB', filename: name, reason: failure instanceof Error ? failure.message : '示例读取失败。' });
     }
     finally { setBusy(false); }
   }
 
   async function openFile(file: File) {
-    if (busy || !projectReplacementAllowed()) return;
-    setBusy(true);
+    if (!beginImport()) return;
     try {
       if (file.size > MAX_SOURCE_LENGTH * 4) throw new Error('文件超过原型的单章大小限制。');
       const bytes = new Uint8Array(await file.arrayBuffer());
       let value: string;
       try { value = new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
-      catch (cause) { throw new Error(`XHTML 文件 ${file.name} 不是有效的 UTF-8。`, { cause }); }
+      catch (cause) { throw new Error('文件不是有效的 UTF-8。', { cause }); }
       if (value.length > MAX_SOURCE_LENGTH) throw new Error('文件超过 100 万字符的限制。');
       const declaredEncoding = value.match(/^\s*<\?xml[^?]*encoding\s*=\s*["']([^"']+)/i)?.[1];
       if (declaredEncoding && !/^utf-?8$/i.test(declaredEncoding)) throw new Error('原型仅支持 UTF-8 编码的 XHTML 文件。');
@@ -977,7 +980,9 @@ export default function App() {
       const attached = await attachOrigin(candidate);
       if (!attached || attached.restored || !projectReplacementAllowed()) return;
       replaceDocument(value, file.name, attached.origin, candidate); setIdentityError(attached.failure);
-    } catch (failure) { setNotice(failure instanceof Error ? failure.message : '文件读取失败'); }
+    } catch (failure) {
+      setNotice({ format: 'XHTML', filename: file.name, reason: failure instanceof Error ? failure.message : '无法读取 XHTML 文件。' });
+    }
     finally { setBusy(false); }
   }
 
@@ -1009,7 +1014,7 @@ export default function App() {
     setNotice('已生成文字备份；它不是整本 EPUB 导出，也不包含其他文件的修改。');
   }
 
-  const epubImportFailed = typeof notice !== 'string';
+  const importFailed = typeof notice !== 'string';
   return <div className="app">
     <header className="app-header">
       <div className="brand"><span className="brand-mark" aria-hidden="true">页</span>
@@ -1226,13 +1231,13 @@ export default function App() {
             </div>}
           </section>
         </ResizableSplit>
-        <footer className={epubImportFailed ? 'workspace-footer epub-import-failure' : 'workspace-footer'} tabIndex={epubImportFailed ? 0 : undefined}>
-          <span role="status">{epubImportFailed ? <>
-            <strong>EPUB 导入失败 <bdi>{notice.filename}</bdi></strong>
+        <footer className={importFailed ? 'workspace-footer import-failure' : 'workspace-footer'} tabIndex={importFailed ? 0 : undefined}>
+          <span role="status">{importFailed ? <>
+            <strong>{notice.format} 导入失败 <bdi>{notice.filename}</bdi></strong>
             <span>{notice.reason}</span>
             <span>当前项目已保留。</span>
           </> : notice || '草稿仅保存在当前浏览器。请确认保存状态，并定期导出；恢复草稿不会恢复撤销历史。'}</span>
-          {!epubImportFailed && <span className="footer-version">LOCAL / 0.3</span>}
+          {!importFailed && <span className="footer-version">LOCAL / 0.3</span>}
         </footer>
       </main>
     </div>

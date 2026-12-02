@@ -254,10 +254,15 @@ test('validates standalone XHTML before asking to replace a modified project', a
     await upload(name, buffer);
     await expect(page.getByRole('button', { name: '打开 XHTML', exact: true })).toBeEnabled();
     expect(await confirmations(page)).toEqual([]);
+    await expect(status.locator('strong')).toHaveText(`XHTML 导入失败 ${name}`);
     await expect(status).toContainText(message);
+    await expect(status).toContainText('当前项目已保留。');
     expect(await snapshot(page)).toEqual(before);
     expect(await editor.evaluate(node => node.isConnected)).toBe(true);
   }
+  const bar = page.locator('.document-bar');
+  expect((await status.boundingBox())!.y).toBeLessThan((await bar.boundingBox())!.y);
+  await expect(status).toBeInViewport();
 
   await page.evaluate(() => { (window as ImportWindow).acceptImport = false; });
   await upload('valid-candidate.xhtml', Buffer.from(next));
@@ -266,6 +271,8 @@ test('validates standalone XHTML before asking to replace a modified project', a
   expect((await confirmations(page))[0]).toContain('是否切换项目');
   expect(await snapshot(page)).toEqual(before);
   expect(await editor.evaluate(node => node.isConnected)).toBe(true);
+  await expect(status).not.toContainText('导入失败');
+  expect((await status.boundingBox())!.y).toBeGreaterThan((await bar.boundingBox())!.y);
 
   await page.evaluate(() => { (window as ImportWindow).acceptImport = true; });
   await upload('valid-candidate.xhtml', Buffer.from(next));
@@ -274,11 +281,47 @@ test('validates standalone XHTML before asking to replace a modified project', a
   expect(await backup(page)).toEqual(Buffer.from(next));
 });
 
+for (const [failed, retried] of [['EPUB', 'XHTML'], ['XHTML', 'EPUB']] as const) {
+  test(`clears failed ${failed} feedback while attempting ${retried} before cancelling`, async ({ page }) => {
+    await importXhtml(page, original, 'keep-before-format-retry.xhtml', true);
+    await source(page).focus();
+    await page.keyboard.press('ControlOrMeta+End');
+    await page.keyboard.insertText(' ');
+    await expect(history(page, '撤销')).toHaveText('1');
+    await ready(page);
+    await save(page);
+    const before = await snapshot(page), editor = (await source(page).elementHandle())!;
+    const status = page.locator('.workspace-footer').getByRole('status');
+    const upload = (format: 'EPUB' | 'XHTML', name: string, buffer: Buffer) =>
+      page.getByLabel(`选择 ${format} 文件`).setInputFiles({ name, buffer,
+        mimeType: format === 'EPUB' ? 'application/epub+zip' : 'application/xhtml+xml' });
+    const failedName = `bad.${failed.toLowerCase()}`;
+    await upload(failed, failedName, Buffer.from([0xff]));
+    await expect(status.locator('strong')).toHaveText(`${failed} 导入失败 ${failedName}`);
+    await expect(page.locator('.prototype-label')).toHaveText('阶段 C · 本地草稿');
+
+    await page.evaluate(() => { (window as ImportWindow).acceptImport = false; });
+    await gate(page, 'file');
+    const candidate = retried === 'EPUB' ? Buffer.from(await createFixture()) : Buffer.from(next);
+    await upload(retried, `next-async.${retried.toLowerCase()}`, candidate);
+    await held(page);
+    await expect(status).not.toContainText('导入失败');
+    expect(await confirmations(page)).toEqual([]);
+    await page.evaluate(() => (window as ImportWindow).importGate!.release());
+    await expect.poll(() => confirmations(page)).toHaveLength(1);
+    await expect(page.locator('.prototype-label')).toHaveText('阶段 C · 本地草稿');
+    await expect(status).not.toContainText(failedName);
+    expect(await snapshot(page)).toEqual(before);
+    expect(await editor.evaluate(node => node.isConnected)).toBe(true);
+  });
+}
+
 test('opens decodable XHTML with invalid markup for source repair', async ({ page }) => {
   const broken = next.replace('</html>', '');
   await page.getByLabel('选择 XHTML 文件').setInputFiles({ name: 'repairable.xhtml', mimeType: 'application/xhtml+xml', buffer: Buffer.from(broken) });
   await expect(page.locator('.breadcrumbs strong')).toHaveText('repairable.xhtml');
   await expect(page.getByText('源码暂时无法解析', { exact: true })).toBeVisible();
+  await expect(page.locator('.workspace-footer').getByRole('status')).not.toContainText('导入失败');
   await source(page).click();
   await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.insertText(next);

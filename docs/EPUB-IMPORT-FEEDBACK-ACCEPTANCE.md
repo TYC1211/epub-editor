@@ -72,4 +72,10 @@ Chromium 基线的错误只有原因，缺少正在导入的文件名。初测�
 
 旧版 Chromium 复现了无效 UTF-8 字节仍先触发切换确认，旧版的 XML 源码修复对照通过。生产构建、40 项相关单元通过。Chromium、Firefox、WebKit 各通过 16 项浏览器专项，共 48 项，用时 24.8 秒。覆盖四种校验失败、有效文件取消及确认切换、源码修复、导入期间组字、同一原文件草稿匹配和 CRLF 源码下载。见 [浏览器用例](../tests/browser/projectImportComposition.spec.ts)和[第一百五十八轮提交](https://github.com/TYC1211/epub-editor/commit/9ebf86bf971974c959ac3e1063de60610ec6b287)。
 
+## 第一百六十轮 在工作区顶部显示 XHTML 导入错误
+
+2026-12-02。独立 XHTML 与 EPUB 共用工作区顶部的失败提示，列出导入格式、文件名、原因和“当前项目已保留”。新文件或示例开始处理时清除上一次导入失败，跨格式重试也适用。普通通知继续显示在页脚。编码有效但 XML 有误的 XHTML 仍可打开修复，预览解析错误显示在原有位置。
+
+旧版 Chromium 三项基线复现了 XHTML 缺少顶部提示，以及 EPUB 失败后开始读取 XHTML 时仍显示旧错误。生产构建通过。Chromium、Firefox、WebKit 各通过 16 项浏览器专项，共 48 项，用时 22.9 秒。覆盖四种 XHTML 校验错误、两种跨格式重试方向、等待候选读取时清除旧错误、取消切换保留编辑状态、源码修复，以及 EPUB 桌面和模拟窄屏提示、示例失败与草稿恢复。见 [浏览器用例](../tests/browser/projectImportComposition.spec.ts)和[第一百五十九轮提交](https://github.com/TYC1211/epub-editor/commit/bfff60768e192ae2585cfd4aa93a7c29e96672b4)。
+
 上述各轮按改动范围验证。真实书籍、独立阅读器和真实中文输入法仍待人工验收。

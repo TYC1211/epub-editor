@@ -7,8 +7,10 @@ const children = Array.from({ length: 503 }, (_, index) => {
 }).join('');
 const tree = `<li><span>第一部 · 分组</span><ol>${children}</ol></li><li><a href="Text/one.xhtml#start">附录</a></li>`;
 const longNavigation = navigation.replace(/<ol>.*<\/ol>/, `<ol>${tree}</ol>`);
-const nestedNavigation = navigation.replace(/<ol>.*<\/ol>/,
-  `<ol><li><a href="Text/one.xhtml#start">外层分组</a><ol><li><span>内层分组</span><ol>${children}</ol></li></ol></li></ol>`);
+const nestedGroups = `<li><a href="Text/one.xhtml#start">外层分组</a><ol><li><span>内层分组</span><ol>${children}</ol></li></ol></li>`;
+const nestedNavigation = navigation.replace(/<ol>.*<\/ol>/, `<ol>${nestedGroups}</ol>`);
+const batchNavigation = navigation.replace(/<ol>.*<\/ol>/,
+  `<ol>${nestedGroups}<li><span>末页分组</span><ol><li><a href="Text/two.xhtml#second">独立小节</a></li></ol></li></ol>`);
 
 async function importBook(page: Page, name: string, toc: string) {
   await page.getByLabel('选择 EPUB 文件').setInputFiles({
@@ -187,6 +189,59 @@ for (const layout of ['desktop sidebar', 'narrow dialog']) {
     await expect(outer).toHaveJSProperty('open', true);
     await expect(contents.getByRole('button', { name: '第 1 小节', exact: true })).toBeVisible();
     await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.one);
+  });
+
+  test(`directory bulk group controls stay on the current page (${layout})`, async ({ page }) => {
+    const narrow = layout === 'narrow dialog';
+    if (narrow) await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    await importBook(page, 'batch-directory.epub', batchNavigation);
+    const dialog = page.getByRole('dialog', { name: '书籍目录', exact: true });
+    if (narrow) await page.getByRole('button', { name: '书籍目录', exact: true }).click();
+    const contents = (narrow ? dialog : page.locator('.sidebar')).getByRole('navigation', { name: '书籍目录', exact: true });
+    const filter = contents.getByRole('textbox', { name: '筛选书籍目录标题', exact: true });
+    const collapse = contents.getByRole('button', { name: '折叠本页分组', exact: true });
+    const expand = contents.getByRole('button', { name: '展开本页分组', exact: true });
+    const groupStates = () => contents.locator('details').evaluateAll(groups => groups.map(group => (group as HTMLDetailsElement).open));
+    const hint = contents.locator('summary').filter({ hasText: '外层分组' }).getByText('含当前章节', { exact: true });
+    const sourceSelection = page.getByLabel('源码选区统计', { exact: true });
+    const before = await sourceSelection.textContent();
+
+    await filter.fill('小节');
+    await expect(contents.getByText('第 1–500 项，共 504 项', { exact: true })).toBeVisible();
+    await expect(collapse).toBeEnabled();
+    await collapse.click();
+    await expect(collapse).toBeFocused();
+    await expect.poll(groupStates).toEqual([false, false]);
+    await expect(hint).toBeVisible();
+    if (!narrow) await expect(page.locator('.sidebar-contents')).toHaveJSProperty('open', true);
+
+    await contents.getByRole('button', { name: '下一页', exact: true }).press('Enter');
+    await expect(contents.getByText('第 501–504 项，共 504 项', { exact: true })).toBeVisible();
+    await expect.poll(groupStates).toEqual([false, false, true]);
+    await expand.click();
+    await expect(expand).toBeFocused();
+    await expect.poll(groupStates).toEqual([true, true, true]);
+    await contents.getByRole('button', { name: '上一页', exact: true }).press('Enter');
+    await expect.poll(groupStates).toEqual([true, true]);
+
+    await filter.focus();
+    await filter.evaluate(element => {
+      const button = [...element.closest('nav')!.querySelectorAll('button')].find(item => item.textContent === '折叠本页分组')!;
+      element.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+      button.click();
+      element.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+    });
+    await expect(filter).toBeFocused();
+    await expect.poll(groupStates).toEqual([true, true]);
+    await expect(filter).toHaveValue('小节');
+    await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.one);
+    await expect(sourceSelection).toHaveText(before!);
+
+    await filter.fill('外层分组');
+    await expect(contents.getByRole('button', { name: '外层分组', exact: true })).toBeVisible();
+    await expect(expand).toHaveCount(0);
+    await expect(collapse).toHaveCount(0);
   });
 
   test(`locating the current chapter reveals its first directory link (${layout})`, async ({ page }) => {

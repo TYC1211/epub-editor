@@ -67,6 +67,8 @@ export default function BookContents({ report: originalReport, activePath, disab
   if (page !== view.page) setView({ needle, page });
   const start = page * TOC_PAGE_SIZE;
   const end = Math.min(start + TOC_PAGE_SIZE, report.count);
+  const hasPageGroups = report.entries.some(entry =>
+    entry.children.length > 0 && entry.children[0].index < end && entry.subtreeEnd > start);
   const pageCurrentIndex = currentIndex !== undefined && currentIndex >= start && currentIndex < end ? currentIndex : undefined;
   const currentChapterPage = currentIndex !== undefined && pageCurrentIndex === undefined
     ? Math.floor(currentIndex / TOC_PAGE_SIZE) + 1 : undefined;
@@ -175,6 +177,12 @@ export default function BookContents({ report: originalReport, activePath, disab
     setView({ needle: clearToLocate ? '' : needle, page: destination });
   }
 
+  function setPageGroups(button: HTMLButtonElement, open: boolean) {
+    if (actionsDisabled || filterComposing.current || !canLocate()) return;
+    button.focus({ preventScroll: true });
+    list.current?.querySelectorAll('details').forEach(group => { group.open = open; });
+  }
+
   function restoreGroup(entry: TocEntry, details: HTMLDetailsElement | null) {
     if (!details) return;
     details.open = groupOpenState.get(entry) ?? true;
@@ -242,6 +250,10 @@ export default function BookContents({ report: originalReport, activePath, disab
         title={locateIndex === undefined ? '当前章节不在书籍目录中' : undefined}
         onClick={locateCurrent}>{clearToLocate ? '清空筛选并定位' : '定位当前章节'}</button>
       {currentChapterPage !== undefined && <span id={currentPageHintId}>当前章节在第 {currentChapterPage} 页</span>}
+      {hasPageGroups && <>
+        <button disabled={actionsDisabled} onClick={event => setPageGroups(event.currentTarget, true)}>展开本页分组</button>
+        <button disabled={actionsDisabled} onClick={event => setPageGroups(event.currentTarget, false)}>折叠本页分组</button>
+      </>}
     </div>}
     {!!report.entries.length && <ol ref={list} key={`${needle}:${page}`} onKeyDown={handleListKeyDown}>{report.entries.map(item)}</ol>}
     {report.depthLimited && <p className="contents-warning">目录嵌套过深，已略过更深的条目。可从阅读顺序打开章节。</p>}

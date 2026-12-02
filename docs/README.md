@@ -11,6 +11,7 @@
 | [测试与验证](TESTING.md) | 开发／生产／专项命令、EPUBCheck、独立工具及证据记录规则 |
 | [架构设计](../DESIGN.md) | 数据模型、源码映射、局部修改、预览隔离、草稿与导出 |
 | [实现契约补充](IMPLEMENTATION-CONTRACTS.md) | 按主题整理的具体实现约束，修改相关代码前查阅 |
+| [EPUB 导入反馈与输入保护验收](EPUB-IMPORT-FEEDBACK-ACCEPTANCE.md) | 元数据诊断及导入相关专项 |
 | [EPUB 人工清单](../tests/MANUAL-EPUB.md)／[XHTML 人工清单](../tests/MANUAL-XHTML.md) | 人工操作步骤与结果记录要求；不代表已经验收 |
 
 ## 当前检查点与接续

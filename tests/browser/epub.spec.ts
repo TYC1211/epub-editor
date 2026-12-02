@@ -115,6 +115,21 @@ test('rejects encrypted import while retaining the current book', async ({ page 
   await expect(frame(page).getByText('第一章的原始文字。', { exact: true })).toBeVisible();
 });
 
+test('reports the invalid EPUB metadata path while retaining the current book', async ({ page }) => {
+  await importBook(page);
+  const input = page.getByLabel('选择 EPUB 文件');
+  const status = page.locator('.workspace-footer').getByRole('status');
+  await input.setInputFiles({ name: 'invalid-package.epub', mimeType: 'application/epub+zip',
+    buffer: Buffer.from(await createFixture({ 'OPS/book.opf': new Uint8Array([0xff]) })) });
+  await expect(status).toContainText('EPUB 文件 OPS/book.opf 不是有效的 UTF-8。');
+  await expect(content(page)).toContainText('第一章的原始文字。');
+  await expect(frame(page).getByText('第一章的原始文字。', { exact: true })).toBeVisible();
+  await input.setInputFiles({ name: 'invalid-container.epub', mimeType: 'application/epub+zip',
+    buffer: Buffer.from(await createFixture({ 'META-INF/container.xml': '<unclosed>' })) });
+  await expect(status).toContainText('EPUB 无法解析 META-INF/container.xml');
+  await expect(page.getByLabel('选择书内文件')).toHaveValue(paths.one);
+});
+
 test('mobile chapter selector works and uncommitted edits prevent switching', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await importBook(page);

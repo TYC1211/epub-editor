@@ -24,13 +24,22 @@ export async function importEpub(bytes: Uint8Array, filename: string): Promise<B
   const raw = (path: string) => {
     const entry = originalEntries.get(path);
     if (!entry) throw new Error(`EPUB 缺少 ${path}`);
-    return decoder.decode(entry);
+    try { return decoder.decode(entry); }
+    catch (cause) { throw new Error(`EPUB 文件 ${path} 不是有效的 UTF-8。`, { cause }); }
+  };
+  const readXml = (path: string) => {
+    const source = raw(path);
+    try { return parseXml(source); }
+    catch (cause) {
+      const detail = cause instanceof Error ? `：${cause.message}` : '。';
+      throw new Error(`EPUB 无法解析 ${path}${detail}`, { cause });
+    }
   };
   if (raw('mimetype') !== 'application/epub+zip' || originalEntries.get('mimetype')!.length !== 20) throw new Error('mimetype 必须为 application/epub+zip，不能包含 BOM 或额外空白。');
   if (originalEntries.has('META-INF/encryption.xml')) {
     throw new Error('第一版不支持 DRM、加密资源或字体混淆；原文件未被修改。');
   }
-  const container = parseXml(raw('META-INF/container.xml'));
+  const container = readXml('META-INF/container.xml');
   if (container.name !== 'container' || container.namespace !== CONTAINER) throw new Error('EPUB 容器命名空间不正确。');
   const rootfiles = descendants(container, 'rootfile').filter(node => node.namespace === CONTAINER);
   if (rootfiles.length !== 1) throw new Error('第一版仅支持单一 rendition 的 EPUB。');
@@ -38,7 +47,7 @@ export async function importEpub(bytes: Uint8Array, filename: string): Promise<B
   const packagePath = rootfiles[0].attributes['full-path'];
   const packageRef = resolveBookReference('container.xml', packagePath ?? '');
   if (!packageRef || packageRef.fragment || !packagePath || packageRef.path !== packagePath) throw new Error('OPF 路径不规范。');
-  const opf = parseXml(raw(packagePath));
+  const opf = readXml(packagePath);
   if (opf.name !== 'package' || opf.namespace !== OPF || !/^3(?:\.|$)/.test(opf.attributes.version ?? '')) {
     throw new Error('仅支持 EPUB 3。');
   }

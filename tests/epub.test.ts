@@ -151,6 +151,16 @@ describe('EPUB project and round trip', () => {
     await expect(importEpub(await createFixture({ [paths.nav]: null }), 'no-nav.epub')).rejects.toThrow('导航');
     await expect(importEpub(await createFixture({ [paths.one]: null }), 'no-chapter.epub')).rejects.toThrow('章节');
   });
+
+  it.each(['META-INF/container.xml', 'OPS/book.opf'])('reports the metadata path when %s has invalid UTF-8', async path => {
+    const bytes = await createFixture({ [path]: new Uint8Array([0xff]) });
+    await expect(importEpub(bytes, 'bad-encoding.epub')).rejects.toThrow(`EPUB 文件 ${path} 不是有效的 UTF-8。`);
+  });
+
+  it.each(['META-INF/container.xml', 'OPS/book.opf'])('reports the metadata path and parser detail when %s has malformed XML', async path => {
+    const bytes = await createFixture({ [path]: '<unclosed>' });
+    await expect(importEpub(bytes, 'bad-metadata.epub')).rejects.toThrow(`EPUB 无法解析 ${path}：1:10: unclosed tag: unclosed`);
+  });
 });
 
 describe('ZIP and path boundaries', () => {

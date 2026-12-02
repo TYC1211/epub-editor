@@ -68,6 +68,9 @@ export default function BookContents({ report: originalReport, activePath, disab
   const start = page * TOC_PAGE_SIZE;
   const end = Math.min(start + TOC_PAGE_SIZE, report.count);
   const pageCurrentIndex = currentIndex !== undefined && currentIndex >= start && currentIndex < end ? currentIndex : undefined;
+  const currentChapterPage = currentIndex !== undefined && pageCurrentIndex === undefined
+    ? Math.floor(currentIndex / TOC_PAGE_SIZE) + 1 : undefined;
+  const currentPageHintId = currentChapterPage === undefined ? undefined : `${id}-current-page`;
   useEffect(() => () => onFilterComposition(id, false), [id, onFilterComposition]);
   useLayoutEffect(() => {
     const request = pendingReveal.current;
@@ -228,8 +231,10 @@ export default function BookContents({ report: originalReport, activePath, disab
         <button disabled={actionsDisabled} aria-disabled={page === lastPage} tabIndex={page === lastPage ? -1 : undefined} onClick={() => stepPage(1)}>下一页</button>
       </>}
       <button disabled={actionsDisabled || locateIndex === undefined}
+        aria-describedby={currentPageHintId}
         title={locateIndex === undefined ? '当前章节不在书籍目录中' : undefined}
         onClick={locateCurrent}>{clearToLocate ? '清空筛选并定位' : '定位当前章节'}</button>
+      {currentChapterPage !== undefined && <span id={currentPageHintId}>当前章节在第 {currentChapterPage} 页</span>}
     </div>}
     {!!report.entries.length && <ol ref={list} key={`${needle}:${page}`} onKeyDown={handleListKeyDown}>{report.entries.map(item)}</ol>}
     {report.depthLimited && <p className="contents-warning">目录嵌套过深，已略过更深的条目。可从阅读顺序打开章节。</p>}

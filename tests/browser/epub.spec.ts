@@ -130,6 +130,22 @@ test('reports the invalid EPUB metadata path while retaining the current book', 
   await expect(page.getByLabel('选择书内文件')).toHaveValue(paths.one);
 });
 
+test('distinguishes an EPUB 2 package from a missing EPUB container rootfile', async ({ page }) => {
+  await importBook(page);
+  const input = page.getByLabel('选择 EPUB 文件');
+  const status = page.locator('.workspace-footer').getByRole('status');
+  await input.setInputFiles({ name: 'legacy.epub', mimeType: 'application/epub+zip',
+    buffer: Buffer.from(await createFixture({ 'OPS/book.opf': '<package xmlns="http://www.idpf.org/2007/opf" version="2.0"/>' })) });
+  await expect(status).toContainText('EPUB 包文件 OPS/book.opf 声明了 EPUB 2。仅支持 EPUB 3。');
+  await input.setInputFiles({ name: 'no-rootfile.epub', mimeType: 'application/epub+zip',
+    buffer: Buffer.from(await createFixture({
+      'META-INF/container.xml': '<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles/></container>',
+    })) });
+  await expect(status).toContainText('EPUB 容器 META-INF/container.xml 缺少 rootfile 节点。');
+  await expect(page.getByLabel('选择书内文件')).toHaveValue(paths.one);
+  await expect(frame(page).getByText('第一章的原始文字。', { exact: true })).toBeVisible();
+});
+
 test('mobile chapter selector works and uncommitted edits prevent switching', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await importBook(page);

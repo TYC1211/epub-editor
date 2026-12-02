@@ -142,7 +142,8 @@ describe('EPUB project and round trip', () => {
   it('rejects EPUB 2, fixed layout and encrypted resources without changing other projects', async () => {
     const base = await JSZip.loadAsync(await createFixture());
     const opf = await base.file('OPS/book.opf')!.async('string');
-    await expect(importEpub(await createFixture({ 'OPS/book.opf': opf.replace('version="3.0"', 'version="2.0"') }), 'v2.epub')).rejects.toThrow('EPUB 3');
+    await expect(importEpub(await createFixture({ 'OPS/book.opf': opf.replace('version="3.0"', 'version="2.0"') }), 'v2.epub'))
+      .rejects.toThrow('EPUB 包文件 OPS/book.opf 声明了 EPUB 2。仅支持 EPUB 3。');
     await expect(importEpub(await createFixture({ 'OPS/book.opf': opf.replace('</metadata>', '<meta property="rendition:layout">pre-paginated</meta></metadata>') }), 'fixed.epub')).rejects.toThrow('固定版式');
     await expect(importEpub(await createFixture({ 'META-INF/encryption.xml': '<encryption/>' }), 'locked.epub')).rejects.toThrow('加密');
   });
@@ -160,6 +161,24 @@ describe('EPUB project and round trip', () => {
   it.each(['META-INF/container.xml', 'OPS/book.opf'])('reports the metadata path and parser detail when %s has malformed XML', async path => {
     const bytes = await createFixture({ [path]: '<unclosed>' });
     await expect(importEpub(bytes, 'bad-metadata.epub')).rejects.toThrow(`EPUB 无法解析 ${path}：1:10: unclosed tag: unclosed`);
+  });
+
+  it.each([
+    ['<container xmlns="urn:example:container"/>', '根节点必须是容器命名空间下的 container'],
+    ['<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles/></container>', '缺少 rootfile 节点'],
+    ['<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile/><rootfile/></rootfiles></container>', '声明了多个 rootfile'],
+  ])('reports invalid container structure: %s', async (xml, detail) => {
+    await expect(importEpub(await createFixture({ 'META-INF/container.xml': xml }), 'bad-container.epub'))
+      .rejects.toThrow(`EPUB 容器 META-INF/container.xml ${detail}`);
+  });
+
+  it.each([
+    ['<metadata xmlns="http://www.idpf.org/2007/opf" version="3.0"/>', '根节点必须是 OPF 命名空间下的 package'],
+    ['<package xmlns="http://www.idpf.org/2007/opf"/>', '缺少 version 属性'],
+    ['<package xmlns="http://www.idpf.org/2007/opf" version="4.0"/>', '声明了不受支持的版本。仅支持 EPUB 3。'],
+  ])('reports invalid package structure or version: %s', async (xml, detail) => {
+    await expect(importEpub(await createFixture({ 'OPS/book.opf': xml }), 'bad-package.epub'))
+      .rejects.toThrow(`EPUB 包文件 OPS/book.opf ${detail}`);
   });
 });
 

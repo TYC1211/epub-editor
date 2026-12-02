@@ -39,17 +39,27 @@ export async function importEpub(bytes: Uint8Array, filename: string): Promise<B
   if (originalEntries.has('META-INF/encryption.xml')) {
     throw new Error('第一版不支持 DRM、加密资源或字体混淆；原文件未被修改。');
   }
-  const container = readXml('META-INF/container.xml');
-  if (container.name !== 'container' || container.namespace !== CONTAINER) throw new Error('EPUB 容器命名空间不正确。');
+  const containerPath = 'META-INF/container.xml';
+  const container = readXml(containerPath);
+  if (container.name !== 'container' || container.namespace !== CONTAINER) {
+    throw new Error(`EPUB 容器 ${containerPath} 根节点必须是容器命名空间下的 container。`);
+  }
   const rootfiles = descendants(container, 'rootfile').filter(node => node.namespace === CONTAINER);
-  if (rootfiles.length !== 1) throw new Error('第一版仅支持单一 rendition 的 EPUB。');
+  if (!rootfiles.length) throw new Error(`EPUB 容器 ${containerPath} 缺少 rootfile 节点。`);
+  if (rootfiles.length > 1) throw new Error(`EPUB 容器 ${containerPath} 声明了多个 rootfile。仅支持单一 rendition 的 EPUB。`);
   if (rootfiles[0].attributes['media-type'] !== 'application/oebps-package+xml') throw new Error('容器 rootfile 类型不是 OPF。');
   const packagePath = rootfiles[0].attributes['full-path'];
   const packageRef = resolveBookReference('container.xml', packagePath ?? '');
   if (!packageRef || packageRef.fragment || !packagePath || packageRef.path !== packagePath) throw new Error('OPF 路径不规范。');
   const opf = readXml(packagePath);
-  if (opf.name !== 'package' || opf.namespace !== OPF || !/^3(?:\.|$)/.test(opf.attributes.version ?? '')) {
-    throw new Error('仅支持 EPUB 3。');
+  if (opf.name !== 'package' || opf.namespace !== OPF) {
+    throw new Error(`EPUB 包文件 ${packagePath} 根节点必须是 OPF 命名空间下的 package。`);
+  }
+  const version = opf.attributes.version;
+  if (!version) throw new Error(`EPUB 包文件 ${packagePath} 缺少 version 属性。`);
+  if (!/^3(?:\.|$)/.test(version)) {
+    const detail = /^2(?:\.|$)/.test(version) ? '声明了 EPUB 2。' : '声明了不受支持的版本。';
+    throw new Error(`EPUB 包文件 ${packagePath} ${detail}仅支持 EPUB 3。`);
   }
   const metadata = child(opf, 'metadata', OPF);
   if (metadata.children.some(node => node.attributes.property === 'rendition:layout' && node.text.trim() === 'pre-paginated')) {

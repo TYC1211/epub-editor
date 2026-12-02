@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import JSZip from 'jszip';
 import { bookText, checkBook, exportEpub, importEpub, updateBookText } from '../src/core/epub';
 import { resolveBookReference } from '../src/core/paths';
+import { readNavigation } from '../src/core/navigation';
 import { inspectZip, ZIP_LIMITS } from '../src/core/zip';
 import { budgetPreviewResources, createBookResources, MAX_PREVIEW_RESOURCE_CHARACTERS, previewCss } from '../src/core/resources';
-import { chapterOne, createFixture, paths } from './fixtures/book';
+import { chapterOne, createFixture, navigation, paths } from './fixtures/book';
 
 describe('EPUB project and round trip', () => {
   it('finds a nested OPF and follows spine rather than ZIP or manifest order', async () => {
@@ -149,9 +150,34 @@ describe('EPUB project and round trip', () => {
   });
 
   it('rejects missing navigation and chapter resources', async () => {
-    await expect(importEpub(await createFixture({ [paths.nav]: null }), 'no-nav.epub')).rejects.toThrow('导航');
+    await expect(importEpub(await createFixture({ [paths.nav]: null }), 'no-nav.epub'))
+      .rejects.toThrow(`EPUB 包文件 OPS/book.opf 声明的导航文件 ${paths.nav} 在 EPUB 中不存在。`);
     await expect(importEpub(await createFixture({ [paths.one]: null }), 'no-chapter.epub'))
       .rejects.toThrow(`EPUB 包文件 OPS/book.opf 的阅读顺序第 1 项缺少章节文件 ${paths.one}。`);
+  });
+
+  it.each([
+    ['<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml"/>',
+      '的 manifest 缺少 properties="nav" 的导航条目。'],
+    ['<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="extra-nav" href="extra-nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>',
+      '的 manifest 声明了 2 个导航条目，例如 OPS/nav.xhtml 和 OPS/extra-nav.xhtml。仅支持一个 XHTML 导航文件。'],
+    ['<item id="nav" href="nav.xhtml" media-type="text/css" properties="nav"/>',
+      `声明的导航文件 ${paths.nav} 的 media-type 必须为 application/xhtml+xml。`],
+  ])('identifies invalid EPUB navigation declarations: %s', async (item, detail) => {
+    const fixture = await JSZip.loadAsync(await createFixture());
+    const opf = await fixture.file('OPS/book.opf')!.async('string');
+    const bytes = await createFixture({ 'OPS/book.opf': opf.replace(/<item id="nav"[^>]+\/>/, item) });
+    await expect(importEpub(bytes, 'invalid-navigation.epub')).rejects.toThrow(`EPUB 包文件 OPS/book.opf ${detail}`);
+  });
+
+  it.each([
+    { problem: 'malformed XHTML', source: navigation.replace('</html>', ''), detail: 'unclosed tag: html' },
+    { problem: 'no table of contents', source: navigation.replace('epub:type="toc"', 'epub:type="landmarks"'), detail: '需要一个 epub:type="toc" 目录' },
+  ])('keeps editable EPUB navigation source with $problem', async ({ source, detail }) => {
+    const book = await importEpub(await createFixture({ [paths.nav]: source }), 'editable-navigation.epub');
+    expect(book.navigationPath).toBe(paths.nav);
+    expect(bookText(book, paths.nav)).toBe(source);
+    expect(readNavigation(book).error).toContain(detail);
   });
 
   it.each([

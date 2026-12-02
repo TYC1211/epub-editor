@@ -107,12 +107,20 @@ export async function importEpub(bytes: Uint8Array, filename: string): Promise<B
     return { ...item, linear: node.attributes.linear !== 'no' };
   });
   if (!spine.length) throw new Error('EPUB 没有可编辑的 XHTML 章节。');
-  const navigation = manifest.filter(item => item.properties.includes('nav'));
-  if (navigation.length !== 1 || navigation[0].mediaType !== 'application/xhtml+xml' || !originalEntries.has(navigation[0].path)) {
-    throw new Error('EPUB 3 需要一个有效的 XHTML 导航文件。');
+  const navigationFiles = manifest.filter(item => item.properties.includes('nav'));
+  if (!navigationFiles.length) throw new Error(`EPUB 包文件 ${packagePath} 的 manifest 缺少 properties="nav" 的导航条目。`);
+  const [navigation, nextNavigation] = navigationFiles;
+  if (nextNavigation) {
+    throw new Error(`EPUB 包文件 ${packagePath} 的 manifest 声明了 ${navigationFiles.length} 个导航条目，例如 ${navigation.path} 和 ${nextNavigation.path}。仅支持一个 XHTML 导航文件。`);
+  }
+  if (navigation.mediaType !== 'application/xhtml+xml') {
+    throw new Error(`EPUB 包文件 ${packagePath} 声明的导航文件 ${navigation.path} 的 media-type 必须为 application/xhtml+xml。`);
+  }
+  if (!originalEntries.has(navigation.path)) {
+    throw new Error(`EPUB 包文件 ${packagePath} 声明的导航文件 ${navigation.path} 在 EPUB 中不存在。`);
   }
   const title = metadata.children.find(node => node.name === 'title' && node.namespace === 'http://purl.org/dc/elements/1.1/')?.text.trim() || filename;
-  return { filename, title, originalEntries, changes: new Map(), manifest, spine, packagePath, navigationPath: navigation[0].path };
+  return { filename, title, originalEntries, changes: new Map(), manifest, spine, packagePath, navigationPath: navigation.path };
 }
 
 /** Basic structural/reference checks, not a replacement for EPUBCheck. */

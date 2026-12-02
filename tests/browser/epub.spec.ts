@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import JSZip from 'jszip';
-import { createFixture, chapterOne, paths } from '../fixtures/book';
+import { createFixture, chapterOne, navigation, paths } from '../fixtures/book';
 
 const frame = (page: Page) => page.frameLocator('iframe[title="阅读预览"]');
 const content = (page: Page) => page.locator('.cm-content');
@@ -204,6 +204,35 @@ test('identifies duplicate EPUB manifest ids and decoded paths without replacing
   expect(await editor.evaluate(node => node.isConnected)).toBe(true);
   await expect(page.getByLabel('选择书内文件')).toHaveValue(paths.one);
   await expect(frame(page).getByText('第一章的原始文字。', { exact: true })).toBeVisible();
+});
+
+test('reports invalid EPUB navigation declarations and missing navigation files', async ({ page }) => {
+  await importBook(page);
+  const input = page.getByLabel('选择 EPUB 文件');
+  const status = page.locator('.workspace-footer').getByRole('status');
+  const fixture = await JSZip.loadAsync(await createFixture());
+  const opf = await fixture.file('OPS/book.opf')!.async('string');
+  const editor = (await content(page).elementHandle())!;
+  await input.setInputFiles({ name: 'no-nav-declaration.epub', mimeType: 'application/epub+zip',
+    buffer: Buffer.from(await createFixture({ 'OPS/book.opf': opf.replace(' properties="nav"', '') })) });
+  await expect(status).toContainText('EPUB 包文件 OPS/book.opf 的 manifest 缺少 properties="nav" 的导航条目。');
+  await input.setInputFiles({ name: 'missing-navigation.epub', mimeType: 'application/epub+zip',
+    buffer: Buffer.from(await createFixture({ [paths.nav]: null })) });
+  await expect(status).toContainText(`EPUB 包文件 OPS/book.opf 声明的导航文件 ${paths.nav} 在 EPUB 中不存在。`);
+  expect(await editor.evaluate(node => node.isConnected)).toBe(true);
+  await expect(page.getByLabel('选择书内文件')).toHaveValue(paths.one);
+});
+
+test('keeps malformed EPUB navigation source editable after import', async ({ page }) => {
+  await importBook(page, await createFixture({ [paths.nav]: navigation.replace('</html>', '') }));
+  const contents = page.locator('.sidebar').getByRole('navigation', { name: '书籍目录', exact: true });
+  await expect(contents.getByRole('status')).toContainText('unclosed tag: html');
+  await selectFile(page, paths.nav);
+  await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.nav);
+  await expect(page.getByText('源码暂时无法解析', { exact: true })).toBeVisible();
+  await replaceSource(page, navigation);
+  await expect(contents.getByRole('button', { name: '第二章', exact: true })).toBeVisible();
+  await expect(frame(page).getByRole('heading', { name: '目录', exact: true })).toBeVisible();
 });
 
 test('reports the invalid EPUB opening chapter path and retains the previous editor', async ({ page }) => {

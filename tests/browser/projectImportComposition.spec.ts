@@ -185,6 +185,79 @@ test(`late source composition during demo ${stage} preserves the current project
   await replaced(page, editor, paths.one); expect(requests).toBe(2);
 });
 
+for (const { button, label } of [
+  { button: '全书搜索', label: '搜索内容' },
+  { button: '章节大纲', label: '筛选章节标题' },
+]) {
+  test(`late query composition in ${button} preserves the project and candidate during demo import`, async ({ page }) => {
+    await currentWithRedo(page);
+    await page.getByRole('button', { name: button, exact: true }).click();
+    const query = page.getByLabel(label, { exact: true });
+    await query.fill('原查询');
+    const before = await snapshot(page), editor = (await source(page).elementHandle())!;
+    const demo = page.getByRole('button', { name: '载入示例 EPUB ↗', exact: true });
+    const bytes = Buffer.from(await createFixture());
+    let requests = 0;
+    await page.route('**/demo.epub', route => { requests++; return route.fulfill({ contentType: 'application/epub+zip', body: bytes }); });
+    await gate(page, 'fetch');
+    await demo.click();
+    await held(page);
+    await expect(query).toBeEnabled();
+    await query.focus();
+    await query.evaluate(element => {
+      element.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(element, '待确认中文候选');
+      element.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertCompositionText', isComposing: true }));
+    });
+    await expect(query).toHaveValue('待确认中文候选');
+    await page.evaluate(() => (window as ImportWindow).importGate!.release());
+    await expect(page.locator('.prototype-label')).toHaveText('阶段 C · 本地草稿');
+    await expect(page.locator('.breadcrumbs strong')).toHaveText('keep-async.xhtml');
+    await expect(page.getByText('请先完成输入法输入，再切换项目。', { exact: true })).toBeVisible();
+    await expect(query).toBeFocused();
+    await expect(query).toHaveValue('待确认中文候选');
+    expect(await snapshot(page)).toEqual(before);
+    expect(await editor.evaluate(node => node.isConnected)).toBe(true);
+    await query.dispatchEvent('compositionend');
+    await frames(page);
+    await expect(query).toHaveValue('待确认中文候选');
+    expect(await snapshot(page)).toEqual(before);
+    expect(requests).toBe(1);
+    expect(await backup(page)).toEqual(marked(original));
+    await demo.click();
+    await replaced(page, editor, paths.one);
+    expect(requests).toBe(2);
+  });
+}
+
+test('directory filter composition rejects same-task demo import before starting a request', async ({ page }) => {
+  const bytes = Buffer.from(await createFixture());
+  await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'keep-directory.epub', mimeType: 'application/epub+zip', buffer: bytes });
+  await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.one);
+  await ready(page);
+  let requests = 0;
+  await page.route('**/demo.epub', route => { requests++; return route.fulfill({ contentType: 'application/epub+zip', body: bytes }); });
+  const query = page.locator('.sidebar').getByLabel('筛选书籍目录标题', { exact: true });
+  const demo = page.getByRole('button', { name: '载入示例 EPUB ↗', exact: true });
+  const editor = (await source(page).elementHandle())!;
+  await query.fill('第一章');
+  await query.focus();
+  await query.evaluate((element, button) => {
+    element.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    (button as HTMLButtonElement).click();
+  }, (await demo.elementHandle())!);
+  await expect(page.getByText('请先完成输入法输入，再切换项目。', { exact: true })).toBeVisible();
+  await expect(query).toBeFocused();
+  await expect(query).toHaveValue('第一章');
+  await query.dispatchEvent('compositionend');
+  await frames(page);
+  expect(requests).toBe(0);
+  expect(await editor.evaluate(node => node.isConnected)).toBe(true);
+  await demo.click();
+  await replaced(page, editor, paths.one);
+  expect(requests).toBe(1);
+});
+
 test('late reading composition during origin fingerprint preserves the disabled textarea and pending backup', async ({ page }) => {
   await currentWithRedo(page);
   await reading(page).getByText('一本书的修改，可以从待保留异步导入原项目开始。', { exact: true }).click();

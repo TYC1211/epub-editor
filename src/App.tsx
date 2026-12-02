@@ -675,7 +675,8 @@ export default function App() {
   }
 
   function projectReplacementAllowed() {
-    if (composing || readingComposing || readingComposingNow.current || editor.current?.view.compositionStarted) {
+    if (composing || readingComposing || readingComposingNow.current || editor.current?.view.compositionStarted ||
+      searchComposingNow.current || outlineComposingNow.current || contentsComposingNow.current.size) {
       setNotice('请先完成输入法输入，再切换项目。'); return false;
     }
     return true;
@@ -921,7 +922,7 @@ export default function App() {
   }
 
   async function openEpub(file: File) {
-    if (busy) return;
+    if (busy || !projectReplacementAllowed()) return;
     setBusy(true);
     try {
       if (!await prepareReplace()) return;
@@ -937,7 +938,7 @@ export default function App() {
   }
 
   async function openDemo(comprehensive = false) {
-    if (busy) return;
+    if (busy || !projectReplacementAllowed()) return;
     setBusy(true);
     try {
       if (!await prepareReplace()) return;
@@ -954,7 +955,7 @@ export default function App() {
   }
 
   async function openFile(file: File) {
-    if (busy) return;
+    if (busy || !projectReplacementAllowed()) return;
     setBusy(true);
     try {
       if (!await prepareReplace()) return;

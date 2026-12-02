@@ -54,4 +54,10 @@ Chromium 基线放行延迟的示例响应后，仍在搜索框组字的项目�
 
 六项核心基线复现了原错误无法区分属性或缺少容器上下文。生产构建、66 项相关单元通过。Chromium、Firefox、WebKit 各通过 6 项浏览器专项，共 18 项，用时 9.4 秒，覆盖缺少 `full-path`、目标 OPF 缺失、保留旧编辑器及正常往返。见 [核心用例](../tests/epub.test.ts)、[浏览器用例](../tests/browser/epub.spec.ts)和[第一百五十五轮提交](https://github.com/TYC1211/epub-editor/commit/87da21e84c18aba40adf883651ccb9cab48d9e40)。
 
+## 第一百五十七轮 校验 EPUB 后再询问切换
+
+2026-12-02。打开 EPUB 和加载示例会先完成 ZIP、元数据和首章 UTF-8 校验，再按当前项目的最新状态处理草稿和切换确认。候选校验失败直接给出原因。有效候选取消切换时保留当前项目。首章 XML、后续章节与预览仍沿用开书后的处理时机。
+
+两项 Chromium 基线均在坏候选报错前弹出切换确认。生产构建、66 项相关单元通过。Chromium、Firefox、WebKit 各通过 22 项浏览器专项，共 66 项，用时 30.1 秒，覆盖坏首章、坏示例容器、取消和接受有效候选、草稿和编辑状态保留，以及组字保护。见 [浏览器用例](../tests/browser/projectImportComposition.spec.ts)和[第一百五十六轮提交](https://github.com/TYC1211/epub-editor/commit/1763a5ae488d6879f460560a67e56d68870c943e)。
+
 上述各轮按改动范围验证。真实书籍、独立阅读器和真实中文输入法仍待人工验收。

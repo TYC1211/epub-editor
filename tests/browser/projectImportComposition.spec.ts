@@ -5,7 +5,7 @@ import { createFixture, paths } from '../fixtures/book';
 import { captureRenderWarnings } from './renderWarnings';
 
 interface ImportGate { held: boolean; release: () => void }
-type ImportWindow = Window & { importGate?: ImportGate; importConfirms?: string[] };
+type ImportWindow = Window & { importGate?: ImportGate; importConfirms?: string[]; acceptImport?: boolean };
 type GateKind = 'file' | 'fetch' | 'response' | 'digest' | 'matching';
 const original = sample.replace('一个词', '待保留异步导入原项目').replace(/\n/g, '\r\n');
 const next = sample.replace('一个词', '明确重试后的新项目');
@@ -151,7 +151,11 @@ test.beforeEach(async ({ page }) => {
   page.on('console', message => { if (message.text().includes('update listener:')) failures.push(message.text()); });
   await page.addInitScript(() => {
     (window as ImportWindow).importConfirms = [];
-    window.confirm = message => { (window as ImportWindow).importConfirms!.push(message ?? ''); return true; };
+    window.confirm = message => {
+      const state = window as ImportWindow;
+      state.importConfirms!.push(message ?? '');
+      return state.acceptImport ?? true;
+    };
   });
   await page.goto('/'); await ready(page);
 });
@@ -184,6 +188,49 @@ test(`late source composition during demo ${stage} preserves the current project
   await page.getByRole('button', { name: '载入示例 EPUB ↗', exact: true }).click();
   await replaced(page, editor, paths.one); expect(requests).toBe(2);
 });
+
+for (const mode of ['selected EPUB', 'demo EPUB'] as const) {
+  test(`validates ${mode} before asking to replace a modified project`, async ({ page }) => {
+    await importXhtml(page, original, 'keep-before-import.xhtml', true);
+    await source(page).focus();
+    await page.keyboard.press('ControlOrMeta+End');
+    await page.keyboard.insertText(' ');
+    await expect(history(page, '撤销')).toHaveText('1');
+    await ready(page);
+    await save(page);
+    const before = await snapshot(page), editor = (await source(page).elementHandle())!;
+    const selected = mode === 'selected EPUB';
+    let bytes = Buffer.from(await createFixture(selected
+      ? { [paths.one]: new Uint8Array([0xff]) }
+      : { 'META-INF/container.xml': '<unclosed>' }));
+    await page.route('**/demo.epub', route => route.fulfill({ contentType: 'application/epub+zip', body: bytes }));
+    const attempt = () => selected
+      ? page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'preflight.epub', mimeType: 'application/epub+zip', buffer: bytes })
+      : page.getByRole('button', { name: '载入示例 EPUB ↗', exact: true }).click();
+
+    await attempt();
+    await expect(page.locator('.workspace-footer').getByRole('status')).toContainText(selected
+      ? `EPUB 文件 ${paths.one} 不是有效的 UTF-8。` : 'EPUB 无法解析 META-INF/container.xml');
+    expect(await confirmations(page)).toEqual([]);
+    expect(await snapshot(page)).toEqual(before);
+    expect(await editor.evaluate(node => node.isConnected)).toBe(true);
+
+    bytes = Buffer.from(await createFixture());
+    await page.evaluate(() => { (window as ImportWindow).acceptImport = false; });
+    await attempt();
+    await expect.poll(() => confirmations(page)).toHaveLength(1);
+    await expect(page.locator('.prototype-label')).toHaveText('阶段 C · 本地草稿');
+    expect((await confirmations(page))[0]).toContain('是否切换项目');
+    expect(await snapshot(page)).toEqual(before);
+    expect(await editor.evaluate(node => node.isConnected)).toBe(true);
+    expect(await backup(page)).toEqual(marked(original + ' '));
+
+    await page.evaluate(() => { (window as ImportWindow).acceptImport = true; });
+    await attempt();
+    await replaced(page, editor, paths.one);
+    expect(await confirmations(page)).toHaveLength(2);
+  });
+}
 
 for (const { button, label } of [
   { button: '全书搜索', label: '搜索内容' },

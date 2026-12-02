@@ -120,6 +120,8 @@
 
 - 导入无加密、可重排版式的 EPUB 3，从容器定位 OPF，按照 spine 顺序列出章节。源码、阅读文字、搜索、大纲或书籍目录正在组字时，打开文件和载入示例会暂停。导入完成时仍在组字，也会保留当前项目和输入。组字结束后可重新打开文件。见 [导入组字保护验收](EPUB-IMPORT-FEEDBACK-ACCEPTANCE.md#第一百五十轮-保护导入期间的查询组字)。
 
+- 打开 EPUB 或载入示例时，先进行 EPUB 导入校验和首章 UTF-8 读取。校验失败直接显示原因。通过后才检查当前草稿并按需要询问是否切换项目。见 [导入确认时序验收](EPUB-IMPORT-FEEDBACK-ACCEPTANCE.md#第一百五十七轮-校验-epub-后再询问切换)。
+
 - 容器或 OPF 的 UTF-8、XML 错误会显示出错的书内路径。XML 解析器提供的位置和原因会随错误显示。导入反馈分别提示容器缺少或重复包入口、OPF 根节点或版本字段错误、EPUB 2 及其他不支持的版本。见 [EPUB 导入反馈验收](EPUB-IMPORT-FEEDBACK-ACCEPTANCE.md)。
 
 - 容器的 OPF 入口报错会区分缺少 `media-type` 或 `full-path`、类型错误、路径或编码无效及目标包文件缺失。能确定目标路径时会显示具体的书内文件。见 [OPF 入口验收](EPUB-IMPORT-FEEDBACK-ACCEPTANCE.md#第一百五十六轮-定位容器指向的-opf-错误)。

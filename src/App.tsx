@@ -690,6 +690,9 @@ export default function App() {
     return !(dirty || edit) || window.confirm('当前修改与未提交文字已保留在本机草稿，可稍后恢复。是否切换项目？');
   }
 
+  const latestPrepareReplace = useRef(prepareReplace);
+  useLayoutEffect(() => { latestPrepareReplace.current = prepareReplace; });
+
   function replaceDocument(value: string, name: string, origin: DraftOrigin | null = null, candidate: OriginCandidate | null = null) {
     const nextSession = origin ? newDraftSession(origin) : null;
     previewGeneration.current++;
@@ -710,12 +713,18 @@ export default function App() {
     setSourceRestore(null);
   }
 
-  function activateBook(project: BookProject, origin: DraftOrigin | null = null, candidate: OriginCandidate | null = null) {
+  async function importAndActivateBook(bytes: Uint8Array, name: string) {
+    const project = await importEpub(bytes, name);
     const path = project.spine[0].path;
-    // Read before replacing the current work, so an unsupported encoding cannot discard it.
     const text = bookText(project, path);
-    replaceDocument(text, path, origin, candidate);
+    // A draft can finish saving while the incoming book is being checked.
+    if (!await latestPrepareReplace.current()) return;
+    const candidate: OriginCandidate = { bytes, kind: 'epub', filename: name, title: project.title };
+    const attached = await attachOrigin(candidate);
+    if (!attached || attached.restored || !projectReplacementAllowed()) return;
+    replaceDocument(text, path, attached.origin, candidate);
     setBook(project); setLastChapter(path);
+    setIdentityError(attached.failure);
     setNotice(`已导入《${project.title}》，共 ${project.spine.length} 个阅读顺序条目。`);
   }
 
@@ -925,14 +934,9 @@ export default function App() {
     if (busy || !projectReplacementAllowed()) return;
     setBusy(true);
     try {
-      if (!await prepareReplace()) return;
       if (file.size > 64 * 1024 * 1024) throw new Error('EPUB 超过 64 MiB 的压缩包限制。');
       const bytes = new Uint8Array(await file.arrayBuffer());
-      const project = await importEpub(bytes, file.name);
-      const candidate: OriginCandidate = { bytes, kind: 'epub', filename: file.name, title: project.title };
-      const attached = await attachOrigin(candidate);
-      if (!attached || attached.restored || !projectReplacementAllowed()) return;
-      activateBook(project, attached.origin, candidate); setIdentityError(attached.failure);
+      await importAndActivateBook(bytes, file.name);
     } catch (failure) { setNotice(failure instanceof Error ? failure.message : 'EPUB 导入失败，原文档未修改。'); }
     finally { setBusy(false); }
   }
@@ -941,15 +945,10 @@ export default function App() {
     if (busy || !projectReplacementAllowed()) return;
     setBusy(true);
     try {
-      if (!await prepareReplace()) return;
       const response = await fetch(comprehensive ? '/latest-test.epub' : '/demo.epub');
       if (!response.ok) throw new Error('无法读取示例 EPUB。');
       const bytes = new Uint8Array(await response.arrayBuffer());
-      const project = await importEpub(bytes, comprehensive ? '最新版本综合测试.epub' : '页间示例.epub');
-      const candidate: OriginCandidate = { bytes, kind: 'epub', filename: project.filename, title: project.title };
-      const attached = await attachOrigin(candidate);
-      if (!attached || attached.restored || !projectReplacementAllowed()) return;
-      activateBook(project, attached.origin, candidate); setIdentityError(attached.failure);
+      await importAndActivateBook(bytes, comprehensive ? '最新版本综合测试.epub' : '页间示例.epub');
     } catch (failure) { setNotice(failure instanceof Error ? failure.message : '示例读取失败。'); }
     finally { setBusy(false); }
   }

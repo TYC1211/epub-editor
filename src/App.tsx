@@ -690,6 +690,7 @@ export default function App() {
     return !(dirty || edit) || window.confirm('当前修改与未提交文字已保留在本机草稿，可稍后恢复。是否切换项目？');
   }
 
+  // The draft can finish saving while an incoming file is being checked.
   const latestPrepareReplace = useRef(prepareReplace);
   useLayoutEffect(() => { latestPrepareReplace.current = prepareReplace; });
 
@@ -717,7 +718,6 @@ export default function App() {
     const project = await importEpub(bytes, name);
     const path = project.spine[0].path;
     const text = bookText(project, path);
-    // A draft can finish saving while the incoming book is being checked.
     if (!await latestPrepareReplace.current()) return;
     const candidate: OriginCandidate = { bytes, kind: 'epub', filename: name, title: project.title };
     const attached = await attachOrigin(candidate);
@@ -964,13 +964,15 @@ export default function App() {
     if (busy || !projectReplacementAllowed()) return;
     setBusy(true);
     try {
-      if (!await prepareReplace()) return;
       if (file.size > MAX_SOURCE_LENGTH * 4) throw new Error('文件超过原型的单章大小限制。');
       const bytes = new Uint8Array(await file.arrayBuffer());
-      const value = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+      let value: string;
+      try { value = new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
+      catch (cause) { throw new Error(`XHTML 文件 ${file.name} 不是有效的 UTF-8。`, { cause }); }
       if (value.length > MAX_SOURCE_LENGTH) throw new Error('文件超过 100 万字符的限制。');
       const declaredEncoding = value.match(/^\s*<\?xml[^?]*encoding\s*=\s*["']([^"']+)/i)?.[1];
       if (declaredEncoding && !/^utf-?8$/i.test(declaredEncoding)) throw new Error('原型仅支持 UTF-8 编码的 XHTML 文件。');
+      if (!await latestPrepareReplace.current()) return;
       const candidate: OriginCandidate = { bytes, kind: 'xhtml', filename: file.name, title: file.name };
       const attached = await attachOrigin(candidate);
       if (!attached || attached.restored || !projectReplacementAllowed()) return;

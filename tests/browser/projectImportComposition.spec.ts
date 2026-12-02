@@ -1,6 +1,7 @@
 import { expect, test, type ElementHandle, type Locator, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { sample } from '../../src/sample';
+import { MAX_SOURCE_LENGTH } from '../../src/core/xhtml';
 import { createFixture, paths } from '../fixtures/book';
 import { captureRenderWarnings } from './renderWarnings';
 
@@ -231,6 +232,59 @@ for (const mode of ['selected EPUB', 'demo EPUB'] as const) {
     expect(await confirmations(page)).toHaveLength(2);
   });
 }
+
+test('validates standalone XHTML before asking to replace a modified project', async ({ page }) => {
+  await importXhtml(page, original, 'keep-before-xhtml.xhtml', true);
+  await source(page).focus();
+  await page.keyboard.press('ControlOrMeta+End');
+  await page.keyboard.insertText(' ');
+  await expect(history(page, '撤销')).toHaveText('1');
+  await ready(page);
+  await save(page);
+  const before = await snapshot(page), editor = (await source(page).elementHandle())!;
+  const upload = (name: string, buffer: Buffer) => page.getByLabel('选择 XHTML 文件')
+    .setInputFiles({ name, mimeType: 'application/xhtml+xml', buffer });
+  const status = page.locator('.workspace-footer').getByRole('status');
+  for (const { name, buffer, message } of [
+    { name: 'invalid-bytes.xhtml', buffer: Buffer.from([0xff]), message: '不是有效的 UTF-8' },
+    { name: 'invalid-declaration.xhtml', buffer: Buffer.from(next.replace('UTF-8', 'GBK')), message: '仅支持 UTF-8 编码的 XHTML' },
+    { name: 'long-source.xhtml', buffer: Buffer.alloc(MAX_SOURCE_LENGTH + 1, 'x'), message: '超过 100 万字符' },
+    { name: 'large-file.xhtml', buffer: Buffer.alloc(MAX_SOURCE_LENGTH * 4 + 1, 'x'), message: '超过原型的单章大小限制' },
+  ]) {
+    await upload(name, buffer);
+    await expect(page.getByRole('button', { name: '打开 XHTML', exact: true })).toBeEnabled();
+    expect(await confirmations(page)).toEqual([]);
+    await expect(status).toContainText(message);
+    expect(await snapshot(page)).toEqual(before);
+    expect(await editor.evaluate(node => node.isConnected)).toBe(true);
+  }
+
+  await page.evaluate(() => { (window as ImportWindow).acceptImport = false; });
+  await upload('valid-candidate.xhtml', Buffer.from(next));
+  await expect.poll(() => confirmations(page)).toHaveLength(1);
+  await expect(page.getByRole('button', { name: '打开 XHTML', exact: true })).toBeEnabled();
+  expect((await confirmations(page))[0]).toContain('是否切换项目');
+  expect(await snapshot(page)).toEqual(before);
+  expect(await editor.evaluate(node => node.isConnected)).toBe(true);
+
+  await page.evaluate(() => { (window as ImportWindow).acceptImport = true; });
+  await upload('valid-candidate.xhtml', Buffer.from(next));
+  await replaced(page, editor, 'valid-candidate.xhtml');
+  expect(await confirmations(page)).toHaveLength(2);
+  expect(await backup(page)).toEqual(Buffer.from(next));
+});
+
+test('opens decodable XHTML with invalid markup for source repair', async ({ page }) => {
+  const broken = next.replace('</html>', '');
+  await page.getByLabel('选择 XHTML 文件').setInputFiles({ name: 'repairable.xhtml', mimeType: 'application/xhtml+xml', buffer: Buffer.from(broken) });
+  await expect(page.locator('.breadcrumbs strong')).toHaveText('repairable.xhtml');
+  await expect(page.getByText('源码暂时无法解析', { exact: true })).toBeVisible();
+  await source(page).click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.insertText(next);
+  await ready(page);
+  await expect(reading(page).getByText('明确重试后的新项目', { exact: false })).toBeVisible();
+});
 
 for (const { button, label } of [
   { button: '全书搜索', label: '搜索内容' },

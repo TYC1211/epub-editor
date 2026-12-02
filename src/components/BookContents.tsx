@@ -147,8 +147,11 @@ export default function BookContents({ report: originalReport, activePath, disab
   }
 
   function stepPage(delta: -1 | 1, focusFirstEntry = false): boolean {
-    const next = page + delta;
-    if (actionsDisabled || filterComposing.current || next < 0 || next > lastPage) return false;
+    return changePage(page + delta, focusFirstEntry);
+  }
+
+  function changePage(next: number, focusFirstEntry = false): boolean {
+    if (actionsDisabled || filterComposing.current || next === page || next < 0 || next > lastPage) return false;
     pendingReveal.current = focusFirstEntry ? { report, path: activePath, page: next, target: 'firstEntry' } : null;
     setView({ needle, page: next });
     return true;
@@ -230,6 +233,10 @@ export default function BookContents({ report: originalReport, activePath, disab
         <button disabled={actionsDisabled} aria-disabled={page === 0} tabIndex={page === 0 ? -1 : undefined} onClick={() => stepPage(-1)}>上一页</button>
         <button disabled={actionsDisabled} aria-disabled={page === lastPage} tabIndex={page === lastPage ? -1 : undefined} onClick={() => stepPage(1)}>下一页</button>
       </>}
+      {lastPage >= 2 && <select aria-label="跳到书籍目录页" value={page} disabled={actionsDisabled}
+        onChange={event => { if (canLocate()) changePage(event.currentTarget.selectedIndex); }}>
+        {Array.from({ length: lastPage + 1 }, (_, index) => <option key={index} value={index}>第 {index + 1} 页</option>)}
+      </select>}
       <button disabled={actionsDisabled || locateIndex === undefined}
         aria-describedby={currentPageHintId}
         title={locateIndex === undefined ? '当前章节不在书籍目录中' : undefined}

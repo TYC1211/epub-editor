@@ -259,6 +259,7 @@ for (const layout of ['desktop sidebar', 'narrow dialog']) {
     const before = await sourceSelection.textContent();
 
     await filter.fill('检索');
+    await expect(contents.getByRole('combobox', { name: '跳到书籍目录页' })).toHaveCount(0);
     await filter.press('ArrowDown');
     await page.keyboard.press('ArrowDown');
     await expect(second).toBeFocused();
@@ -314,6 +315,69 @@ for (const layout of ['desktop sidebar', 'narrow dialog']) {
     await page.keyboard.press('Enter');
     await expect(chapter).toHaveText(paths.two);
     await expect(page.frameLocator('iframe[title="阅读预览"]').locator('#second')).toHaveAttribute('data-selected', 'true');
+  });
+
+  test(`directory page picker jumps directly and preserves the current query (${layout})`, async ({ page }) => {
+    const narrow = layout === 'narrow dialog';
+    if (narrow) await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    await page.getByLabel('选择 EPUB 文件').setInputFiles({
+      name: 'directory-page-picker.epub', mimeType: 'application/epub+zip', buffer: Buffer.from(await createFixture({ [paths.nav]: missingPageToc })),
+    });
+    const chapter = page.locator('.breadcrumbs strong');
+    await expect(chapter).toHaveText(paths.one);
+    const opener = page.getByRole('button', { name: '书籍目录', exact: true });
+    const dialog = page.getByRole('dialog', { name: '书籍目录', exact: true });
+    if (narrow) await opener.click();
+    const contents = (narrow ? dialog : page.locator('.sidebar')).getByRole('navigation', { name: '书籍目录', exact: true });
+    const filter = contents.getByRole('textbox', { name: '筛选书籍目录标题', exact: true });
+    const picker = contents.getByRole('combobox', { name: '跳到书籍目录页' });
+    const sourceSelection = page.getByLabel('源码选区统计', { exact: true });
+    const before = await sourceSelection.textContent();
+    await filter.fill('检索');
+    await expect(picker.locator('option')).toHaveText(['第 1 页', '第 2 页', '第 3 页']);
+    await expect(picker).toHaveValue('0');
+    await picker.focus();
+    await picker.selectOption({ label: '第 3 页' });
+    await expect(contents.getByText('第 1001–1001 项，共 1001 项', { exact: true })).toBeVisible();
+    await expect(picker).toBeFocused();
+    await expect(filter).toHaveValue('检索');
+    await expect(chapter).toHaveText(paths.one);
+    await expect(sourceSelection).toHaveText(before!);
+
+    await picker.evaluate(element => {
+      const input = element.closest('nav')!.querySelector('input')!;
+      input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+      (element as HTMLSelectElement).selectedIndex = 1;
+      element.dispatchEvent(new Event('change', { bubbles: true }));
+      input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+    });
+    await expect(picker).toHaveValue('2');
+    await expect(picker).toBeFocused();
+    await expect(contents.getByText('第 1001–1001 项，共 1001 项', { exact: true })).toBeVisible();
+
+    if (narrow) {
+      await dialog.getByRole('button', { name: '关闭目录', exact: true }).click();
+      await opener.click();
+      await expect(picker).toHaveValue('2');
+    } else {
+      await opener.click();
+      const dialogPicker = dialog.getByRole('combobox', { name: '跳到书籍目录页' });
+      await expect(dialogPicker).toHaveValue('0');
+      await dialogPicker.selectOption('1');
+      await expect(dialogPicker).toHaveValue('1');
+      await dialog.getByRole('button', { name: '关闭目录', exact: true }).click();
+      await expect(picker).toHaveValue('2');
+    }
+
+    await picker.selectOption({ label: '第 2 页' });
+    await expect(contents.getByText('第 501–1000 项，共 1001 项', { exact: true })).toBeVisible();
+    await expect(contents.getByText('检索 缺失 1（链接不可用）', { exact: true })).toBeVisible();
+    await filter.fill('前段');
+    await expect(picker).toHaveCount(0);
+    await filter.fill('检索');
+    await expect(picker).toHaveValue('0');
+    await expect(contents.getByText('第 1–500 项，共 1001 项', { exact: true })).toBeVisible();
   });
 
   test(`directory keyboard continues from a page with no openable links (${layout})`, async ({ page }) => {

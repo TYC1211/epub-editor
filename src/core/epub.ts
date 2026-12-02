@@ -5,13 +5,12 @@ import { descendants, parseXml, type XmlElement } from './xml';
 import { parseChapter } from './xhtml';
 import { checkCssReferences, checkCssTextReferences, stylesheetRelation } from './resources';
 import { bookText, type BookProject, type BookIssue } from './project';
-import { encodeSourceUtf8 } from './sourceEncoding';
+import { decodeBookUtf8, encodeSourceUtf8 } from './sourceEncoding';
 export { bookText, updateBookText } from './project';
 export type { BookProject, BookIssue } from './project';
 
 const OPF = 'http://www.idpf.org/2007/opf';
 const CONTAINER = 'urn:oasis:names:tc:opendocument:xmlns:container';
-const decoder = new TextDecoder('utf-8', { fatal: true });
 
 function child(root: XmlElement, name: string, namespace: string): XmlElement {
   const node = root.children.find(node => node.name === name && node.namespace === namespace);
@@ -24,8 +23,7 @@ export async function importEpub(bytes: Uint8Array, filename: string): Promise<B
   const raw = (path: string) => {
     const entry = originalEntries.get(path);
     if (!entry) throw new Error(`EPUB 缺少 ${path}`);
-    try { return decoder.decode(entry); }
-    catch (cause) { throw new Error(`EPUB 文件 ${path} 不是有效的 UTF-8。`, { cause }); }
+    return decodeBookUtf8(entry, path);
   };
   const readXml = (path: string) => {
     const source = raw(path);

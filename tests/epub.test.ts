@@ -163,6 +163,14 @@ describe('EPUB project and round trip', () => {
     await expect(importEpub(bytes, 'bad-metadata.epub')).rejects.toThrow(`EPUB 无法解析 ${path}：1:10: unclosed tag: unclosed`);
   });
 
+  it.each([paths.one, paths.two, paths.css])('reports the book path when reading or comparing invalid UTF-8 in %s', async path => {
+    const book = await importEpub(await createFixture({ [path]: new Uint8Array([0xff]) }), 'bad-book-text.epub');
+    const message = `EPUB 文件 ${path} 不是有效的 UTF-8。`;
+    expect(() => bookText(book, path)).toThrow(message);
+    expect(() => updateBookText(book, path, '可用的新文字')).toThrow(message);
+    expect(book.changes.size).toBe(0);
+  });
+
   it.each([
     ['<container xmlns="urn:example:container"/>', '根节点必须是容器命名空间下的 container'],
     ['<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles/></container>', '缺少 rootfile 节点'],

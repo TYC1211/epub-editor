@@ -146,6 +146,42 @@ test('distinguishes an EPUB 2 package from a missing EPUB container rootfile', a
   await expect(frame(page).getByText('第一章的原始文字。', { exact: true })).toBeVisible();
 });
 
+test('reports the invalid EPUB opening chapter path and retains the previous editor', async ({ page }) => {
+  await importBook(page);
+  await replaceSource(page, chapterOne.replace('第一章的原始文字。', '可重做的修改。'));
+  await expect(frame(page).getByText('可重做的修改。', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '撤销', exact: true }).click();
+  await expect(frame(page).getByText('第一章的原始文字。', { exact: true })).toBeVisible();
+  const redo = page.getByRole('button', { name: '重做', exact: true });
+  const editor = (await content(page).elementHandle())!;
+  await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'invalid-first-chapter.epub', mimeType: 'application/epub+zip',
+    buffer: Buffer.from(await createFixture({ [paths.one]: new Uint8Array([0xff]) })) });
+  await expect(page.locator('.workspace-footer').getByRole('status')).toContainText(`EPUB 文件 ${paths.one} 不是有效的 UTF-8。`);
+  expect(await editor.evaluate(node => node.isConnected)).toBe(true);
+  await expect(page.getByLabel('选择书内文件')).toHaveValue(paths.one);
+  await expect(redo).toBeEnabled();
+  await redo.click();
+  await expect(frame(page).getByText('可重做的修改。', { exact: true })).toBeVisible();
+});
+
+test('reports invalid EPUB later chapter and stylesheet paths without switching files', async ({ page }) => {
+  const invalidText = new Uint8Array([0xff]);
+  await importBook(page, await createFixture({
+    [paths.one]: chapterOne.replace(/<link[^>]+\/>/, ''),
+    [paths.two]: invalidText,
+    [paths.css]: invalidText,
+  }));
+  const editor = (await content(page).elementHandle())!;
+  const status = page.locator('.workspace-footer').getByRole('status');
+  for (const path of [paths.two, paths.css]) {
+    await selectFile(page, path);
+    await expect(status).toContainText(`EPUB 文件 ${path} 不是有效的 UTF-8。`);
+    await expect(page.getByLabel('选择书内文件')).toHaveValue(paths.one);
+    expect(await editor.evaluate(node => node.isConnected)).toBe(true);
+    await expect(frame(page).getByText('第一章的原始文字。', { exact: true })).toBeVisible();
+  }
+});
+
 test('mobile chapter selector works and uncommitted edits prevent switching', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await importBook(page);

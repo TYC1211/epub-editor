@@ -18,4 +18,10 @@
 
 Chromium 基线放行延迟的示例响应后，仍在搜索框组字的项目从 `keep-async.xhtml` 被换成 EPUB 首章。正式包在三种浏览器中核对了搜索和大纲的晚到响应、目录组字同任务拦截、候选文字和焦点、源码字节、撤销与重做计数，以及显式重试。生产构建、37 项相关单元通过。Chromium、Firefox、WebKit 各通过 20 项浏览器专项，共 60 项，用时 30.1 秒，包含项目替换和前两轮导入反馈回归。见 [异步导入用例](../tests/browser/projectImportComposition.spec.ts)和[第一百四十九轮提交](https://github.com/TYC1211/epub-editor/commit/3a91964dde7cc0f76c73a80268ea6eebb55e18d9)。
 
+## 第一百五十一轮 提示正文和样式表的编码错误
+
+2026-12-02。EPUB 元数据、章节和样式表共享带书内路径的严格 UTF-8 解码。首章在启用新项目之前读取。后续文件打开时按需读取。已有内存修改优先供读取，更新修改记录时仍与原始字节解码后的源码比较。
+
+旧版三项核心用例和 Chromium 首章用例复现通用解码错误。生产构建与 53 项相关单元通过。Chromium、Firefox、WebKit 各通过 9 项浏览器专项，共 27 项，用时 16.6 秒，核对首章失败后原编辑器及重做、后续 XHTML 与 CSS 切换失败后保留原文件，以及合法 BOM 源码、草稿和导出字节。见 [核心用例](../tests/epub.test.ts)、[浏览器用例](../tests/browser/epub.spec.ts)和[第一百五十轮提交](https://github.com/TYC1211/epub-editor/commit/05b1376ee6ea9dce6a737d8b46dbb1eaa5859dec)。
+
 上述各轮按改动范围验证。真实书籍、独立阅读器和真实中文输入法仍待人工验收。

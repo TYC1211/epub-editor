@@ -1,3 +1,5 @@
+import { decodeBookUtf8 } from './sourceEncoding';
+
 export interface ManifestItem { id: string; path: string; mediaType: string; properties: string[] }
 export interface SpineItem extends ManifestItem { linear: boolean }
 export interface BookProject {
@@ -12,13 +14,12 @@ export interface BookProject {
 }
 export interface BookIssue { level: 'error' | 'warning'; path: string; message: string }
 
-const decoder = new TextDecoder('utf-8', { fatal: true });
 export function bookText(book: BookProject, path: string): string {
   const changed = book.changes.get(path);
   if (changed !== undefined) return changed;
   const bytes = book.originalEntries.get(path);
   if (!bytes) throw new Error(`资源不存在：${path}`);
-  return decoder.decode(bytes);
+  return decodeBookUtf8(bytes, path);
 }
 
 export function updateBookText(book: BookProject, path: string, text: string): BookProject {
@@ -28,7 +29,7 @@ export function updateBookText(book: BookProject, path: string, text: string): B
   const original = book.originalEntries.get(path);
   if (!original) throw new Error('第一版不允许新增或移动书内文件。');
   const changes = new Map(book.changes);
-  if (decoder.decode(original) === text) changes.delete(path);
+  if (decodeBookUtf8(original, path) === text) changes.delete(path);
   else changes.set(path, text);
   return { ...book, changes };
 }

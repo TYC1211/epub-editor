@@ -1,6 +1,6 @@
 import JSZip from 'jszip';
 import { inspectZip, readZip, ZipCompressionRatioError } from './zip';
-import { resolveBookReference } from './paths';
+import { resolveBookReference, type BookReference } from './paths';
 import { descendants, parseXml, type XmlElement } from './xml';
 import { parseChapter } from './xhtml';
 import { checkCssReferences, checkCssTextReferences, stylesheetRelation } from './resources';
@@ -63,12 +63,21 @@ export async function importEpub(bytes: Uint8Array, filename: string): Promise<B
   if (metadata.children.some(node => node.attributes.property === 'rendition:layout' && node.text.trim() === 'pre-paginated')) {
     throw new Error('暂不支持固定版式 EPUB。');
   }
-  const manifest = child(opf, 'manifest', OPF).children.filter(node => node.name === 'item' && node.namespace === OPF).map(node => {
-    const ref = resolveBookReference(packagePath, node.attributes.href ?? '');
-    if (!ref || ref.fragment || !node.attributes.href || !node.attributes.id || !node.attributes['media-type']) {
-      throw new Error('manifest 含不支持的远程资源或不完整条目。');
+  const manifest = child(opf, 'manifest', OPF).children.filter(node => node.name === 'item' && node.namespace === OPF).map((node, index) => {
+    const position = `EPUB 包文件 ${packagePath} 的 manifest 第 ${index + 1} 项`;
+    const { id, href, 'media-type': mediaType } = node.attributes;
+    if (!id) throw new Error(`${position}缺少 id。`);
+    if (!href) throw new Error(`${position}缺少 href。`);
+    if (!mediaType) throw new Error(`${position}缺少 media-type。`);
+    let ref: BookReference | null;
+    try { ref = resolveBookReference(packagePath, href); }
+    catch (cause) {
+      const detail = cause instanceof Error ? cause.message : '';
+      throw new Error(`${position}的 href 路径或编码无效。${detail}`, { cause });
     }
-    return { id: node.attributes.id, path: ref.path, mediaType: node.attributes['media-type'],
+    if (!ref) throw new Error(`${position}的 href 指向书外资源。`);
+    if (ref.fragment) throw new Error(`${position}的 href 含有不支持的片段。`);
+    return { id, path: ref.path, mediaType,
       properties: (node.attributes.properties ?? '').split(/\s+/).filter(Boolean) };
   });
   if (new Set(manifest.map(item => item.id)).size !== manifest.length || new Set(manifest.map(item => item.path)).size !== manifest.length) {

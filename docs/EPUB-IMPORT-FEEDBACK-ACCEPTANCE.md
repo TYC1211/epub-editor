@@ -30,4 +30,10 @@ Chromium 基线放行延迟的示例响应后，仍在搜索框组字的项目�
 
 五项核心基线和 Chromium 浏览器用例复现了原提示缺少原因区分或位置。生产构建与 44 项相关单元通过。Chromium、Firefox、WebKit 各通过 7 项浏览器专项，共 21 项，用时 12.7 秒，核对导入失败后旧书仍可切章、正常导入导出、非主线章节及相关失败流程。见 [核心用例](../tests/epub.test.ts)、[浏览器用例](../tests/browser/epub.spec.ts)和[第一百五十一轮提交](https://github.com/TYC1211/epub-editor/commit/7511eb859d6f869f893850dd2c499b53bf287b1c)。
 
+## 第一百五十三轮 定位无效资源清单条目
+
+2026-12-02。资源清单报错包含 OPF 路径和从 1 开始的条目序号。先检查必填属性 `id`、`href`、`media-type`，再检查书外资源、路径或编码和非空片段。路径解析器的具体原因随诊断保留。
+
+六项核心基线复现原错误缺少清单位置或原因。生产构建、50 项相关单元通过。Chromium、Firefox、WebKit 各通过 5 项浏览器专项，共 15 项，用时 9.2 秒，覆盖缺少属性、路径编码、保留旧书和正常导入导出。见 [核心用例](../tests/epub.test.ts)、[浏览器用例](../tests/browser/epub.spec.ts)和[第一百五十二轮提交](https://github.com/TYC1211/epub-editor/commit/28f80aeb8b7bff8a68398949fa8d3dd25e647ae4)。
+
 上述各轮按改动范围验证。真实书籍、独立阅读器和真实中文输入法仍待人工验收。

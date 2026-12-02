@@ -166,6 +166,20 @@ describe('EPUB project and round trip', () => {
     await expect(importEpub(bytes, 'invalid-reading-order.epub')).rejects.toThrow(`EPUB 包文件 OPS/book.opf 的阅读顺序第 2 项${detail}`);
   });
 
+  it.each([
+    ['<item href="Images/pixel.png" media-type="image/png"/>', '缺少 id。'],
+    ['<item id="img" media-type="image/png"/>', '缺少 href。'],
+    ['<item id="img" href="Images/pixel.png"/>', '缺少 media-type。'],
+    ['<item id="img" href="https://example.com/pixel.png" media-type="image/png"/>', '的 href 指向书外资源。'],
+    ['<item id="img" href="Images/%zz.png" media-type="image/png"/>', '的 href 路径或编码无效。'],
+    ['<item id="img" href="Images/pixel.png#part" media-type="image/png"/>', '的 href 含有不支持的片段。'],
+  ])('identifies the invalid EPUB manifest entry: %s', async (replacement, detail) => {
+    const fixture = await JSZip.loadAsync(await createFixture());
+    const opf = await fixture.file('OPS/book.opf')!.async('string');
+    const bytes = await createFixture({ 'OPS/book.opf': opf.replace(/<item id="img"[^>]+\/>/, replacement) });
+    await expect(importEpub(bytes, 'invalid-manifest.epub')).rejects.toThrow(`EPUB 包文件 OPS/book.opf 的 manifest 第 6 项${detail}`);
+  });
+
   it.each(['META-INF/container.xml', 'OPS/book.opf'])('reports the metadata path when %s has invalid UTF-8', async path => {
     const bytes = await createFixture({ [path]: new Uint8Array([0xff]) });
     await expect(importEpub(bytes, 'bad-encoding.epub')).rejects.toThrow(`EPUB 文件 ${path} 不是有效的 UTF-8。`);

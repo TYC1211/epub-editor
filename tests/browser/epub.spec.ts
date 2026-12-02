@@ -165,6 +165,26 @@ test('reports the reading-order position and missing EPUB chapter file without r
   await expect(frame(page).getByText('第二章的原始文字。', { exact: true })).toBeVisible();
 });
 
+test('reports invalid EPUB manifest attributes and paths with the package position', async ({ page }) => {
+  await importBook(page);
+  const input = page.getByLabel('选择 EPUB 文件');
+  const status = page.locator('.workspace-footer').getByRole('status');
+  const fixture = await JSZip.loadAsync(await createFixture());
+  const opf = await fixture.file('OPS/book.opf')!.async('string');
+  const image = /<item id="img"[^>]+\/>/;
+  const position = 'EPUB 包文件 OPS/book.opf 的 manifest 第 6 项';
+  for (const [replacement, detail] of [
+    ['<item id="img" href="Images/pixel.png"/>', '缺少 media-type。'],
+    ['<item id="img" href="Images/%zz.png" media-type="image/png"/>', '的 href 路径或编码无效。'],
+  ]) {
+    await input.setInputFiles({ name: 'invalid-manifest.epub', mimeType: 'application/epub+zip',
+      buffer: Buffer.from(await createFixture({ 'OPS/book.opf': opf.replace(image, replacement) })) });
+    await expect(status).toContainText(position + detail);
+    await expect(page.getByLabel('选择书内文件')).toHaveValue(paths.one);
+    await expect(frame(page).getByText('第一章的原始文字。', { exact: true })).toBeVisible();
+  }
+});
+
 test('reports the invalid EPUB opening chapter path and retains the previous editor', async ({ page }) => {
   await importBook(page);
   await replaceSource(page, chapterOne.replace('第一章的原始文字。', '可重做的修改。'));

@@ -78,4 +78,10 @@ Chromium 基线的错误只有原因，缺少正在导入的文件名。初测�
 
 旧版 Chromium 三项基线复现了 XHTML 缺少顶部提示，以及 EPUB 失败后开始读取 XHTML 时仍显示旧错误。生产构建通过。Chromium、Firefox、WebKit 各通过 16 项浏览器专项，共 48 项，用时 22.9 秒。覆盖四种 XHTML 校验错误、两种跨格式重试方向、等待候选读取时清除旧错误、取消切换保留编辑状态、源码修复，以及 EPUB 桌面和模拟窄屏提示、示例失败与草稿恢复。见 [浏览器用例](../tests/browser/projectImportComposition.spec.ts)和[第一百五十九轮提交](https://github.com/TYC1211/epub-editor/commit/bfff60768e192ae2585cfd4aa93a7c29e96672b4)。
 
+## 第一百六十一轮 关闭导入失败提示
+
+2026-12-02。EPUB、示例和独立 XHTML 的顶部失败提示提供“关闭提示”按钮。关闭后状态区回到页脚，当前源码、预览与撤销／重做记录可继续使用。提示出现时保留焦点，主动关闭后焦点回到对应的文件打开按钮。示例回到“打开 EPUB”。忙碌、弹窗或组字时跳过焦点切换。
+
+旧版 Chromium 复现了失败提示缺少关闭操作。生产构建通过。三浏览器首轮专项 44 项通过、1 项失败，用时 23.8 秒。macOS WebKit 的键盘用例在普通 Tab 下跳过了原生按钮，改用 Option+Tab 后单项复测通过，用时 2.3 秒。复测沿用同一生产包。三浏览器共 45 项均有通过结果，覆盖按键关闭、重做后的源码备份字节、桌面和模拟窄屏鼠标关闭、示例重试、草稿恢复及分栏回归。见 [浏览器用例](../tests/browser/projectImportComposition.spec.ts)、[上一轮提交](https://github.com/TYC1211/epub-editor/commit/a43997ff137bcd261c844168bf833836acc5b2a1)和 [Apple 的 Safari 键盘快捷键说明](https://support.apple.com/guide/safari/keyboard-shortcuts-and-gestures-cpsh003/mac)。
+
 上述各轮按改动范围验证。真实书籍、独立阅读器和真实中文输入法仍待人工验收。

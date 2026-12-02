@@ -126,6 +126,8 @@
 
 - EPUB、示例或独立 XHTML 导入失败时，工作区顶部显示类型、文件名、原因和“当前项目已保留”。开始处理新的 EPUB、示例或 XHTML 时清除旧失败提示。有效文件取消切换后，状态区域回到页脚。见 [导入错误显示验收](EPUB-IMPORT-FEEDBACK-ACCEPTANCE.md#第一百六十轮-在工作区顶部显示-xhtml-导入错误)。
 
+- 可用鼠标或键盘选择“关闭提示”收起导入错误。当前源码、预览和撤销／重做记录保持可用。工作区可操作时，关闭后焦点回到对应的“打开 EPUB”或“打开 XHTML”按钮，示例也回到“打开 EPUB”。见 [关闭提示验收](EPUB-IMPORT-FEEDBACK-ACCEPTANCE.md#第一百六十一轮-关闭导入失败提示)。
+
 - 容器或 OPF 的 UTF-8、XML 错误会显示出错的书内路径。XML 解析器提供的位置和原因会随错误显示。导入反馈分别提示容器缺少或重复包入口、OPF 根节点或版本字段错误、EPUB 2 及其他不支持的版本。见 [EPUB 导入反馈验收](EPUB-IMPORT-FEEDBACK-ACCEPTANCE.md)。
 
 - 容器的 OPF 入口报错会区分缺少 `media-type` 或 `full-path`、类型错误、路径或编码无效及目标包文件缺失。能确定目标路径时会显示具体的书内文件。见 [OPF 入口验收](EPUB-IMPORT-FEEDBACK-ACCEPTANCE.md#第一百五十六轮-定位容器指向的-opf-错误)。

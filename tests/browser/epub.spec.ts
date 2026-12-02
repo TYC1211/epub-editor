@@ -203,6 +203,14 @@ for (const layout of ['desktop', 'narrow'] as const) {
     await expect(frame(page).getByText('第一章的原始文字。', { exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
+    const dismiss = page.getByRole('button', { name: '关闭提示', exact: true });
+    await expect(dismiss).toBeInViewport();
+    await dismiss.click();
+    await expect(dismiss).toHaveCount(0);
+    await expect(status).not.toContainText(badName);
+    await expect(page.getByRole('button', { name: '打开 EPUB', exact: true })).toBeFocused();
+    await expect(frame(page).getByText('第一章的原始文字。', { exact: true })).toBeVisible();
+
     await input.setInputFiles({ name: 'ok-retry.epub', mimeType: 'application/epub+zip',
       buffer: Buffer.from(await createFixture({ [paths.one]: chapterOne.replace('第一章的原始文字。', '重试后的内容。') })) });
     await expect(frame(page).getByText('重试后的内容。', { exact: true })).toBeVisible();

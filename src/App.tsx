@@ -156,6 +156,8 @@ export default function App() {
   const offeredRecovery = useRef(false);
   const observedDrafts = useRef(new Set<string>());
   const epubInput = useRef<HTMLInputElement>(null);
+  const epubOpenButton = useRef<HTMLButtonElement>(null);
+  const xhtmlOpenButton = useRef<HTMLButtonElement>(null);
   const sessions = useRef(new Map<string, EditorState>());
   const resources = useMemo(() => book ? createBookResources(book) : null, [book?.originalEntries]);
   useEffect(() => () => resources?.dispose(), [resources]);
@@ -938,6 +940,13 @@ export default function App() {
     return true;
   }
 
+  function dismissImportFailure(failure: ImportFailure) {
+    setNotice(current => current === failure ? '' : current);
+    if (modalOpen || !dialogOpeningAllowed()) return;
+    const button = failure.format === 'EPUB' ? epubOpenButton : xhtmlOpenButton;
+    button.current?.focus({ preventScroll: true });
+  }
+
   async function openEpub(file: File) {
     if (!beginImport()) return;
     try {
@@ -1028,8 +1037,8 @@ export default function App() {
         {book && <button disabled={dialogOpeningBlocked} onClick={() => openDialog('contents')}>书籍目录</button>}
         {book && <button disabled={dialogOpeningBlocked} onClick={() => openDialog('info')}>书籍信息</button>}
         <button disabled={dialogOpeningBlocked} onClick={() => openDialog('drafts')}>本地草稿</button>
-        <button disabled={dialogOpeningBlocked} onClick={() => openFilePicker(epubInput.current)}>打开 EPUB</button>
-        <button disabled={dialogOpeningBlocked} onClick={() => openFilePicker(fileInput.current)}>打开 XHTML</button>
+        <button ref={epubOpenButton} disabled={dialogOpeningBlocked} onClick={() => openFilePicker(epubInput.current)}>打开 EPUB</button>
+        <button ref={xhtmlOpenButton} disabled={dialogOpeningBlocked} onClick={() => openFilePicker(fileInput.current)}>打开 XHTML</button>
         <button className="primary" disabled={!synced || !!edit || busy} onClick={() => void download()}>{book ? '导出 EPUB' : '下载 XHTML'} <span aria-hidden="true">↓</span></button>
         <input ref={epubInput} type="file" accept=".epub" hidden aria-label="选择 EPUB 文件"
           onChange={event => { const file = event.target.files?.[0]; if (file) void openEpub(file); event.target.value = ''; }} />
@@ -1064,6 +1073,15 @@ export default function App() {
       </aside>
 
       <main className="main-workspace">
+        <footer className={importFailed ? 'workspace-footer import-failure' : 'workspace-footer'} tabIndex={importFailed ? 0 : undefined}>
+          <span role="status">{importFailed ? <>
+            <strong>{notice.format} 导入失败 <bdi>{notice.filename}</bdi></strong>
+            <span>{notice.reason}</span>
+            <span>当前项目已保留。</span>
+          </> : notice || '草稿仅保存在当前浏览器。请确认保存状态，并定期导出；恢复草稿不会恢复撤销历史。'}</span>
+          {importFailed ? <button type="button" onClick={() => dismissImportFailure(notice)}>关闭提示</button>
+            : <span className="footer-version">LOCAL / 0.3</span>}
+        </footer>
         {searchOpen && <SearchPanel files={searchableFiles} focusKey={searchFocusKey} disabled={busy || composing || readingComposing || !!edit || modalOpen}
           onComposition={updateSearchComposition} onLocate={locateSearchHit} onClose={closeSearch} />}
         <div className="document-bar">
@@ -1231,14 +1249,6 @@ export default function App() {
             </div>}
           </section>
         </ResizableSplit>
-        <footer className={importFailed ? 'workspace-footer import-failure' : 'workspace-footer'} tabIndex={importFailed ? 0 : undefined}>
-          <span role="status">{importFailed ? <>
-            <strong>{notice.format} 导入失败 <bdi>{notice.filename}</bdi></strong>
-            <span>{notice.reason}</span>
-            <span>当前项目已保留。</span>
-          </> : notice || '草稿仅保存在当前浏览器。请确认保存状态，并定期导出；恢复草稿不会恢复撤销历史。'}</span>
-          {!importFailed && <span className="footer-version">LOCAL / 0.3</span>}
-        </footer>
       </main>
     </div>
     {contents && <ContentsDialog key={bookFileListKey} open={contentsOpen} onClose={() => setContentsOpen(false)} canClose={() => !contentsComposingNow.current.size}

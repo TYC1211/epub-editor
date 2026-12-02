@@ -329,6 +329,35 @@ test('opens decodable XHTML with invalid markup for source repair', async ({ pag
   await expect(reading(page).getByText('明确重试后的新项目', { exact: false })).toBeVisible();
 });
 
+test('dismisses an XHTML import failure from the keyboard and retains redo', async ({ page, browserName }) => {
+  await currentWithRedo(page);
+  const before = await snapshot(page), editor = (await source(page).elementHandle())!;
+  const footer = page.locator('.workspace-footer');
+  const status = footer.getByRole('status');
+  const dismiss = footer.getByRole('button', { name: '关闭提示', exact: true });
+  await page.getByLabel('选择 XHTML 文件').setInputFiles({ name: 'cannot-read.xhtml', mimeType: 'application/xhtml+xml', buffer: Buffer.from([0xff]) });
+  await expect(status).toContainText('XHTML 导入失败 cannot-read.xhtml');
+  await expect(source(page)).toBeFocused();
+  await expect(dismiss).toBeVisible();
+
+  await page.getByRole('button', { name: '重新载入 XHTML 示例 ↗', exact: true }).focus();
+  await page.keyboard.press('Tab');
+  await expect(footer).toBeFocused();
+  // The default macOS WebKit tab order skips buttons unless Option is held.
+  await page.keyboard.press(browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab');
+  await expect(dismiss).toBeFocused();
+  await page.keyboard.press('Enter');
+
+  await expect(dismiss).toHaveCount(0);
+  await expect(status).toContainText('草稿仅保存在当前浏览器');
+  await expect(page.getByRole('button', { name: '打开 XHTML', exact: true })).toBeFocused();
+  expect(await confirmations(page)).toEqual([]);
+  expect(await snapshot(page)).toEqual(before);
+  expect(await editor.evaluate(node => node.isConnected)).toBe(true);
+  await page.getByRole('button', { name: '重做', exact: true }).click();
+  expect(await backup(page)).toEqual(marked(original + ' '));
+});
+
 for (const { button, label } of [
   { button: '全书搜索', label: '搜索内容' },
   { button: '章节大纲', label: '筛选章节标题' },

@@ -144,9 +144,10 @@ button:disabled { cursor: not-allowed; opacity: .42; }
 .reading-edit-help, .reading-edit-problem { margin: 6px 0; font-size: 11px; line-height: 1.6; overflow-wrap: anywhere; }.reading-edit-help { color: #78876b; }.reading-edit-problem { color: #a17442; }.reading-edit-problem:empty { margin: 0; }.inline-editor textarea[aria-invalid="true"] { border-color: #a17442; }
 .edit-actions { display: flex; align-items: center; justify-content: flex-end; gap: 7px; margin-top: 10px; }
 .edit-actions > span { margin-right: auto; font-size: 9px; color: #87967a; }.edit-actions button { font-size: 11px; }
-.workspace-footer { min-height: 40px; flex: none; padding: 9px 24px; display: flex; align-items: center; justify-content: space-between; gap: 15px; font-size: 10px; color: #8e9887; line-height: 1.6; }
-.workspace-footer.import-failure { order: -1; display: block; min-height: 0; max-height: min(160px, 30vh); overflow: auto; overflow-wrap: anywhere; margin: 8px 16px 0; padding: 8px 12px; border: 1px solid #eed9c4; border-radius: 6px; background: #fcf2e8; color: #804e32; font-size: 12px; }
+.workspace-footer { order: 1; min-height: 40px; flex: none; padding: 9px 24px; display: flex; align-items: center; justify-content: space-between; gap: 15px; font-size: 10px; color: #8e9887; line-height: 1.6; }
+.workspace-footer.import-failure { order: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px; min-height: 0; max-height: min(160px, 30vh); overflow: auto; overflow-wrap: anywhere; margin: 8px 16px 0; padding: 8px 12px; border: 1px solid #eed9c4; border-radius: 6px; background: #fcf2e8; color: #804e32; font-size: 12px; }
 .import-failure > [role="status"] { display: grid; grid-template-columns: minmax(0, 1fr); }
+.import-failure > button { position: sticky; top: 0; padding: 4px 7px; font-size: 11px; }
 .footer-version { font: 9px monospace; white-space: nowrap; letter-spacing: 1px; color: #a5ad9e; }
 .error-banner { flex: none; background: #fcf2e8; border-bottom: 1px solid #eed9c4; color: #985e36; padding: 12px 18px; font-size: 11px; max-height: 155px; overflow: auto; }
 .error-banner strong { font-weight: 600; }.error-banner p { white-space: pre-wrap; margin: 6px 0; word-break: break-word; }.error-banner small { font-size: 10px; }

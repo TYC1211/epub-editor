@@ -122,6 +122,8 @@
 
 - 容器或 OPF 的 UTF-8、XML 错误会显示出错的书内路径。XML 解析器提供的位置和原因会随错误显示。导入反馈分别提示容器缺少或重复包入口、OPF 根节点或版本字段错误、EPUB 2 及其他不支持的版本。见 [EPUB 导入反馈验收](EPUB-IMPORT-FEEDBACK-ACCEPTANCE.md)。
 
+- 容器的 OPF 入口报错会区分缺少 `media-type` 或 `full-path`、类型错误、路径或编码无效及目标包文件缺失。能确定目标路径时会显示具体的书内文件。见 [OPF 入口验收](EPUB-IMPORT-FEEDBACK-ACCEPTANCE.md#第一百五十六轮-定位容器指向的-opf-错误)。
+
 - 阅读顺序的条目报错会指出 OPF 路径和条目序号，区分缺少 `idref`、清单没有对应条目、类型不支持、文件缺失与固定版式。已解析到的资源会显示其书内路径。见 [阅读顺序引用验收](EPUB-IMPORT-FEEDBACK-ACCEPTANCE.md#第一百五十二轮-区分阅读顺序引用错误)。
 
 - 资源清单报错会指出 OPF 路径和条目序号，区分缺少 `id`、`href` 或 `media-type`、指向书外资源、路径或编码无效，以及不支持的非空片段。见 [清单条目验收](EPUB-IMPORT-FEEDBACK-ACCEPTANCE.md#第一百五十三轮-定位无效资源清单条目)。

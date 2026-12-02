@@ -48,4 +48,10 @@ Chromium 基线放行延迟的示例响应后，仍在搜索框组字的项目�
 
 四项核心基线复现原错误无法区分失败原因。生产构建、60 项相关单元通过。Chromium、Firefox、WebKit 各通过 9 项浏览器专项，共 27 项，用时 12.0 秒，验证声明或文件缺失时保留旧项目、导航源码修复后目录恢复，以及前两轮清单诊断。见 [核心用例](../tests/epub.test.ts)、[浏览器用例](../tests/browser/epub.spec.ts)和[第一百五十四轮提交](https://github.com/TYC1211/epub-editor/commit/f3a6386dee5067ac7b3c9059d4ea176391a58ba6)。
 
+## 第一百五十六轮 定位容器指向的 OPF 错误
+
+2026-12-02。容器的 `rootfile` 报错分别显示缺少类型或路径、类型不正确、路径编码无效、不规范路径及目标包文件缺失。路径解析器给出的具体原因随错误显示。
+
+六项核心基线复现了原错误无法区分属性或缺少容器上下文。生产构建、66 项相关单元通过。Chromium、Firefox、WebKit 各通过 6 项浏览器专项，共 18 项，用时 9.4 秒，覆盖缺少 `full-path`、目标 OPF 缺失、保留旧编辑器及正常往返。见 [核心用例](../tests/epub.test.ts)、[浏览器用例](../tests/browser/epub.spec.ts)和[第一百五十五轮提交](https://github.com/TYC1211/epub-editor/commit/87da21e84c18aba40adf883651ccb9cab48d9e40)。
+
 上述各轮按改动范围验证。真实书籍、独立阅读器和真实中文输入法仍待人工验收。

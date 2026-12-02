@@ -268,6 +268,19 @@ describe('EPUB project and round trip', () => {
   });
 
   it.each([
+    ['full-path="OPS/book.opf"', '缺少 media-type。'],
+    ['media-type="application/xml" full-path="OPS/book.opf"', '的 media-type 必须为 application/oebps-package+xml。'],
+    ['media-type="application/oebps-package+xml"', '缺少 full-path。'],
+    ['media-type="application/oebps-package+xml" full-path="OPS/%zz.opf"', '的 full-path 路径或编码无效。'],
+    ['media-type="application/oebps-package+xml" full-path="./OPS/book.opf"', '的 full-path 必须是 EPUB 内的规范 OPF 路径。'],
+    ['media-type="application/oebps-package+xml" full-path="OPS/missing.opf"', '指向的 OPF 文件 OPS/missing.opf 在 EPUB 中不存在。'],
+  ])('identifies invalid EPUB rootfile attributes and targets: %s', async (attributes, detail) => {
+    const xml = `<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile ${attributes}/></rootfiles></container>`;
+    await expect(importEpub(await createFixture({ 'META-INF/container.xml': xml }), 'invalid-rootfile.epub'))
+      .rejects.toThrow(`EPUB 容器 META-INF/container.xml 的 rootfile ${detail}`);
+  });
+
+  it.each([
     ['<metadata xmlns="http://www.idpf.org/2007/opf" version="3.0"/>', '根节点必须是 OPF 命名空间下的 package'],
     ['<package xmlns="http://www.idpf.org/2007/opf"/>', '缺少 version 属性'],
     ['<package xmlns="http://www.idpf.org/2007/opf" version="4.0"/>', '声明了不受支持的版本。仅支持 EPUB 3。'],

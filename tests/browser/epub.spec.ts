@@ -165,6 +165,25 @@ test('reports the reading-order position and missing EPUB chapter file without r
   await expect(frame(page).getByText('第二章的原始文字。', { exact: true })).toBeVisible();
 });
 
+test('reports invalid EPUB rootfile attributes and missing package targets', async ({ page }) => {
+  await importBook(page);
+  const input = page.getByLabel('选择 EPUB 文件');
+  const status = page.locator('.workspace-footer').getByRole('status');
+  const editor = (await content(page).elementHandle())!;
+  const prefix = 'EPUB 容器 META-INF/container.xml 的 rootfile ';
+  for (const [pathAttribute, detail] of [
+    ['', '缺少 full-path。'],
+    ['full-path="OPS/missing.opf"', '指向的 OPF 文件 OPS/missing.opf 在 EPUB 中不存在。'],
+  ]) {
+    const xml = `<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile media-type="application/oebps-package+xml" ${pathAttribute}/></rootfiles></container>`;
+    await input.setInputFiles({ name: 'invalid-rootfile.epub', mimeType: 'application/epub+zip',
+      buffer: Buffer.from(await createFixture({ 'META-INF/container.xml': xml })) });
+    await expect(status).toContainText(prefix + detail);
+  }
+  expect(await editor.evaluate(node => node.isConnected)).toBe(true);
+  await expect(page.getByLabel('选择书内文件')).toHaveValue(paths.one);
+});
+
 test('reports invalid EPUB manifest attributes and paths with the package position', async ({ page }) => {
   await importBook(page);
   const input = page.getByLabel('选择 EPUB 文件');

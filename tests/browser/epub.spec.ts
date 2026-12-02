@@ -185,6 +185,27 @@ test('reports invalid EPUB manifest attributes and paths with the package positi
   }
 });
 
+test('identifies duplicate EPUB manifest ids and decoded paths without replacing the book', async ({ page }) => {
+  await importBook(page);
+  const input = page.getByLabel('选择 EPUB 文件');
+  const status = page.locator('.workspace-footer').getByRole('status');
+  const fixture = await JSZip.loadAsync(await createFixture());
+  const opf = await fixture.file('OPS/book.opf')!.async('string');
+  const editor = (await content(page).elementHandle())!;
+  const position = 'EPUB 包文件 OPS/book.opf 的 manifest 第 2 项和第 7 项';
+  for (const [item, detail] of [
+    ['<item id="one" href="Styles/other.css" media-type="text/css"/>', '使用了相同的 id “one”。'],
+    ['<item id="alias" href="./Text/%6Fne.xhtml" media-type="application/xhtml+xml"/>', `使用了相同的书内路径 “${paths.one}”。`],
+  ]) {
+    await input.setInputFiles({ name: 'duplicate-manifest.epub', mimeType: 'application/epub+zip',
+      buffer: Buffer.from(await createFixture({ 'OPS/book.opf': opf.replace('</manifest>', item + '</manifest>') })) });
+    await expect(status).toContainText(position + detail);
+  }
+  expect(await editor.evaluate(node => node.isConnected)).toBe(true);
+  await expect(page.getByLabel('选择书内文件')).toHaveValue(paths.one);
+  await expect(frame(page).getByText('第一章的原始文字。', { exact: true })).toBeVisible();
+});
+
 test('reports the invalid EPUB opening chapter path and retains the previous editor', async ({ page }) => {
   await importBook(page);
   await replaceSource(page, chapterOne.replace('第一章的原始文字。', '可重做的修改。'));

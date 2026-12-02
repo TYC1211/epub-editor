@@ -36,4 +36,10 @@ Chromium 基线放行延迟的示例响应后，仍在搜索框组字的项目�
 
 六项核心基线复现原错误缺少清单位置或原因。生产构建、50 项相关单元通过。Chromium、Firefox、WebKit 各通过 5 项浏览器专项，共 15 项，用时 9.2 秒，覆盖缺少属性、路径编码、保留旧书和正常导入导出。见 [核心用例](../tests/epub.test.ts)、[浏览器用例](../tests/browser/epub.spec.ts)和[第一百五十二轮提交](https://github.com/TYC1211/epub-editor/commit/28f80aeb8b7bff8a68398949fa8d3dd25e647ae4)。
 
+## 第一百五十四轮 指出清单中冲突的两个条目
+
+2026-12-02。清单的重复 ID 和重复书内路径分别报告 OPF、冲突值和两项序号。书内路径沿用现有 URI 解析和精确大小写比较。含多个问题的清单先报告无效条目，然后检查重复 ID，再检查重复路径。
+
+三项核心基线复现原错误只能提示有重复，缺少冲突类型和位置。生产构建、55 项相关单元通过。Chromium、Firefox、WebKit 各通过 6 项浏览器专项，共 18 项，用时 9.5 秒，覆盖重复 ID、URI 别名、失败后保留旧编辑器，以及正常导入导出。核心另核对大小写不同的 ID 和文件可共存。见 [核心用例](../tests/epub.test.ts)、[浏览器用例](../tests/browser/epub.spec.ts)和[第一百五十三轮提交](https://github.com/TYC1211/epub-editor/commit/db981e95da048d20b5cd3dfe1847b63a639d18f0)。
+
 上述各轮按改动范围验证。真实书籍、独立阅读器和真实中文输入法仍待人工验收。

@@ -180,6 +180,40 @@ describe('EPUB project and round trip', () => {
     await expect(importEpub(bytes, 'invalid-manifest.epub')).rejects.toThrow(`EPUB 包文件 OPS/book.opf 的 manifest 第 6 项${detail}`);
   });
 
+  it.each([
+    ['<item id="one" href="Styles/other.css" media-type="text/css"/>', '第 2 项和第 7 项使用了相同的 id “one”。'],
+    ['<item id="alias" href="./Text/%6Fne.xhtml" media-type="application/xhtml+xml"/>', `第 2 项和第 7 项使用了相同的书内路径 “${paths.one}”。`],
+    ['<item id="alias" href="./Text/%6Fne.xhtml" media-type="application/xhtml+xml"/><item id="one" href="Styles/other.css" media-type="text/css"/>',
+      '第 2 项和第 8 项使用了相同的 id “one”。'],
+  ])('identifies both entries in EPUB manifest collisions: %s', async (items, detail) => {
+    const fixture = await JSZip.loadAsync(await createFixture());
+    const opf = await fixture.file('OPS/book.opf')!.async('string');
+    await expect(importEpub(await createFixture({ 'OPS/book.opf': opf.replace('</manifest>', items + '</manifest>') }), 'duplicate-manifest.epub'))
+      .rejects.toThrow(`EPUB 包文件 OPS/book.opf 的 manifest ${detail}`);
+  });
+
+  it('checks all EPUB manifest entries for valid attributes before checking for duplicates', async () => {
+    const fixture = await JSZip.loadAsync(await createFixture());
+    const opf = await fixture.file('OPS/book.opf')!.async('string');
+    const items = '<item id="one" href="Styles/other.css" media-type="text/css"/><item id="incomplete"/>';
+    await expect(importEpub(await createFixture({ 'OPS/book.opf': opf.replace('</manifest>', items + '</manifest>') }), 'invalid-manifest.epub'))
+      .rejects.toThrow('EPUB 包文件 OPS/book.opf 的 manifest 第 8 项缺少 href。');
+  });
+
+  it('keeps case-distinct EPUB manifest ids and paths separate', async () => {
+    const fixture = await JSZip.loadAsync(await createFixture());
+    const opf = await fixture.file('OPS/book.opf')!.async('string');
+    const bytes = await createFixture({
+      'OPS/book.opf': opf.replace('</manifest>', '<item id="ONE" href="Styles/BOOK.css" media-type="text/css"/></manifest>'),
+      'OPS/Styles/BOOK.css': 'p { color: teal; }',
+    });
+    const book = await importEpub(bytes, 'case-distinct.epub');
+    expect(book.manifest.find(item => item.id === 'one')?.path).toBe(paths.one);
+    expect(book.manifest.find(item => item.id === 'ONE')?.path).toBe('OPS/Styles/BOOK.css');
+    expect(book.originalEntries.has(paths.css)).toBe(true);
+    expect(bookText(book, 'OPS/Styles/BOOK.css')).toBe('p { color: teal; }');
+  });
+
   it.each(['META-INF/container.xml', 'OPS/book.opf'])('reports the metadata path when %s has invalid UTF-8', async path => {
     const bytes = await createFixture({ [path]: new Uint8Array([0xff]) });
     await expect(importEpub(bytes, 'bad-encoding.epub')).rejects.toThrow(`EPUB 文件 ${path} 不是有效的 UTF-8。`);

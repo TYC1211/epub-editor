@@ -80,8 +80,18 @@ export async function importEpub(bytes: Uint8Array, filename: string): Promise<B
     return { id, path: ref.path, mediaType,
       properties: (node.attributes.properties ?? '').split(/\s+/).filter(Boolean) };
   });
-  if (new Set(manifest.map(item => item.id)).size !== manifest.length || new Set(manifest.map(item => item.path)).size !== manifest.length) {
-    throw new Error('manifest 存在重复 id 或路径。');
+  for (const key of ['id', 'path'] as const) {
+    const positions = new Map<string, number>();
+    for (const [index, item] of manifest.entries()) {
+      const value = item[key];
+      const position = index + 1;
+      const first = positions.get(value);
+      if (first !== undefined) {
+        const duplicate = key === 'id' ? `相同的 id “${value}”` : `相同的书内路径 “${value}”`;
+        throw new Error(`EPUB 包文件 ${packagePath} 的 manifest 第 ${first} 项和第 ${position} 项使用了${duplicate}。`);
+      }
+      positions.set(value, position);
+    }
   }
   const spine = child(opf, 'spine', OPF).children.filter(node => node.name === 'itemref' && node.namespace === OPF).map((node, index) => {
     const position = `EPUB 包文件 ${packagePath} 的阅读顺序第 ${index + 1} 项`;

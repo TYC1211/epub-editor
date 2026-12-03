@@ -173,7 +173,9 @@ export function checkBook(book: BookProject): BookIssue[] {
         }
         if (!ids.has(ref.fragment)) add('error', path, `链接目标 id 不存在：${href}`);
       }
-    } catch { add('error', path, `无法解析内部引用：${href}`); }
+    } catch (error) {
+      add('error', path, `无法解析内部引用：${href} — ${error instanceof Error ? error.message : '无效的书内路径。'}`);
+    }
   }
   for (const [path, root] of xmlFiles) {
     const nodes = descendantsAll(root);

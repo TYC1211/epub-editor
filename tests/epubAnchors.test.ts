@@ -43,7 +43,7 @@ it('preserves fragment decoding, exact Unicode identity, empty fragments and mal
   expect(checkBook(book)).toEqual([
     error(paths.one, `链接目标 id 不存在：two.xhtml#${decomposed}`),
     error(paths.one, `链接目标 id 不存在：two.xhtml#${missing}`),
-    error(paths.one, '无法解析内部引用：two.xhtml#%zz'),
+    error(paths.one, '无法解析内部引用：two.xhtml#%zz — URI malformed'),
   ]);
 });
 

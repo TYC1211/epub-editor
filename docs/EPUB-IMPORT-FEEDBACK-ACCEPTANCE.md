@@ -186,4 +186,10 @@ Chromium 基线的错误只有原因，缺少正在导入的文件名。初测�
 
 旧导出接口在新增的 7 项单元对照中有 6 项缺少审阅回调行为，原单参数阻断对照通过。修复后生产构建和 81 项相关单元通过。单元核对每个正文及 CSS 原资源只读取一次、取消时不创建 ZIP 条目、错误阻断和原字节保留。Chromium、Firefox、WebKit 各通过 11 项专项，共 33 项，用时 17.7 秒，覆盖警告取消、显式重试、错误阻断、修复后导出及报告、CRLF 等回归。见 [单元用例](../tests/epubExportReview.test.ts)、[浏览器用例](../tests/browser/epubExportReview.spec.ts)和[上一轮提交](https://github.com/TYC1211/epub-editor/commit/603bfd5ea6137c971ec414638b54ff2b7c248d41)。
 
+## 第一百七十九轮 显示 XHTML 引用解析失败的原因
+
+2026-12-04。基础检查对 XHTML 的 `href`、`src`、`poster` 和 `xlink:href` 继续保留原引用，并附上 URI 解码、越根或路径校验的具体原因。后续条目仍继续检查，已有的错误等级、导出阻断和顺序沿用原规则。文本报告使用同一份诊断。
+
+旧版 Chromium 对照报告只显示原始引用，后续缺失项仍可见。生产构建、103 项相关单元通过。Chromium、Firefox、WebKit 各通过 11 项专项，共 33 项，用时 14.1 秒。核对了三种浏览器各自的 URI 编码错误措辞、越根、后续缺失条目、文本报告及导出阻断。见 [单元用例](../tests/epubReferenceDiagnostics.test.ts)、[浏览器用例](../tests/browser/epubInternalReference.spec.ts)和[上一轮提交](https://github.com/TYC1211/epub-editor/commit/65e109513052af934eccd9c8af22883a37a64cae)。
+
 上述各轮按改动范围验证。真实书籍、独立阅读器和真实中文输入法仍待人工验收。

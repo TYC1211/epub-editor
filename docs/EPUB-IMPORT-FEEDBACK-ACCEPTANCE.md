@@ -198,4 +198,10 @@ Chromium 基线的错误只有原因，缺少正在导入的文件名。初测�
 
 旧版 Chromium 对照确认四条诊断逐行显示，其中同一文件内有两条相同记录。生产构建通过，Chromium、Firefox、WebKit 各通过 22 项专项，共 66 项，用时 23.0 秒。核对了同文件合并、跨文件同原因、顺序、全书总数、文件打开及筛选、完整文本报告和检查面板既有行为。见 [浏览器用例](../tests/browser/checks.spec.ts)和[上一轮提交](https://github.com/TYC1211/epub-editor/commit/1f8cab46d25e9d6d74a74b264d8d20aae519e6c5)。
 
+## 第一百八十一轮 按 XLink 命名空间检查引用
+
+2026-12-04。基础检查按命名空间识别 XHTML 中的 XLink `href`，支持 `link:href` 等绑定到同一命名空间的别名。前缀绑定到其他命名空间时，按该绑定处理。检查覆盖 XHTML 内嵌 SVG 中的本地资源、文件和锚点引用。独立 SVG 和阅读器显示仍按原有人工验收范围处理。
+
+旧版单元和 Chromium 对照均复现漏报真别名、误报其他绑定。生产构建、97 项相关单元通过。Chromium、Firefox、WebKit 各通过 3 项浏览器专项，共 9 项，用时 5.7 秒。核对了普通属性的诊断顺序、路径错误、`xml:base` 分支和导出阻断。见 [单元用例](../tests/epubXlink.test.ts)、[浏览器用例](../tests/browser/epubInternalReference.spec.ts)和[上一轮提交](https://github.com/TYC1211/epub-editor/commit/44af68936c0e044514e6e9b5c56da180171b02db)。
+
 上述各轮按改动范围验证。真实书籍、独立阅读器和真实中文输入法仍待人工验收。

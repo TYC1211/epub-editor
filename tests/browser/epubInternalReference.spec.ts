@@ -32,3 +32,18 @@ test('XHTML reference diagnostics explain malformed paths and include the remain
   await page.getByRole('button', { name: '导出 EPUB', exact: true }).click();
   await expect(page.locator('.workspace-footer').getByRole('status')).toContainText('检查发现错误，已阻止导出');
 });
+
+test('book checks use the XLink namespace for embedded SVG references', async ({ page }) => {
+  const source = chapterOne.replace('</body>',
+    '<svg xmlns="http://www.w3.org/2000/svg" xmlns:link="http://www.w3.org/1999/xlink" xmlns:xlink="urn:other">' +
+    '<image link:href="missing-real.png"/><image xlink:href="missing-foreign.png"/></svg></body>');
+  await page.goto('/');
+  await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'xlink.epub', mimeType: 'application/epub+zip',
+    buffer: Buffer.from(await createFixture({ [paths.one]: source })) });
+  await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.one);
+  await page.getByRole('button', { name: '检查书籍', exact: true }).click();
+  const report = page.getByRole('region', { name: '检查结果', exact: true });
+  await expect(report.locator('.issue-error')).toHaveText([/引用的资源不存在：missing-real\.png$/], { timeout: 3000 });
+  await page.getByRole('button', { name: '导出 EPUB', exact: true }).click();
+  await expect(page.locator('.workspace-footer').getByRole('status')).toContainText('检查发现错误，已阻止导出');
+});

@@ -197,9 +197,11 @@ export function checkBook(book: BookProject): BookIssue[] {
           if (!resolveBookReference(path, node.attributes.href)) add('warning', path, '外部样式不会在预览中加载，导出保留原链接。');
         } catch { /* The reference check below reports invalid paths. */ }
       }
-      for (const attribute of ['href', 'src', 'poster', 'xlink:href']) {
+      for (const attribute of ['href', 'src', 'poster']) {
         if (node.attributes[attribute]) checkRef(path, node.attributes[attribute]);
       }
+      const xlinkHref = node.namespacedAttributes['http://www.w3.org/1999/xlink|href'];
+      if (xlinkHref) checkRef(path, xlinkHref);
       if (node.name === 'script') add('warning', path, '书内脚本不会在编辑器中执行，导出仍保留原内容。');
     }
   }

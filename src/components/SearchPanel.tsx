@@ -5,7 +5,7 @@ import { revealInScrollContainer } from './revealInScrollContainer';
 interface Props { files: SearchFile[]; focusKey: number; disabled: boolean; onComposition: (active: boolean) => void;
   onLocate: (hit: SearchHit) => boolean; onClose: () => void }
 interface Results { files: SearchFile[]; query: string; scope: string; caseSensitive: boolean; sourceMode: boolean; report: SearchReport }
-const emptyReport: SearchReport = { hits: [], skipped: [], truncated: false };
+const emptyReport: SearchReport = { hits: [], skipped: [], unreadable: [], truncated: false };
 export default function SearchPanel({ files, focusKey, disabled, onComposition, onLocate, onClose }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const resultList = useRef<HTMLDivElement>(null);
@@ -81,6 +81,7 @@ export default function SearchPanel({ files, focusKey, disabled, onComposition, 
       <span aria-live="polite">{activeIndex < 0 ? 0 : activeIndex + 1} / {report.hits.length}</span>
       <button disabled={blocked} onClick={() => step(1)} title="搜索框内 Enter">下一结果</button><small>搜索框内 Enter 下一处 · Shift+Enter 上一处</small></div>
     {!!report.skipped.length && <p className="search-warning">跳过 {report.skipped.length} 个无法解析的文件，可切换源码模式：{report.skipped.join('、')}</p>}
+    {!!report.unreadable.length && <p className="search-warning">跳过 {report.unreadable.length} 个无法读取的文件：{report.unreadable.join('、')}</p>}
     <div ref={resultList} className="search-results">{!pending && report.hits.map((hit, index) => <button key={`${hit.path}:${hit.from}:${index}`} disabled={disabled || composing} aria-current={activeIndex === index ? 'true' : undefined} onClick={() => locate(index)}>
       <strong>{hit.path}</strong><span>{hit.text.length > 180 ? hit.text.slice(0, 180) + '…' : hit.text}</span></button>)}</div>
   </section>;

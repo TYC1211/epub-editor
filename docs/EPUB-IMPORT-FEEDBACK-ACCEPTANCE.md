@@ -102,4 +102,10 @@ Chromium 基线的错误只有原因，缺少正在导入的文件名。初测�
 
 旧版 Chromium 对照确认 HTTP 503 只显示通用的读取失败。生产构建通过，Chromium、Firefox、WebKit 各通过 13 项专项，共 39 项，用时 19.3 秒。覆盖受控网络和响应正文异常、HTTP 500／503、坏 EPUB、重试、保留编辑历史，以及恢复提示和组字保护。见 [示例用例](../tests/browser/comprehensive.spec.ts)和[上一轮提交](https://github.com/TYC1211/epub-editor/commit/f3e94557a6a2def167203cba43638231695c2353)。
 
+## 第一百六十五轮 提示搜索中无法读取的章节
+
+2026-12-03。全书搜索会在文字和源码两种模式列出扫描中无法读取的 XHTML 文件路径。文字模式遇到可读取但 XML 有误的文件时，仍会提示可切换到源码搜索。单文件范围只报告该文件，达到扫描或结果上限后的文件归入既有截断提示。
+
+旧版 Chromium 对照复现源码模式静默跳过无效 UTF-8 的章节。生产构建和 19 项搜索相关单元通过，Chromium、Firefox、WebKit 各通过 10 项专项，共 30 项，用时 18.5 秒。覆盖模式切换、单文件范围、有效源码命中、查询选项组字及搜索导航。单元另核对可读的空文件、缓存匹配和已有扫描／结果上限。见 [单元用例](../tests/search.test.ts)、[浏览器用例](../tests/browser/searchScope.spec.ts)和[上一轮提交](https://github.com/TYC1211/epub-editor/commit/8cb32b9b68e903792114b671d0bd0cc6ee006e88)。
+
 上述各轮按改动范围验证。真实书籍、独立阅读器和真实中文输入法仍待人工验收。

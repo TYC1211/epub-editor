@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest';
-import { sameSearchFiles, searchText } from '../src/core/search';
+import { sameSearchFiles, searchFiles, searchText, type SearchFile } from '../src/core/search';
+import { importEpub } from '../src/core/epub';
+import { chapterOne, createFixture, paths } from './fixtures/book';
 const book = (body: string) => `<html xmlns="http://www.w3.org/1999/xhtml"><head><title>不搜索书名</title></head><body>${body}</body></html>`;
 it('finds decoded entities and text across inline tags while locating full source blocks', () => {
   const source = book('<p>风 &amp; <strong>月</strong></p>');
@@ -44,6 +46,53 @@ it('supports case options and skips invalid XML with an explicit report', () => 
   expect(searchText(files, 'hello', true).hits).toHaveLength(0);
   expect(searchText(files, 'hello').skipped).toEqual(['broken']);
   expect(searchText(files, 'hello', false, true).hits).toHaveLength(2);
+});
+it('reports unreadable EPUB text in both modes while malformed XML remains searchable as source', async () => {
+  const project = await importEpub(await createFixture({
+    [paths.two]: new Uint8Array([0xff]), [paths.nav]: '<p>原始文字',
+  }), 'unreadable-search.epub');
+  const files = searchFiles(project, paths.one, chapterOne);
+  expect(files.find(file => file.path === paths.two)).toEqual({ path: paths.two, source: '', unreadable: true });
+  const text = searchText(files, '原始文字');
+  expect(text.hits.map(hit => hit.path)).toEqual([paths.one]);
+  expect(text.unreadable).toEqual([paths.two]);
+  expect(text.skipped).toEqual([paths.nav]);
+  expect(text.truncated).toBe(false);
+  const raw = searchText(files, '原始文字', false, true);
+  expect(raw.hits.map(hit => hit.path)).toEqual([paths.one, paths.nav]);
+  expect(raw.unreadable).toEqual([paths.two]);
+  expect(raw.skipped).toEqual([]);
+  expect(raw.truncated).toBe(false);
+  expect(project.originalEntries.get(paths.two)).toEqual(new Uint8Array([0xff]));
+  expect(project.changes.size).toBe(0);
+
+  const current = searchFiles(project, paths.two, '');
+  expect(current.find(file => file.path === paths.two)).toEqual({ path: paths.two, source: '' });
+  expect(searchText(current, '原始文字', false, true).unreadable).toEqual([]);
+});
+it('distinguishes unreadable search input from readable empty text when matching cached reports', () => {
+  const empty: SearchFile[] = [{ path: 'empty.xhtml', source: '' }];
+  const unreadable: SearchFile[] = [{ ...empty[0], unreadable: true }];
+  expect(sameSearchFiles(empty, unreadable)).toBe(false);
+  expect(sameSearchFiles(unreadable, empty)).toBe(false);
+  expect(sameSearchFiles(unreadable, unreadable.map(file => ({ ...file })))).toBe(true);
+  expect(searchText(empty, '字', false, true).unreadable).toEqual([]);
+  expect(searchText(unreadable, '字', false, true).unreadable).toEqual(['empty.xhtml']);
+  expect(searchText(unreadable, ' ').unreadable).toEqual([]);
+});
+it('reports only unreadable files reached before the existing source and result limits', () => {
+  const unreadable: SearchFile = { path: 'visited.xhtml', source: '', unreadable: true };
+  const text = searchText([
+    { path: 'exact.xhtml', source: 'a'.repeat(16_000_000) }, unreadable,
+    { path: 'over.xhtml', source: 'a' }, { ...unreadable, path: 'unvisited.xhtml' },
+  ], 'match', true, true);
+  expect(text.hits).toEqual([]);
+  expect(text.unreadable).toEqual(['visited.xhtml']);
+  expect(text.truncated).toBe(true);
+  const capped = searchText([{ path: 'full.xhtml', source: 'match\n'.repeat(200) }, unreadable], 'match', true, true);
+  expect(capped.hits).toHaveLength(200);
+  expect(capped.unreadable).toEqual([]);
+  expect(capped.truncated).toBe(true);
 });
 it('matches complete source lines preserving UTF-16 offsets despite Unicode case folding', () => {
   const source = 'İABC\r\n中文😀'; const result = searchText([{ path: 'a', source }], 'abc', false, true);

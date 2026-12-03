@@ -475,3 +475,55 @@ test('book checks report broken sibling references outside xml:base branches', a
   await expect(page.locator('.cm-content')).toContainText('missing-sibling.png');
   await expect(page.getByText('当前章节使用 xml:base，暂只支持源码编辑，不提供可能错误的资源预览。', { exact: true })).toBeVisible();
 });
+
+for (const layout of ['desktop', 'narrow'] as const) {
+  test(`check results can follow the current file while retaining the whole report (${layout})`, async ({ page }) => {
+    if (layout === 'narrow') await page.setViewportSize({ width: 390, height: 844 });
+    const first = chapterOne.replace('two.xhtml#second', 'two.xhtml#missing-first')
+      .replace('href="../Styles/book.css"', 'href="https://example.com/book.css"');
+    const second = chapterTwo.replace('one.xhtml#start', 'one.xhtml#missing-second');
+    await page.goto('/');
+    await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'check-scope.epub', mimeType: 'application/epub+zip',
+      buffer: Buffer.from(await createFixture({ [paths.one]: first, [paths.two]: second })) });
+    await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.one);
+    const check = page.getByRole('button', { name: '检查书籍', exact: true });
+    const report = page.getByRole('region', { name: '检查结果', exact: true });
+    const onlyCurrent = report.getByRole('checkbox', { name: '仅看本文件', exact: true });
+    const onlyErrors = report.getByRole('checkbox', { name: '仅看错误', exact: true });
+    const totals = report.getByText('基础检查：2 个错误，1 个警告', { exact: true });
+    await check.click();
+    await expect(totals).toBeVisible();
+    await expect(report.locator('.issue-error')).toHaveCount(2);
+    await expect(onlyCurrent).toBeVisible();
+    await onlyCurrent.check();
+    await expect(report.locator('.issue-error')).toContainText('missing-first');
+    await expect(report.locator('.issue-warning')).toHaveCount(1);
+    await onlyErrors.check();
+    await expect(report.locator('.issue-warning')).toHaveCount(0);
+
+    await page.getByRole('button', { name: '下一章', exact: true }).click();
+    await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.two);
+    await expect(onlyCurrent).toBeChecked();
+    await expect(onlyErrors).toBeChecked();
+    await expect(report.locator('.issue-error')).toContainText('missing-second');
+    await expect(report).not.toContainText('missing-first');
+    await expect(totals).toBeVisible();
+    const [download] = await Promise.all([page.waitForEvent('download'), report.getByRole('button', { name: '下载检查报告' }).click()]);
+    const text = await readFile((await download.path())!, 'utf8');
+    for (const expected of ['missing-first', 'missing-second', '外部样式不会在预览中加载']) expect(text).toContain(expected);
+
+    if (layout === 'narrow') await page.getByLabel('选择书内文件').selectOption(paths.css);
+    else await page.locator(`.sidebar button[title="${paths.css}"]`).click();
+    await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.css);
+    await expect(report.getByRole('status')).toHaveText('当前文件没有符合筛选条件的检查条目。');
+    await expect(report.locator('.issue-error, .issue-warning')).toHaveCount(0);
+    await onlyCurrent.uncheck();
+    await expect(report.locator('.issue-error')).toHaveCount(2);
+    await onlyCurrent.check();
+    await check.click();
+    await expect(onlyCurrent).not.toBeChecked();
+    await expect(onlyErrors).not.toBeChecked();
+    await expect(report.locator('.issue-error, .issue-warning')).toHaveCount(3);
+    if (layout === 'narrow') expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+}

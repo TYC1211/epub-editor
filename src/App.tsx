@@ -42,6 +42,7 @@ interface EditSession { id: string; chapter: Chapter; text: string }
 interface OriginCandidate { bytes: Uint8Array; kind: 'epub' | 'xhtml'; filename: string; title: string }
 type ImportCopyPhase = 'pending' | 'copied' | 'failed';
 interface ImportFailure { format: 'EPUB' | 'XHTML'; filename: string; reason: string }
+interface BookCheck { issues: BookIssue[]; errorsOnly: boolean; currentFileOnly: boolean; openFailure: string; version: number }
 interface ImportCopyFeedback { failure: ImportFailure; phase: ImportCopyPhase }
 interface SourceRestore { filename: string; editorKey: number; revision: number; current: string; original: string }
 interface SourceReplaceSession { filename: string; editorKey: number; revision: number; source: string; initialQuery: string; initialOffset: number; selection?: SourceMatch }
@@ -101,7 +102,7 @@ export default function App() {
   const [fragment, setFragment] = useState<string>();
   const [navigation, setNavigation] = useState<{ key: number; focusRequest?: number }>({ key: 0 });
   const [busy, setBusy] = useState(false);
-  const [bookCheck, setBookCheck] = useState<{ issues: BookIssue[]; errorsOnly: boolean; openFailure: string; version: number } | null>(null);
+  const [bookCheck, setBookCheck] = useState<BookCheck | null>(null);
   const bookCheckButton = useRef<HTMLButtonElement>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const searchToggle = useRef<HTMLButtonElement>(null);
@@ -446,7 +447,9 @@ export default function App() {
   }
 
   function setIssues(issues: BookIssue[] | null) {
-    setBookCheck(current => issues ? { issues, errorsOnly: false, openFailure: '', version: (current?.version ?? 0) + 1 } : null);
+    setBookCheck(current => issues ? {
+      issues, errorsOnly: false, currentFileOnly: false, openFailure: '', version: (current?.version ?? 0) + 1,
+    } : null);
   }
 
   function closeBookCheck() {
@@ -1105,7 +1108,9 @@ export default function App() {
   const importFailed = typeof notice !== 'string';
   const issues = bookCheck?.issues;
   const errorsOnly = bookCheck?.errorsOnly ?? false;
-  const visibleIssues = errorsOnly ? (issues ?? []).filter(issue => issue.level === 'error') : issues ?? [];
+  const currentFileOnly = bookCheck?.currentFileOnly ?? false;
+  const visibleIssues = errorsOnly || currentFileOnly ? (issues ?? []).filter(issue =>
+    (!errorsOnly || issue.level === 'error') && (!currentFileOnly || issue.path === filename)) : issues ?? [];
   const importCopyPhase = importCopy?.failure === notice ? importCopy.phase : undefined;
   return <div className="app">
     <header className="app-header">
@@ -1201,16 +1206,23 @@ export default function App() {
           <small>草稿不是独立备份。未提交文字可复制或备份；无效源码也可下载备份，修正后再导出 EPUB。</small>
           <button disabled={dialogOpeningBlocked} onClick={() => openDialog('drafts')}>查看本地草稿</button></div>}
         {issues && <section className="check-panel" aria-label="检查结果" onKeyDown={handleBookCheckEscape}><div className="check-title"><strong>{issues.length ? `基础检查：${issues.filter(issue => issue.level === 'error').length} 个错误，${issues.filter(issue => issue.level === 'warning').length} 个警告` : '基础检查通过（不代替 EPUBCheck）'}</strong><div className="check-actions">
-          {!!issues.length && <label className="check-error-filter"><input type="checkbox" checked={errorsOnly} onChange={event => {
-            const checked = event.currentTarget.checked;
-            setBookCheck(current => current ? { ...current, errorsOnly: checked } : null);
-          }} />仅看错误</label>}
+          {!!issues.length && <>
+            <label className="check-filter"><input type="checkbox" checked={errorsOnly} onChange={event => {
+              const checked = event.currentTarget.checked;
+              setBookCheck(current => current ? { ...current, errorsOnly: checked } : null);
+            }} />仅看错误</label>
+            <label className="check-filter"><input type="checkbox" checked={currentFileOnly} onChange={event => {
+              const checked = event.currentTarget.checked;
+              setBookCheck(current => current ? { ...current, currentFileOnly: checked } : null);
+            }} />仅看本文件</label>
+          </>}
           <button disabled={busy} onClick={downloadCheckReport}>下载检查报告</button>
           <button aria-keyshortcuts="Escape" title="检查面板内 Esc" onClick={closeBookCheck}>关闭检查</button></div></div>
           {bookCheck?.openFailure && <p className="check-open-failure" role="alert" tabIndex={0}>{bookCheck.openFailure}</p>}
-          {!!issues.length && <div key={`${bookCheck?.version}:${errorsOnly}`} className="check-results-list" role="region" aria-label="检查条目" tabIndex={visibleIssues.length ? 0 : undefined}>
+          {!!issues.length && <div key={`${bookCheck?.version}:${errorsOnly}:${currentFileOnly ? filename : ''}`} className="check-results-list" role="region" aria-label="检查条目" tabIndex={visibleIssues.length ? 0 : undefined}>
             {!!visibleIssues.length && <p className="check-help">点击文件路径打开源码，手动修复后重新检查；不自动修改，也不定位到具体错误字符。</p>}
-            {errorsOnly && !visibleIssues.length && <p className="check-help" role="status">当前没有错误，取消“仅看错误”可查看警告。</p>}
+            {!visibleIssues.length && <p className="check-help" role="status">{currentFileOnly
+              ? '当前文件没有符合筛选条件的检查条目。' : '当前没有错误，取消“仅看错误”可查看警告。'}</p>}
             {visibleIssues.map((issue, index) => <p key={index} className={`issue-${issue.level}`}><span>{issue.level === 'error' ? '错误' : '警告'}</span>
               {canOpenIssue(issue) ? <button className="issue-file" aria-label={`打开检查文件 ${issue.path}`} disabled={busy || composing || readingComposing || !!edit}
                 title="打开相关文件源码" onClick={() => openCheckedIssue(issue)}>{issue.path}</button> : <strong>{issue.path}<small>（当前不可编辑）</small></strong>} — {issue.message}</p>)}

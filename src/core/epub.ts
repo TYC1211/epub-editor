@@ -249,6 +249,12 @@ export async function exportEpub(book: BookProject, review?: ExportReview): Prom
     // preserved, but every byte and all final archive/ratio checks still are.
     zip.file(path, bytes, { createFolders: false, compressionOptions: { level: bytes.length > 1024 * 1024 ? 4 : 6 } });
   }
+  // JSZip enumerates integer filename keys first; EPUB requires mimetype first.
+  const forEachEntry = zip.forEach.bind(zip);
+  zip.forEach = callback => {
+    callback('mimetype', zip.files.mimetype);
+    forEachEntry((path, file) => { if (path !== 'mimetype') callback(path, file); });
+  };
   const generate = () => zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE', compressionOptions: { level: 6 } });
   let output = await generate();
   try { inspectZip(output); }

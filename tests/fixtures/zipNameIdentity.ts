@@ -39,3 +39,14 @@ export function createZipNameFixture(entries: NameEntry[]) {
   end.writeUInt16LE(entries.length, 8); end.writeUInt16LE(entries.length, 10); end.writeUInt32LE(directory.length, 12); end.writeUInt32LE(offset, 16);
   return new Uint8Array(Buffer.concat([...locals, directory, end]));
 }
+
+/** Complete valid input: integer-like keys cannot reorder its physical records. */
+export async function createNumericNameBookFixture(): Promise<Uint8Array> {
+  const zip = await JSZip.loadAsync(await createFixture());
+  const packageSource = (await zip.file('OPS/book.opf')!.async('string')).replace('</manifest>',
+    '<item id="numeric-image" href="../7" media-type="image/png"/></manifest>');
+  const entries = await Promise.all(Object.values(zip.files).map(async entry => ({ central: entry.name,
+    contents: entry.name === 'OPS/book.opf' ? new TextEncoder().encode(packageSource) : await entry.async('uint8array') })));
+  entries.push({ central: '7', contents: await zip.file(paths.image)!.async('uint8array') });
+  return createZipNameFixture(entries);
+}

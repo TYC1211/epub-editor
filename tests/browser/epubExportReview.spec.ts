@@ -1,5 +1,8 @@
 import { expect, test } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import JSZip from 'jszip';
 import { chapterOne, createFixture, paths } from '../fixtures/book';
+import { createNumericNameBookFixture } from '../fixtures/zipNameIdentity';
 
 test('warning review keeps a complete report after cancellation and allows an explicit retry', async ({ page }) => {
   const source = chapterOne.replace('href="../Styles/book.css"', 'href="https://example.com/book.css"');
@@ -36,4 +39,24 @@ test('warning review keeps a complete report after cancellation and allows an ex
   expect(download.suggestedFilename()).toBe('warning-review-edited.epub');
   expect(messages).toEqual([warning, warning]);
   await expect(report.locator('.issue-warning')).toContainText('外部样式不会在预览中加载');
+});
+
+test('downloaded EPUB starts with stored mimetype before a root numeric filename', async ({ page }) => {
+  const input = await createNumericNameBookFixture();
+  await page.goto('/');
+  await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'numeric-path.epub', mimeType: 'application/epub+zip',
+    buffer: Buffer.from(input) });
+  await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.one);
+
+  const [download] = await Promise.all([
+    page.waitForEvent('download'), page.getByRole('button', { name: '导出 EPUB', exact: true }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe('numeric-path-edited.epub');
+  const output = await readFile((await download.path())!);
+  expect(output.readUInt32LE(0)).toBe(0x04034b50);
+  expect(output.toString('utf8', 30, 30 + output.readUInt16LE(26))).toBe('mimetype');
+  expect(output.readUInt16LE(8)).toBe(0);
+  const original = await JSZip.loadAsync(input);
+  const exported = await JSZip.loadAsync(output, { checkCRC32: true });
+  expect(await exported.file('7')!.async('uint8array')).toEqual(await original.file('7')!.async('uint8array'));
 });

@@ -204,4 +204,10 @@ Chromium 基线的错误只有原因，缺少正在导入的文件名。初测�
 
 旧版单元和 Chromium 对照均复现漏报真别名、误报其他绑定。生产构建、97 项相关单元通过。Chromium、Firefox、WebKit 各通过 3 项浏览器专项，共 9 项，用时 5.7 秒。核对了普通属性的诊断顺序、路径错误、`xml:base` 分支和导出阻断。见 [单元用例](../tests/epubXlink.test.ts)、[浏览器用例](../tests/browser/epubInternalReference.spec.ts)和[上一轮提交](https://github.com/TYC1211/epub-editor/commit/44af68936c0e044514e6e9b5c56da180171b02db)。
 
+## 第一百八十二轮 修复数字文件名影响 EPUB 导出顺序
+
+2026-12-04。JSZip 遍历文件时会将 `7` 这类根目录文件排到普通名称前。导出时显式先写未压缩的 `mimetype`，再写其余文件。压缩比例触发回退重新打包时也按此顺序生成。
+
+旧版单元和 Chromium 对照均读到 `7` 作为导出包的第一个本地文件名。生产构建、92 项相关单元通过。核对了 `mimetype` 在本地记录和中央目录中的位置、未压缩且无本地额外字段、重导入全量路径和原始字节、CRC 校验、3000 条目与压缩回退。Chromium、Firefox、WebKit 各通过 7 项浏览器专项，共 21 项，用时 14.6 秒。浏览器核对了实际下载、警告取消、源码修改与未修改资源保留。见 [单元用例](../tests/epubMimetypeOrder.test.ts)、[浏览器用例](../tests/browser/epubExportReview.spec.ts)和[上一轮提交](https://github.com/TYC1211/epub-editor/commit/df446130546efeb0f129ecfe956027815b02d929)。
+
 上述各轮按改动范围验证。真实书籍、独立阅读器和真实中文输入法仍待人工验收。

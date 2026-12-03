@@ -180,4 +180,10 @@ Chromium 基线的错误只有原因，缺少正在导入的文件名。初测�
 
 旧版新增 12 项单元对照有 6 项失败，Chromium 的缺失和重复正文两项浏览器对照均复现漏报。修复后生产构建和 103 项相关单元通过，Chromium、Firefox、WebKit 各通过 9 项专项，共 27 项，用时 14.8 秒。覆盖报告、阻断、打开源码、修复及其余导出资源保留原字节。见 [单元用例](../tests/epubBodyStructure.test.ts)、[浏览器用例](../tests/browser/epubBodyStructure.spec.ts)和[上一轮提交](https://github.com/TYC1211/epub-editor/commit/c54f15bedc7676a5e444d0b41faffcaf727b4260)。
 
+## 第一百七十八轮 导出只执行一次完整书籍检查
+
+2026-12-04。一次 EPUB 导出共用一份检查报告来显示结果、决定阻断和询问警告。用户取消确认时不组装 ZIP，已有错误仍阻止打包。程序直接调用原单参数导出接口时也会执行基础检查。
+
+旧导出接口在新增的 7 项单元对照中有 6 项缺少审阅回调行为，原单参数阻断对照通过。修复后生产构建和 81 项相关单元通过。单元核对每个正文及 CSS 原资源只读取一次、取消时不创建 ZIP 条目、错误阻断和原字节保留。Chromium、Firefox、WebKit 各通过 11 项专项，共 33 项，用时 17.7 秒，覆盖警告取消、显式重试、错误阻断、修复后导出及报告、CRLF 等回归。见 [单元用例](../tests/epubExportReview.test.ts)、[浏览器用例](../tests/browser/epubExportReview.spec.ts)和[上一轮提交](https://github.com/TYC1211/epub-editor/commit/603bfd5ea6137c971ec414638b54ff2b7c248d41)。
+
 上述各轮按改动范围验证。真实书籍、独立阅读器和真实中文输入法仍待人工验收。

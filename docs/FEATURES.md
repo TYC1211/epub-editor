@@ -310,7 +310,7 @@
 
 - 原UTF-8 BOM作为编码前缀不进入既有decoded源码/草稿位置；修改后下载EPUB/XHTML或源码备份保留原前缀，不规范化payload中的U+FEFF、不加数据库字段。没有原前缀的输入不凭空加，未提交阅读“备份文字”不带文件编码前缀；最终3bytes计入ZIP预算/压缩等级，安全限制不变，见 [BOM契约](SOURCE-BOM-ACCEPTANCE.md)。
 
-- 导出前检查 manifest 资源、XHTML、内部链接/id 和 CSS 资源引用；错误阻止导出，警告需确认。
+- 每次 EPUB 导出前检查一次 manifest 资源、XHTML、内部链接/id 和 CSS 资源引用。同一报告用于显示结果、阻止有错误的书籍和确认警告。见 [导出检查验收](EPUB-IMPORT-FEEDBACK-ACCEPTANCE.md#第一百七十八轮-导出只执行一次完整书籍检查)。
 
 - 未编辑的 XHTML 也会检查 `html` 下是否恰好有一个直接的 XHTML `body`。可以导入文件后修复源码，通过检查后再导出。见 [正文结构验收](EPUB-IMPORT-FEEDBACK-ACCEPTANCE.md#第一百七十七轮-检查未编辑的-xhtml-正文结构)。
 

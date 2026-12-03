@@ -222,9 +222,17 @@ function* elementsWithBookBase(node: XmlElement): Generator<XmlElement> {
   for (const child of node.children) yield* elementsWithBookBase(child);
 }
 
-export async function exportEpub(book: BookProject): Promise<Uint8Array> {
-  const errors = checkBook(book).filter(issue => issue.level === 'error');
-  if (errors.length) throw new Error(`导出被阻止：${errors[0].path} — ${errors[0].message}`);
+type ExportReview = (issues: readonly Readonly<BookIssue>[]) => boolean;
+
+export function exportEpub(book: BookProject): Promise<Uint8Array>;
+export function exportEpub(book: BookProject, review: ExportReview): Promise<Uint8Array | null>;
+export async function exportEpub(book: BookProject, review?: ExportReview): Promise<Uint8Array | null> {
+  const issues = checkBook(book);
+  const error = issues.find(issue => issue.level === 'error');
+  const blocked = error ? `导出被阻止：${error.path} — ${error.message}` : null;
+  const accepted = review ? review(issues) : true;
+  if (blocked !== null) throw new Error(blocked);
+  if (accepted !== true) return null;
   const zip = new JSZip();
   const entries = new Map<string, Uint8Array>();
   zip.file('mimetype', 'application/epub+zip', { compression: 'STORE', createFolders: false });

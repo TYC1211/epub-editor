@@ -42,7 +42,7 @@ interface EditSession { id: string; chapter: Chapter; text: string }
 interface OriginCandidate { bytes: Uint8Array; kind: 'epub' | 'xhtml'; filename: string; title: string }
 type ImportCopyPhase = 'pending' | 'copied' | 'failed';
 interface ImportFailure { format: 'EPUB' | 'XHTML'; filename: string; reason: string }
-interface BookCheck { issues: BookIssue[]; errorsOnly: boolean; currentFileOnly: boolean; openFailure: string; version: number }
+interface BookCheck { issues: readonly BookIssue[]; errorsOnly: boolean; currentFileOnly: boolean; openFailure: string; version: number }
 interface ImportCopyFeedback { failure: ImportFailure; phase: ImportCopyPhase }
 interface SourceRestore { filename: string; editorKey: number; revision: number; current: string; original: string }
 interface SourceReplaceSession { filename: string; editorKey: number; revision: number; source: string; initialQuery: string; initialOffset: number; selection?: SourceMatch }
@@ -446,7 +446,7 @@ export default function App() {
     setNotice(`已定位第 ${target.line} 行、第 ${target.column} 列，源码未改变。`);
   }
 
-  function setIssues(issues: BookIssue[] | null) {
+  function setIssues(issues: readonly BookIssue[] | null) {
     setBookCheck(current => issues ? {
       issues, errorsOnly: false, currentFileOnly: false, openFailure: '', version: (current?.version ?? 0) + 1,
     } : null);
@@ -1082,11 +1082,13 @@ export default function App() {
     try {
       let blob: Blob;
       if (book) {
-        const found = checkBook(book);
-        setIssues(found);
-        if (found.some(issue => issue.level === 'error')) throw new Error('检查发现错误，已阻止导出。请查看检查结果。');
-        if (found.some(issue => issue.level === 'warning') && !window.confirm('书籍检查有警告。基础检查不代替 EPUBCheck，仍要导出吗？')) return;
-        blob = new Blob([new Uint8Array(await exportEpub(book))], { type: 'application/epub+zip' });
+        const bytes = await exportEpub(book, found => {
+          setIssues(found);
+          if (found.some(issue => issue.level === 'error')) throw new Error('检查发现错误，已阻止导出。请查看检查结果。');
+          return !found.some(issue => issue.level === 'warning') || window.confirm('书籍检查有警告。基础检查不代替 EPUBCheck，仍要导出吗？');
+        });
+        if (bytes === null) return;
+        blob = new Blob([new Uint8Array(bytes)], { type: 'application/epub+zip' });
       } else blob = new Blob([encodeSourceUtf8(source, originalSourceBytes)], { type: 'application/xhtml+xml;charset=utf-8' });
       downloadBlob(blob, book ? book.filename.replace(/\.epub$/i, '') + '-edited.epub' : filename);
       setNotice(`已生成 ${book ? 'EPUB' : 'XHTML'} 下载，请确认文件已保存；本机草稿与导出文件是两份独立数据。`);

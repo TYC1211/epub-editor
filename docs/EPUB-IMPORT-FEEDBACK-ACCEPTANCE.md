@@ -144,4 +144,10 @@ Chromium 基线的错误只有原因，缺少正在导入的文件名。初测�
 
 旧版 Chromium 对照确认检查完成后缺少报告下载入口。生产构建与 3 项格式化单元通过。Chromium、Firefox、WebKit 各通过 17 项专项，共 51 项，用时 18.5 秒。覆盖报告 UTF-8 字节、筛选隐藏的警告、零问题报告、窄屏、待提交文字和既有导出、源码备份回归。见 [单元用例](../tests/bookCheckReport.test.ts)、[浏览器用例](../tests/browser/checks.spec.ts)和[上一轮提交](https://github.com/TYC1211/epub-editor/commit/62c3674d51712269affa9336d841b6f819187c24)。
 
+## 第一百七十二轮 键盘关闭检查面板并归还焦点
+
+2026-12-03。焦点在检查面板内时可按 Esc 关闭，工作区可操作时焦点回到“检查书籍”。用关闭按钮也可返回焦点，原文件、视图和重做记录保留。组字、修饰键和按键重复期间保留各自的按键行为。
+
+旧版 Chromium 对照确认在筛选框内按 Esc 后面板仍打开。生产构建通过。Chromium、Firefox、WebKit 各通过 16 项专项，共 48 项，用时 16.4 秒。覆盖桌面、模拟窄屏、Esc、关闭按钮、修饰键、模拟组字与重做，并复查报告下载、长列表和文件打开。见 [浏览器用例](../tests/browser/checks.spec.ts)和[上一轮提交](https://github.com/TYC1211/epub-editor/commit/4334ba670a365254bb53fbc6d6c70deeb9d29dd0)。
+
 上述各轮按改动范围验证。真实书籍、独立阅读器和真实中文输入法仍待人工验收。

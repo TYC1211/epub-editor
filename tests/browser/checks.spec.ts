@@ -375,3 +375,45 @@ test('downloads a completed zero-issue check report only after an explicit reque
   expect(warnings).toEqual([]);
   expect(errors).toEqual([]);
 });
+
+for (const layout of ['desktop', 'narrow'] as const) {
+  test(`closing book checks returns keyboard focus to the check button (${layout})`, async ({ page }) => {
+    if (layout === 'narrow') await page.setViewportSize({ width: 390, height: 844 });
+    const source = chapterOne.replace('two.xhtml#second', 'two.xhtml#missing-anchor');
+    await page.goto('/');
+    await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'checks-focus.epub', mimeType: 'application/epub+zip',
+      buffer: Buffer.from(await createFixture({ [paths.one]: source })) });
+    await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.one);
+    if (layout === 'narrow') await page.locator('.mobile-tabs').getByRole('button', { name: '代码', exact: true }).click();
+    const editor = page.locator('.cm-content');
+    await editor.focus(); await page.keyboard.press('ControlOrMeta+End'); await page.keyboard.insertText(' ');
+    const undo = page.getByRole('button', { name: '撤销', exact: true });
+    const redo = page.getByRole('button', { name: '重做', exact: true });
+    await undo.click();
+    await expect(redo).toBeEnabled();
+    const before = await editor.innerText();
+    const existing = (await editor.elementHandle())!;
+    const check = page.getByRole('button', { name: '检查书籍', exact: true });
+    const report = page.getByRole('region', { name: '检查结果', exact: true });
+    const filter = report.getByRole('checkbox', { name: '仅看错误', exact: true });
+
+    await check.click();
+    await filter.press('Shift+Escape');
+    await expect(report).toBeVisible();
+    await filter.dispatchEvent('keydown', { key: 'Escape', isComposing: true });
+    await expect(report).toBeVisible();
+    await filter.press('Escape');
+    await expect(report).toHaveCount(0);
+    await expect(check).toBeFocused();
+
+    await page.keyboard.press('Enter');
+    const close = report.getByRole('button', { name: '关闭检查', exact: true });
+    await close.press('Enter');
+    await expect(report).toHaveCount(0);
+    await expect(check).toBeFocused();
+    await expect(editor).toBeVisible();
+    expect(await existing.evaluate(node => node.isConnected)).toBe(true);
+    expect(await editor.innerText()).toBe(before);
+    await expect(redo).toBeEnabled();
+  });
+}

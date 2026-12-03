@@ -162,4 +162,10 @@ Chromium 基线的错误只有原因，缺少正在导入的文件名。初测�
 
 旧版 Chromium 对照复现第一条畸形 URI 后漏报后续条目。旧版新增 4 项单元对照均复现缺口。修复后生产构建和 72 项相关单元通过，Chromium、Firefox、WebKit 各通过 12 项专项，共 36 项，用时 13.4 秒。覆盖引用顺序、缺失资源、外部警告、CSS 定位、检查报告及正常或阻断的 EPUB 导出。见 [单元用例](../tests/cssReferenceDiagnostics.test.ts)、[浏览器用例](../tests/browser/checks.spec.ts)和[上一轮提交](https://github.com/TYC1211/epub-editor/commit/37d0e99a116094529749dddae1b4aa37aa58302d)。
 
+## 第一百七十五轮 检查 xml:base 之外的引用
+
+2026-12-03。基础检查按 `xml:base` 在元素及后代中的继承范围跳过受影响的分支，继续检查祖先或兄弟元素上的引用。根节点含该属性时整篇引用检查仍跳过，空值也识别。重复 ID 和目标锚点按全树检查。含该属性的章节仍可在源码视图编辑，目录含该属性时仍提示使用阅读顺序。[W3C XML Base](https://www.w3.org/TR/xmlbase/)
+
+旧版 Chromium 对照漏报了不受影响的兄弟分支。三项单元对照中，局部引用和根属性空值用例失败，非 XML 命名空间属性用例通过。修复后生产构建与 79 项相关单元通过。Chromium、Firefox、WebKit 各通过 11 项专项，共 33 项，用时 13.3 秒。覆盖新诊断阻断导出、打开源码、整章预览限制，以及检查报告、目录和锚点回归。见 [单元用例](../tests/epubXmlBase.test.ts)、[浏览器用例](../tests/browser/checks.spec.ts)和[上一轮提交](https://github.com/TYC1211/epub-editor/commit/c5ea914e790443b84ffe2c1861fa8e1bebcb3db3)。
+
 上述各轮按改动范围验证。真实书籍、独立阅读器和真实中文输入法仍待人工验收。

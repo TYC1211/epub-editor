@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import JSZip from 'jszip';
-import { chapterOne, createFixture, paths } from '../fixtures/book';
+import { chapterOne, chapterTwo, createFixture, paths } from '../fixtures/book';
 import { captureRenderWarnings } from './renderWarnings';
 
 test('opens the chapter causing a missing reference and clears stale checks after correction', async ({ page }) => {
@@ -450,4 +450,28 @@ test('reports later CSS references after malformed URIs and still blocks EPUB ex
   await expect(page.getByRole('button', { name: '撤销', exact: true })).toBeDisabled();
   expect(warnings).toEqual([]);
   expect(errors).toEqual([]);
+});
+
+test('book checks report broken sibling references outside xml:base branches', async ({ page }) => {
+  const chapter = chapterTwo.replace('</body>', `<div xml:base="elsewhere/"><a href="ignored.xhtml">不检查</a></div>
+    <img src="../Images/missing-sibling.png" alt="缺图" /></body>`);
+  await page.goto('/');
+  await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'mixed-xml-base.epub', mimeType: 'application/epub+zip',
+    buffer: Buffer.from(await createFixture({ [paths.two]: chapter })) });
+  await expect(page.frameLocator('iframe[title="阅读预览"]').getByText('第一章的原始文字。', { exact: true })).toBeVisible();
+  const check = page.getByRole('button', { name: '检查书籍', exact: true });
+  const report = page.getByRole('region', { name: '检查结果', exact: true });
+  await check.click();
+  await expect(report.getByText('基础检查：1 个错误，1 个警告', { exact: true })).toBeVisible();
+  await expect(report.locator('.issue-warning')).toContainText('已跳过受影响分支的引用');
+  await expect(report.locator('.issue-error')).toContainText('引用的资源不存在：../Images/missing-sibling.png');
+  await expect(report).not.toContainText('ignored.xhtml');
+
+  await page.getByRole('button', { name: '导出 EPUB', exact: true }).click();
+  await expect(page.locator('.workspace-footer').getByRole('status')).toContainText('检查发现错误，已阻止导出');
+  await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.one);
+  await report.locator('.issue-error').getByRole('button', { name: `打开检查文件 ${paths.two}`, exact: true }).click();
+  await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.two);
+  await expect(page.locator('.cm-content')).toContainText('missing-sibling.png');
+  await expect(page.getByText('当前章节使用 xml:base，暂只支持源码编辑，不提供可能错误的资源预览。', { exact: true })).toBeVisible();
 });

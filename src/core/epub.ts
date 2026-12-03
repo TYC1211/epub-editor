@@ -173,17 +173,18 @@ export function checkBook(book: BookProject): BookIssue[] {
     } catch { add('error', path, `无法解析内部引用：${href}`); }
   }
   for (const [path, root] of xmlFiles) {
+    const nodes = descendantsAll(root);
     const ids = new Set<string>();
-    for (const node of descendantsAll(root)) {
+    for (const node of nodes) {
       const id = node.attributes.id ?? node.attributes['xml:id'];
       if (id && ids.has(id)) add('error', path, `重复的元素 id：${id}`);
       if (id) ids.add(id);
     }
-    if (descendantsAll(root).some(node => node.attributes['xml:base'])) {
-      add('warning', path, 'xml:base 暂不支持预览和引用检查；请使用 EPUBCheck 与阅读器验证。');
-      continue;
+    const hasBase = nodes.some(hasXmlBase);
+    if (hasBase) {
+      add('warning', path, 'xml:base 暂不支持预览；基础检查已跳过受影响分支的引用，请使用 EPUBCheck 与阅读器验证。');
     }
-    for (const node of descendantsAll(root)) {
+    for (const node of hasBase ? elementsWithBookBase(root) : nodes) {
       if (node.name === 'style') issues.push(...checkCssTextReferences(book, path, node.text));
       if (node.attributes.style) issues.push(...checkCssTextReferences(book, path, node.attributes.style, 'declarationList'));
       if (node.name === 'link' && stylesheetRelation(node.attributes.rel) && node.attributes.href) {
@@ -206,6 +207,16 @@ export function checkBook(book: BookProject): BookIssue[] {
 
 function descendantsAll(root: XmlElement): XmlElement[] {
   return [root, ...root.children.flatMap(descendantsAll)];
+}
+
+function hasXmlBase(node: XmlElement) {
+  return node.namespacedAttributes['http://www.w3.org/XML/1998/namespace|base'] !== undefined;
+}
+
+function* elementsWithBookBase(node: XmlElement): Generator<XmlElement> {
+  if (hasXmlBase(node)) return;
+  yield node;
+  for (const child of node.children) yield* elementsWithBookBase(child);
 }
 
 export async function exportEpub(book: BookProject): Promise<Uint8Array> {

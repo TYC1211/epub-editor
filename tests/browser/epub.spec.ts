@@ -358,7 +358,9 @@ for (const entry of ['next chapter', 'book check'] as const) {
       await code.click();
     }
 
-    await expect(page.locator('.workspace-footer').getByRole('status')).toContainText(`EPUB 文件 ${paths.two} 不是有效的 UTF-8。`);
+    const feedback = entry === 'next chapter' ? page.locator('.workspace-footer').getByRole('status')
+      : page.getByRole('region', { name: '检查结果' }).getByRole('alert');
+    await expect(feedback).toContainText(`EPUB 文件 ${paths.two} 不是有效的 UTF-8。`);
     await expect(page.getByLabel('选择书内文件')).toHaveValue(paths.one);
     expect(await editor.evaluate(node => node.isConnected)).toBe(true);
     expect(await content(page).innerText()).toBe(original);

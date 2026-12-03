@@ -93,8 +93,7 @@ export default function App() {
   const [fragment, setFragment] = useState<string>();
   const [navigation, setNavigation] = useState<{ key: number; focusRequest?: number }>({ key: 0 });
   const [busy, setBusy] = useState(false);
-  const [bookCheck, setBookCheck] = useState<{ issues: BookIssue[]; errorsOnly: boolean } | null>(null);
-  const checkResultsList = useRef<HTMLDivElement>(null);
+  const [bookCheck, setBookCheck] = useState<{ issues: BookIssue[]; errorsOnly: boolean; openFailure: string; version: number } | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const searchToggle = useRef<HTMLButtonElement>(null);
   const returnSearchFocusToSource = useRef(false);
@@ -438,7 +437,7 @@ export default function App() {
   }
 
   function setIssues(issues: BookIssue[] | null) {
-    setBookCheck(issues ? { issues, errorsOnly: false } : null);
+    setBookCheck(current => issues ? { issues, errorsOnly: false, openFailure: '', version: (current?.version ?? 0) + 1 } : null);
   }
 
   function changeSource(value: string) {
@@ -925,11 +924,21 @@ export default function App() {
       ['application/xhtml+xml', 'text/css'].includes(item.mediaType));
   }
 
-  function openIssue(issue: BookIssue) {
-    if (!canOpenIssue(issue) || !sourceDisplayChangeAllowed()) return;
-    if (edit) { setNotice('请先完成或取消文字编辑，再打开检查文件。'); return; }
-    if (!switchFile(issue.path)) return;
+  function openIssue(issue: BookIssue, onReadFailure?: (message: string) => void): boolean {
+    if (!canOpenIssue(issue) || !sourceDisplayChangeAllowed()) return false;
+    if (edit) { setNotice('请先完成或取消文字编辑，再打开检查文件。'); return false; }
+    if (!switchFile(issue.path, undefined, undefined, onReadFailure)) return false;
     setSearchTarget(null); setMobileView('code');
+    return true;
+  }
+
+  function openCheckedIssue(issue: BookIssue) {
+    const report = bookCheck?.issues;
+    if (!report?.includes(issue)) return;
+    const opened = openIssue(issue, message => {
+      setBookCheck(current => current?.issues === report ? { ...current, openFailure: message } : current);
+    });
+    if (opened) setBookCheck(current => current?.issues === report ? { ...current, openFailure: '' } : current);
   }
 
   function openChangedFile(path: string) {
@@ -1074,7 +1083,6 @@ export default function App() {
   const issues = bookCheck?.issues;
   const errorsOnly = bookCheck?.errorsOnly ?? false;
   const visibleIssues = errorsOnly ? (issues ?? []).filter(issue => issue.level === 'error') : issues ?? [];
-  useLayoutEffect(() => { if (checkResultsList.current) checkResultsList.current.scrollTop = 0; }, [issues, errorsOnly]);
   const importCopyPhase = importCopy?.failure === notice ? importCopy.phase : undefined;
   return <div className="app">
     <header className="app-header">
@@ -1175,12 +1183,13 @@ export default function App() {
             setBookCheck(current => current ? { ...current, errorsOnly: checked } : null);
           }} />仅看错误</label>}
           <button onClick={() => setIssues(null)}>关闭检查</button></div></div>
-          {!!issues.length && <div ref={checkResultsList} className="check-results-list" role="region" aria-label="检查条目" tabIndex={visibleIssues.length ? 0 : undefined}>
+          {bookCheck?.openFailure && <p className="check-open-failure" role="alert" tabIndex={0}>{bookCheck.openFailure}</p>}
+          {!!issues.length && <div key={`${bookCheck?.version}:${errorsOnly}`} className="check-results-list" role="region" aria-label="检查条目" tabIndex={visibleIssues.length ? 0 : undefined}>
             {!!visibleIssues.length && <p className="check-help">点击文件路径打开源码，手动修复后重新检查；不自动修改，也不定位到具体错误字符。</p>}
             {errorsOnly && !visibleIssues.length && <p className="check-help" role="status">当前没有错误，取消“仅看错误”可查看警告。</p>}
             {visibleIssues.map((issue, index) => <p key={index} className={`issue-${issue.level}`}><span>{issue.level === 'error' ? '错误' : '警告'}</span>
               {canOpenIssue(issue) ? <button className="issue-file" aria-label={`打开检查文件 ${issue.path}`} disabled={busy || composing || readingComposing || !!edit}
-                title="打开相关文件源码" onClick={() => openIssue(issue)}>{issue.path}</button> : <strong>{issue.path}<small>（当前不可编辑）</small></strong>} — {issue.message}</p>)}
+                title="打开相关文件源码" onClick={() => openCheckedIssue(issue)}>{issue.path}</button> : <strong>{issue.path}<small>（当前不可编辑）</small></strong>} — {issue.message}</p>)}
           </div>}
         </section>}
         <div className="mobile-tabs" aria-label="切换编辑视图">

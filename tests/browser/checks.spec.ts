@@ -220,3 +220,41 @@ for (const layout of ['desktop', 'narrow'] as const) {
     await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.one);
   });
 }
+
+test('an unreadable check target reports the failed open inline and leaves other targets usable', async ({ page }) => {
+  const fixture = await createFixture({
+    [paths.two]: new Uint8Array([0xff]),
+    [paths.css]: '.accent { background-image: url("../Images/absent.png"); }',
+  });
+  await page.goto('/');
+  await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'unreadable-check-target.epub', mimeType: 'application/epub+zip', buffer: Buffer.from(fixture) });
+  await expect(page.frameLocator('iframe[title="阅读预览"]').getByText('第一章的原始文字。', { exact: true })).toBeVisible();
+  const check = page.getByRole('button', { name: '检查书籍', exact: true });
+  const report = page.getByRole('region', { name: '检查结果', exact: true });
+  const bad = report.getByRole('button', { name: `打开检查文件 ${paths.two}`, exact: true });
+  const css = report.getByRole('button', { name: `打开检查文件 ${paths.css}`, exact: true });
+  const filter = report.getByRole('checkbox', { name: '仅看错误', exact: true });
+  const failure = `EPUB 文件 ${paths.two} 不是有效的 UTF-8。`;
+  const footer = page.locator('.workspace-footer').getByRole('status');
+  await check.click();
+  await filter.check();
+  await bad.press('Enter');
+  await expect(report.getByRole('alert')).toHaveText(failure);
+  await expect(bad).toBeFocused();
+  await expect(filter).toBeChecked();
+  await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.one);
+  await expect(footer).not.toContainText(failure);
+  await expect(report.locator('.issue-error')).toHaveCount(2);
+
+  await css.press('Enter');
+  await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.css);
+  await expect(page.locator('.cm-content')).toContainText('absent.png');
+  await expect(report.getByRole('alert')).toHaveCount(0);
+  await expect(filter).toBeChecked();
+  await bad.press('Enter');
+  await expect(report.getByRole('alert')).toHaveText(failure);
+  await check.click();
+  await expect(report.getByRole('alert')).toHaveCount(0);
+  await expect(filter).not.toBeChecked();
+  await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.css);
+});

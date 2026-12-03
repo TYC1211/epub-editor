@@ -8,7 +8,7 @@ import { captureRenderWarnings } from './renderWarnings';
 interface ImportGate { held: boolean; release: () => void }
 type ImportWindow = Window & { importGate?: ImportGate; importConfirms?: string[]; acceptImport?: boolean };
 type ClipboardProbe = { writes: string[]; requests: { resolve: () => void; reject: () => void }[] };
-type ImportCopyWindow = Window & { importCopyProbe: ClipboardProbe };
+type ImportCopyWindow = typeof window & { importCopyProbe: ClipboardProbe };
 type GateKind = 'file' | 'fetch' | 'response' | 'digest' | 'matching';
 const original = sample.replace('一个词', '待保留异步导入原项目').replace(/\n/g, '\r\n');
 const next = sample.replace('一个词', '明确重试后的新项目');
@@ -384,6 +384,7 @@ test('copies import error details on demand and leaves them available after a de
   const before = await snapshot(page), editor = (await source(page).elementHandle())!;
   const footer = page.locator('.workspace-footer'), status = footer.getByRole('status');
   const copy = footer.getByRole('button', { name: '复制详情', exact: true });
+  const manual = footer.getByRole('textbox', { name: '手动复制的错误详情', exact: true });
   const name = '无法打开 的章节.xhtml';
   const reason = '文件不是有效的 UTF-8。';
   const expected = `XHTML 导入失败\n文件：${name}\n原因：${reason}`;
@@ -391,8 +392,11 @@ test('copies import error details on demand and leaves them available after a de
   await page.getByLabel('选择 XHTML 文件').setInputFiles({ name, mimeType: 'application/xhtml+xml', buffer: Buffer.from([0xff]) });
   await expect(status).toContainText(name);
   await expect(copy).toBeVisible();
+  await expect(manual).toHaveCount(0);
   await copy.click();
-  await expect(status).toContainText('请选中上方详情后手动复制');
+  await expect(manual).toHaveValue(expected);
+  await expect(manual).toHaveJSProperty('readOnly', true);
+  await expect(status).toContainText('请在下方手动复制错误详情');
 
   await holdImportClipboard(page);
   expect(await clipboardWrites(page)).toEqual([]);
@@ -404,14 +408,19 @@ test('copies import error details on demand and leaves them available after a de
   expect(await clipboardWrites(page)).toEqual([expected]);
 
   await completeImportCopy(page, 0, 'reject');
-  await expect(status).toContainText('请选中上方详情后手动复制');
+  await expect(status).toContainText('请在下方手动复制错误详情');
   await expect(status).toContainText(name);
   await expect(status).toContainText(reason);
   await expect(copy).toBeFocused();
+  await expect(manual).toHaveValue(expected);
+  await manual.focus();
+  await page.keyboard.press('ControlOrMeta+a');
+  expect(await manual.evaluate((input: HTMLTextAreaElement) => [input.selectionStart, input.selectionEnd])).toEqual([0, expected.length]);
   await copy.click();
   expect(await clipboardWrites(page)).toEqual([expected, expected]);
   await completeImportCopy(page, 1, 'resolve');
   await expect(status).toContainText('已复制错误详情。');
+  await expect(manual).toHaveCount(0);
   await expect(status).toContainText('当前项目已保留。');
   expect(await snapshot(page)).toEqual(before);
   expect(await editor.evaluate(node => node.isConnected)).toBe(true);
@@ -442,6 +451,17 @@ test('retires late copy feedback after a new import failure or dismissal', async
   await completeImportCopy(page, 1, 'reject');
   await expect(status).toContainText('草稿仅保存在当前浏览器');
   await expect(status).not.toContainText('手动复制');
+
+  await page.getByLabel('选择 XHTML 文件').setInputFiles({ name: 'same-turn.xhtml', mimeType: 'application/xhtml+xml', buffer: Buffer.from([0xff]) });
+  await expect(status).toContainText('same-turn.xhtml');
+  await footer.evaluate(node => {
+    const buttons = Array.from(node.querySelectorAll('button'));
+    buttons.find(button => button.textContent === '复制详情')!.click();
+    buttons.find(button => button.textContent === '关闭提示')!.click();
+  });
+  await expect(copy).toHaveCount(0);
+  await completeImportCopy(page, 2, 'resolve');
+  await expect(status).toContainText('草稿仅保存在当前浏览器');
 });
 
 for (const { button, label } of [

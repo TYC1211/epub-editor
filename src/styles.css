@@ -150,6 +150,7 @@ button:disabled { cursor: not-allowed; opacity: .42; }
 .import-failure-actions { position: sticky; top: 0; display: grid; gap: 4px; }
 .import-failure-actions button { padding: 4px 7px; font-size: 11px; }
 .import-failure-actions button[aria-disabled="true"] { cursor: default; opacity: .55; }
+.import-failure-details { grid-column: 1 / -1; width: 100%; min-width: 0; resize: none; padding: 6px 8px; border: 1px solid #eed9c4; border-radius: 5px; background: #fff; color: inherit; }
 .footer-version { font: 9px monospace; white-space: nowrap; letter-spacing: 1px; color: #a5ad9e; }
 .error-banner { flex: none; background: #fcf2e8; border-bottom: 1px solid #eed9c4; color: #985e36; padding: 12px 18px; font-size: 11px; max-height: 155px; overflow: auto; }
 .error-banner strong { font-weight: 600; }.error-banner p { white-space: pre-wrap; margin: 6px 0; word-break: break-word; }.error-banner small { font-size: 10px; }

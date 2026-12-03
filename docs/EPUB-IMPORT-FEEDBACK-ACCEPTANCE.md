@@ -90,4 +90,10 @@ Chromium 基线的错误只有原因，缺少正在导入的文件名。初测�
 
 旧版 Chromium 的对照用例确认失败提示缺少复制入口。生产构建和 9 项相关单元测试通过。Chromium、Firefox、WebKit 各通过 13 项浏览器专项，共 39 项，用时 17.6 秒。覆盖复制的准确文本、无接口、拒绝和显式重试、等待及晚到结果、窄屏按钮和书内路径复制回归。剪贴板写入由测试控制，真实系统剪贴板和权限行为仍待人工验收。见 [导入用例](../tests/browser/projectImportComposition.spec.ts)、[书内路径回归](../tests/browser/bookPathCopy.spec.ts)和[上一轮提交](https://github.com/TYC1211/epub-editor/commit/55683846ff1e47dd968a12e1b3cbebaed9383fe0)。
 
+## 第一百六十三轮 手动复制完整错误详情
+
+2026-12-03。剪贴板接口缺失或写入被拒绝后，错误提示下方显示只读详情框，可一次选中全部内容再复制。详情文本与自动写入共用格式。复制结果单独更新，同一任务内先点复制再点关闭也能关掉提示。
+
+旧版 Chromium 对照确认无剪贴板接口时缺少只读详情框。生产构建通过，Chromium、Firefox、WebKit 各通过 7 项专项，共 21 项，用时 13.1 秒。覆盖受控拒绝、全选、复制重试、关闭与迟到回执、跨格式和窄屏提示。真实系统剪贴板权限待人工验收。见 [浏览器用例](../tests/browser/projectImportComposition.spec.ts)和[上一轮提交](https://github.com/TYC1211/epub-editor/commit/23a3e1e07203890750afe09e1dd15c8a3b4c5a17)。
+
 上述各轮按改动范围验证。真实书籍、独立阅读器和真实中文输入法仍待人工验收。

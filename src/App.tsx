@@ -40,7 +40,8 @@ interface Snapshot extends PreviewReport { chapter: Chapter }
 interface EditSession { id: string; chapter: Chapter; text: string }
 interface OriginCandidate { bytes: Uint8Array; kind: 'epub' | 'xhtml'; filename: string; title: string }
 type ImportCopyPhase = 'pending' | 'copied' | 'failed';
-interface ImportFailure { format: 'EPUB' | 'XHTML'; filename: string; reason: string; copyPhase?: ImportCopyPhase }
+interface ImportFailure { format: 'EPUB' | 'XHTML'; filename: string; reason: string }
+interface ImportCopyFeedback { failure: ImportFailure; phase: ImportCopyPhase }
 interface SourceRestore { filename: string; editorKey: number; revision: number; current: string; original: string }
 interface SourceReplaceSession { filename: string; editorKey: number; revision: number; source: string; initialQuery: string; initialOffset: number; selection?: SourceMatch }
 interface SyntaxDiagnostic extends SourceLocation { filename: string; editorKey: number; revision: number; source: string; offset: number }
@@ -49,8 +50,12 @@ const newDraftSession = (origin: DraftOrigin): DraftSession => ({ id: newDraftId
 const importCopyMessages: Record<ImportCopyPhase, string> = {
   pending: '正在复制错误详情…',
   copied: '已复制错误详情。',
-  failed: '无法写入剪贴板，请选中上方详情后手动复制。',
+  failed: '无法写入剪贴板，请在下方手动复制错误详情。',
 };
+
+function importFailureText(failure: ImportFailure) {
+  return `${failure.format} 导入失败\n文件：${failure.filename}\n原因：${failure.reason}`;
+}
 
 function snapshot(source: string, revision: number, context?: PreviewContext): Snapshot {
   const chapter = parseChapter(source, revision);
@@ -70,6 +75,7 @@ export default function App() {
   const [syntaxDiagnostic, setSyntaxDiagnostic] = useState<SyntaxDiagnostic | null>(null);
   const [previewFailure, setPreviewFailure] = useState(false);
   const [notice, setNotice] = useState<string | ImportFailure>('');
+  const [importCopy, setImportCopy] = useState<ImportCopyFeedback | null>(null);
   const pendingImportCopy = useRef<ImportFailure | null>(null);
   const [filename, setFilename] = useState('chapter-01.xhtml');
   const [editorKey, setEditorKey] = useState(0);
@@ -944,28 +950,30 @@ export default function App() {
   function beginImport() {
     if (busy || !projectReplacementAllowed()) return false;
     setNotice(current => typeof current === 'string' ? current : '');
+    setImportCopy(null);
     setBusy(true);
     return true;
   }
 
   function dismissImportFailure(failure: ImportFailure) {
     setNotice(current => current === failure ? '' : current);
+    setImportCopy(current => current?.failure === failure ? null : current);
     if (modalOpen || !dialogOpeningAllowed()) return;
     const button = failure.format === 'EPUB' ? epubOpenButton : xhtmlOpenButton;
     button.current?.focus({ preventScroll: true });
   }
 
   async function copyImportFailure(failure: ImportFailure) {
-    if (failure.copyPhase === 'pending' || pendingImportCopy.current === failure) return;
-    const pending: ImportFailure = { ...failure, copyPhase: 'pending' };
+    if (pendingImportCopy.current === failure) return;
+    const pending: ImportCopyFeedback = { failure, phase: 'pending' };
     pendingImportCopy.current = failure;
-    setNotice(current => current === failure ? pending : current);
+    setImportCopy(pending);
     let result: ClipboardCopyResult;
-    try { result = await copyTextToClipboard(`${failure.format} 导入失败\n文件：${failure.filename}\n原因：${failure.reason}`, navigator.clipboard); }
+    try { result = await copyTextToClipboard(importFailureText(failure), navigator.clipboard); }
     catch { result = 'unavailable'; }
     if (pendingImportCopy.current === failure) pendingImportCopy.current = null;
     // The underlying write may finish after a dismissal or a new failure.
-    setNotice(current => current === pending ? { ...pending, copyPhase: result === 'copied' ? 'copied' : 'failed' } : current);
+    setImportCopy(current => current === pending ? { failure, phase: result === 'copied' ? 'copied' : 'failed' } : current);
   }
 
   async function openEpub(file: File) {
@@ -1045,6 +1053,7 @@ export default function App() {
   }
 
   const importFailed = typeof notice !== 'string';
+  const importCopyPhase = importCopy?.failure === notice ? importCopy.phase : undefined;
   return <div className="app">
     <header className="app-header">
       <div className="brand"><span className="brand-mark" aria-hidden="true">页</span>
@@ -1099,13 +1108,15 @@ export default function App() {
             <strong>{notice.format} 导入失败 <bdi>{notice.filename}</bdi></strong>
             <span>{notice.reason}</span>
             <span>当前项目已保留。</span>
-            {notice.copyPhase && <span>{importCopyMessages[notice.copyPhase]}</span>}
+            {importCopyPhase && <span>{importCopyMessages[importCopyPhase]}</span>}
           </> : notice || '草稿仅保存在当前浏览器。请确认保存状态，并定期导出；恢复草稿不会恢复撤销历史。'}</span>
           {importFailed ? <div className="import-failure-actions">
             <button type="button" onClick={() => dismissImportFailure(notice)}>关闭提示</button>
-            <button type="button" aria-disabled={notice.copyPhase === 'pending'} onClick={() => void copyImportFailure(notice)}>复制详情</button>
+            <button type="button" aria-disabled={importCopyPhase === 'pending'} onClick={() => void copyImportFailure(notice)}>复制详情</button>
           </div>
             : <span className="footer-version">LOCAL / 0.3</span>}
+          {importFailed && importCopyPhase === 'failed' && <textarea className="import-failure-details"
+            aria-label="手动复制的错误详情" readOnly rows={3} value={importFailureText(notice)} />}
         </footer>
         {searchOpen && <SearchPanel files={searchableFiles} focusKey={searchFocusKey} disabled={busy || composing || readingComposing || !!edit || modalOpen}
           onComposition={updateSearchComposition} onLocate={locateSearchHit} onClose={closeSearch} />}

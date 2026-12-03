@@ -327,6 +327,47 @@ test('reports invalid EPUB later chapter and stylesheet paths without switching 
   }
 });
 
+for (const entry of ['next chapter', 'book check'] as const) {
+  test(`keeps the mobile view and redo when a ${entry} target cannot be read`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await importBook(page, await createFixture({ [paths.two]: new Uint8Array([0xff]) }));
+    const tabs = page.locator('.mobile-tabs');
+    const code = tabs.getByRole('button', { name: '代码', exact: true });
+    const reading = tabs.getByRole('button', { name: '阅读', exact: true });
+    await code.click();
+    await replaceSource(page, chapterOne.replace('第一章的原始文字。', '稍后重做的修改。'));
+    const undo = page.getByRole('button', { name: '撤销', exact: true });
+    const redo = page.getByRole('button', { name: '重做', exact: true });
+    await expect(undo).toBeEnabled();
+    await undo.click();
+    await expect(redo).toBeEnabled();
+    const editor = (await content(page).elementHandle())!;
+    const original = await content(page).innerText();
+
+    if (entry === 'next chapter') {
+      await page.getByRole('button', { name: '下一章', exact: true }).click();
+      await expect(code).toHaveAttribute('aria-pressed', 'true');
+      await expect(content(page)).toBeVisible();
+    } else {
+      await reading.click();
+      await page.getByRole('button', { name: '检查书籍', exact: true }).click();
+      const report = page.getByRole('region', { name: '检查结果' });
+      await report.getByRole('button', { name: `打开检查文件 ${paths.two}`, exact: true }).click();
+      await expect(reading).toHaveAttribute('aria-pressed', 'true');
+      await expect(report).toBeVisible();
+      await code.click();
+    }
+
+    await expect(page.locator('.workspace-footer').getByRole('status')).toContainText(`EPUB 文件 ${paths.two} 不是有效的 UTF-8。`);
+    await expect(page.getByLabel('选择书内文件')).toHaveValue(paths.one);
+    expect(await editor.evaluate(node => node.isConnected)).toBe(true);
+    expect(await content(page).innerText()).toBe(original);
+    await expect(redo).toBeEnabled();
+    await redo.click();
+    await expect(content(page)).toContainText('稍后重做的修改。');
+  });
+}
+
 test('mobile chapter selector works and uncommitted edits prevent switching', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await importBook(page);

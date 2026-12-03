@@ -845,15 +845,16 @@ export default function App() {
     return document.hasFocus() && document.activeElement === readingHeading.current;
   }
 
-  function switchFile(path: string, targetFragment?: string, focusRequest?: number) {
-    if (!book || busy || composing || editor.current?.view.compositionStarted) return;
-    if (edit) { setNotice('请先完成或取消当前文字编辑，再切换文件。'); return; }
-    chapterFocus.current = null;
+  function switchFile(path: string, targetFragment?: string, focusRequest?: number): boolean {
+    if (!book || busy || composing || editor.current?.view.compositionStarted) return false;
+    if (edit) { setNotice('请先完成或取消当前文字编辑，再切换文件。'); return false; }
     if (path === filename) {
-      setFragment(targetFragment); setNavigation(current => ({ key: current.key + 1, focusRequest })); return;
+      chapterFocus.current = null;
+      setFragment(targetFragment); setNavigation(current => ({ key: current.key + 1, focusRequest })); return true;
     }
     try {
       const text = bookText(book, path);
+      chapterFocus.current = null;
       previewGeneration.current++;
       if (focusRequest !== undefined && readingHeading.current) {
         // Keep a stable focus point while the source frame is replaced.
@@ -871,14 +872,15 @@ export default function App() {
       setReadingScroll(readingPositions.current.get(readingPath) ?? 0);
       setEditorKey(key => key + 1);
       if (book.manifest.find(item => item.path === path)?.mediaType === 'application/xhtml+xml') setLastChapter(path);
-    } catch (failure) { setNotice(failure instanceof Error ? failure.message : '无法打开文件'); }
+      return true;
+    } catch (failure) { setNotice(failure instanceof Error ? failure.message : '无法打开文件'); return false; }
   }
 
   function stepChapter(direction: -1 | 1) {
     if (!book || spineIndex < 0 || busy || composing || readingComposing || edit || editor.current?.view.compositionStarted) return;
     const target = book.spine[spineIndex + direction];
-    if (!target) return;
-    setSearchTarget(null); switchFile(target.path); setMobileView('reading');
+    if (!target || !switchFile(target.path)) return;
+    setSearchTarget(null); setMobileView('reading');
   }
 
   function navigateBook(href: string, focusRequest?: number) {
@@ -896,7 +898,7 @@ export default function App() {
     if (edit) { setNotice('请先完成或取消文字编辑，再定位搜索结果。'); return false; }
     const current = hit.path === filename ? source : book ? bookText(book, hit.path) : '';
     if (current !== hit.source) { setNotice('搜索结果已过期，请等待更新后重试。'); return false; }
-    if (hit.path !== filename) switchFile(hit.path);
+    if (hit.path !== filename && !switchFile(hit.path)) return false;
     setFragment(undefined); setSearchTarget({ ...hit }); setMobileView('code');
     return true;
   }
@@ -915,7 +917,8 @@ export default function App() {
   function openIssue(issue: BookIssue) {
     if (!canOpenIssue(issue) || !sourceDisplayChangeAllowed()) return;
     if (edit) { setNotice('请先完成或取消文字编辑，再打开检查文件。'); return; }
-    setSearchTarget(null); switchFile(issue.path); setMobileView('code');
+    if (!switchFile(issue.path)) return;
+    setSearchTarget(null); setMobileView('code');
   }
 
   function openChangedFile(path: string) {

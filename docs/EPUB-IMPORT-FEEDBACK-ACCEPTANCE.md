@@ -156,4 +156,10 @@ Chromium 基线的错误只有原因，缺少正在导入的文件名。初测�
 
 本机同一份合成 EPUB 含 1,600 个指向同一锚点的链接，目标章另有 2,500 个带 ID 的段落。分别预热后串行检查 5 次，仅计 `checkBook`，中位数从 176.9 ms 降至 11.1 ms，两版结果均无问题。该数值对应本机与该合成书。生产构建和 72 项相关单元测试通过，新旧实现新加的 6 项语义用例均通过。Chromium、Firefox、WebKit 各通过 11 项专项，共 33 项，用时 12.9 秒。覆盖检查报告、跨章定位、锚点导航、导出阻断和正常导出。见 [单元用例](../tests/epubAnchors.test.ts)、[浏览器用例](../tests/browser/checks.spec.ts)和[上一轮提交](https://github.com/TYC1211/epub-editor/commit/d7235d4a4e842b8ff409eac08fd923fc9eb8686b)。
 
+## 第一百七十四轮 逐条报告 CSS 引用问题
+
+2026-12-03。CSS 引用无法解析时，报告列出原引用和原因，并继续检查后续的资源缺失、外部地址和其他错误。独立样式表、内嵌样式及行内样式共用该检查。同一引用沿用既有去重规则，错误仍阻止导出。
+
+旧版 Chromium 对照复现第一条畸形 URI 后漏报后续条目。旧版新增 4 项单元对照均复现缺口。修复后生产构建和 72 项相关单元通过，Chromium、Firefox、WebKit 各通过 12 项专项，共 36 项，用时 13.4 秒。覆盖引用顺序、缺失资源、外部警告、CSS 定位、检查报告及正常或阻断的 EPUB 导出。见 [单元用例](../tests/cssReferenceDiagnostics.test.ts)、[浏览器用例](../tests/browser/checks.spec.ts)和[上一轮提交](https://github.com/TYC1211/epub-editor/commit/37d0e99a116094529749dddae1b4aa37aa58302d)。
+
 上述各轮按改动范围验证。真实书籍、独立阅读器和真实中文输入法仍待人工验收。

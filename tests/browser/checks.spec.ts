@@ -417,3 +417,37 @@ for (const layout of ['desktop', 'narrow'] as const) {
     await expect(redo).toBeEnabled();
   });
 }
+
+test('reports later CSS references after malformed URIs and still blocks EPUB export', async ({ page }) => {
+  const warnings = await captureRenderWarnings(page), errors: string[] = [], downloads: string[] = [];
+  page.on('pageerror', error => errors.push(error.stack ?? error.message));
+  page.on('download', download => downloads.push(download.suggestedFilename()));
+  const css = '@import "bad%"; p { background-image: url("../Images/absent.png"), url("https://example.com/pixel.png"), url("bad%"), url("../../../outside.png"), url("../Images/pixel.png"); content: "ordinary%"; }';
+  await page.goto('/');
+  await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'invalid-css-references.epub', mimeType: 'application/epub+zip',
+    buffer: Buffer.from(await createFixture({ [paths.css]: css })) });
+  await expect(page.frameLocator('iframe[title="阅读预览"]').getByText('第一章的原始文字。', { exact: true })).toBeVisible();
+  const source = await page.locator('.cm-content').innerText();
+  await page.getByRole('button', { name: '检查书籍', exact: true }).click();
+  const results = page.getByRole('region', { name: '检查结果', exact: true });
+  await expect(results.getByText('基础检查：3 个错误，1 个警告', { exact: true })).toBeVisible();
+  const rows = results.locator('.issue-error, .issue-warning');
+  await expect(rows).toHaveCount(4);
+  await expect(rows.nth(0)).toContainText('无法解析 CSS 引用：bad%');
+  await expect(rows.nth(1)).toContainText('CSS 引用的资源不存在：../Images/absent.png');
+  await expect(rows.nth(2)).toContainText('预览不加载外部样式资源：https://example.com/pixel.png');
+  await expect(rows.nth(3)).toContainText('无法解析 CSS 引用：../../../outside.png');
+  for (let index = 0; index < 4; index++) await expect(rows.nth(index)).toContainText(paths.css);
+  expect(await page.locator('.cm-content').innerText()).toBe(source);
+  await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.one);
+  await page.getByRole('button', { name: '导出 EPUB', exact: true }).click();
+  await expect(page.locator('.workspace-footer').getByRole('status')).toContainText('检查发现错误，已阻止导出');
+  await expect(results.getByText('基础检查：3 个错误，1 个警告', { exact: true })).toBeVisible();
+  expect(downloads).toEqual([]);
+  await rows.nth(1).getByRole('button', { name: `打开检查文件 ${paths.css}`, exact: true }).click();
+  await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.css);
+  await expect(page.locator('.cm-content')).toHaveText(css);
+  await expect(page.getByRole('button', { name: '撤销', exact: true })).toBeDisabled();
+  expect(warnings).toEqual([]);
+  expect(errors).toEqual([]);
+});

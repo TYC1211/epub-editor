@@ -390,9 +390,13 @@ export function checkCssTextReferences(book: BookProject, path: string, source: 
     if (raw) issues.push({ level: book.changes.has(path) ? 'error' : 'warning', path,
       message: '样式包含当前解析器无法可靠处理的语法；预览可能不可用。' });
     for (const href of new Set(hrefs)) {
-      const ref = resolveBookReference(path, href);
-      if (!ref) issues.push({ level: 'warning', path, message: `预览不加载外部样式资源：${href}` });
-      else if (!book.originalEntries.has(ref.path)) issues.push({ level: 'error', path, message: `CSS 引用的资源不存在：${href}` });
+      try {
+        const ref = resolveBookReference(path, href);
+        if (!ref) issues.push({ level: 'warning', path, message: `预览不加载外部样式资源：${href}` });
+        else if (!book.originalEntries.has(ref.path)) issues.push({ level: 'error', path, message: `CSS 引用的资源不存在：${href}` });
+      } catch (error) {
+        issues.push({ level: 'error', path, message: `无法解析 CSS 引用：${href} — ${error instanceof Error ? error.message : '无效的书内路径。'}` });
+      }
     }
   } catch (error) {
     issues.push({ level: 'error', path, message: error instanceof Error ? error.message : 'CSS 解析失败。' });

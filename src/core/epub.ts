@@ -155,6 +155,9 @@ export function checkBook(book: BookProject): BookIssue[] {
       xmlFiles.set(item.path, root);
       if (root.name !== 'html' || root.namespace !== 'http://www.w3.org/1999/xhtml') throw new Error('章节必须使用 XHTML html 根节点。');
       if (book.changes.has(item.path)) parseChapter(bookText(book, item.path), 0);
+      else if (root.children.filter(node => node.name === 'body' && node.namespace === root.namespace).length !== 1) {
+        throw new Error('文档需要一个直接位于 html 下的 body。');
+      }
     } catch (failure) { add('error', item.path, failure instanceof Error ? failure.message : 'XHTML 无效。'); }
   }
   function checkRef(path: string, href: string) {

@@ -174,4 +174,10 @@ Chromium 基线的错误只有原因，缺少正在导入的文件名。初测�
 
 旧版 Chromium 对照确认报告缺少按文件筛选入口。生产构建通过，Chromium、Firefox、WebKit 各通过 15 项专项，共 45 项，用时 19.0 秒。覆盖桌面、模拟窄屏、组合筛选、切章、切 CSS、重新检查和完整报告下载。见 [浏览器用例](../tests/browser/checks.spec.ts)和[上一轮提交](https://github.com/TYC1211/epub-editor/commit/012fef619740705b4006d12ce2d290ded0343121)。
 
+## 第一百七十七轮 检查未编辑的 XHTML 正文结构
+
+2026-12-04。基础检查也会验证未编辑 XHTML 文件是否只有一个直接位于 `html` 下的 XHTML `body`。其他命名空间或更深层级的 `body` 不计入。可以继续导入并在源码中修复，检查发现错误时阻止导出。
+
+旧版新增 12 项单元对照有 6 项失败，Chromium 的缺失和重复正文两项浏览器对照均复现漏报。修复后生产构建和 103 项相关单元通过，Chromium、Firefox、WebKit 各通过 9 项专项，共 27 项，用时 14.8 秒。覆盖报告、阻断、打开源码、修复及其余导出资源保留原字节。见 [单元用例](../tests/epubBodyStructure.test.ts)、[浏览器用例](../tests/browser/epubBodyStructure.spec.ts)和[上一轮提交](https://github.com/TYC1211/epub-editor/commit/c54f15bedc7676a5e444d0b41faffcaf727b4260)。
+
 上述各轮按改动范围验证。真实书籍、独立阅读器和真实中文输入法仍待人工验收。

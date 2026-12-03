@@ -312,6 +312,8 @@
 
 - 导出前检查 manifest 资源、XHTML、内部链接/id 和 CSS 资源引用；错误阻止导出，警告需确认。
 
+- 未编辑的 XHTML 也会检查 `html` 下是否恰好有一个直接的 XHTML `body`。可以导入文件后修复源码，通过检查后再导出。见 [正文结构验收](EPUB-IMPORT-FEEDBACK-ACCEPTANCE.md#第一百七十七轮-检查未编辑的-xhtml-正文结构)。
+
 - CSS 引用按出现顺序逐项检查。一条引用无法解析时，会列出原引用和原因，后续资源仍会检查。适用于独立样式表、`style` 元素和行内样式。见 [CSS 引用验收](EPUB-IMPORT-FEEDBACK-ACCEPTANCE.md#第一百七十四轮-逐条报告-css-引用问题)。
 
 - EPUB 章节含 `xml:base` 时，基础检查继续检查其他分支的引用。跳过的范围是带该属性的元素及其后代，重复 ID 仍按整个文档检查。见 [局部引用检查验收](EPUB-IMPORT-FEEDBACK-ACCEPTANCE.md#第一百七十五轮-检查-xmlbase-之外的引用)。

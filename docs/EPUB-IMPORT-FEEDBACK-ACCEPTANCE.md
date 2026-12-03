@@ -96,4 +96,10 @@ Chromium 基线的错误只有原因，缺少正在导入的文件名。初测�
 
 旧版 Chromium 对照确认无剪贴板接口时缺少只读详情框。生产构建通过，Chromium、Firefox、WebKit 各通过 7 项专项，共 21 项，用时 13.1 秒。覆盖受控拒绝、全选、复制重试、关闭与迟到回执、跨格式和窄屏提示。真实系统剪贴板权限待人工验收。见 [浏览器用例](../tests/browser/projectImportComposition.spec.ts)和[上一轮提交](https://github.com/TYC1211/epub-editor/commit/23a3e1e07203890750afe09e1dd15c8a3b4c5a17)。
 
+## 第一百六十四轮 区分示例加载失败原因
+
+2026-12-03。加载普通示例和综合示例时，分别提示网络请求失败、HTTP 状态码和响应正文读取失败。下载完成后的 EPUB 解析问题继续显示具体的 EPUB 错误。失败后可保留原项目并显式重试。
+
+旧版 Chromium 对照确认 HTTP 503 只显示通用的读取失败。生产构建通过，Chromium、Firefox、WebKit 各通过 13 项专项，共 39 项，用时 19.3 秒。覆盖受控网络和响应正文异常、HTTP 500／503、坏 EPUB、重试、保留编辑历史，以及恢复提示和组字保护。见 [示例用例](../tests/browser/comprehensive.spec.ts)和[上一轮提交](https://github.com/TYC1211/epub-editor/commit/f3e94557a6a2def167203cba43638231695c2353)。
+
 上述各轮按改动范围验证。真实书籍、独立阅读器和真实中文输入法仍待人工验收。

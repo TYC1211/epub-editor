@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { createFixture, paths } from '../fixtures/book';
 
 test('loads comprehensive fixture, local resources and encoded cross-chapter links', async ({ page }) => {
   await page.goto('/');
@@ -40,7 +41,7 @@ test('failed fixture download preserves the current document', async ({ page }) 
   await expect(page.getByText('预览已同步', { exact: true })).toBeVisible();
   const before = await page.locator('.cm-content').innerText();
   await page.getByRole('button', { name: '载入综合测试 EPUB ↗', exact: true }).click();
-  await expect(page.getByText('无法读取示例 EPUB。', { exact: true })).toBeVisible();
+  await expect(page.getByText('无法读取示例 EPUB：HTTP 503。', { exact: true })).toBeVisible();
   const status = page.locator('.workspace-footer').getByRole('status');
   await expect(status).toContainText('最新版本综合测试.epub');
   await expect(status).toContainText('当前项目已保留。');
@@ -54,3 +55,78 @@ test('failed fixture download preserves the current document', async ({ page }) 
   await page.getByRole('button', { name: '载入综合测试 EPUB ↗', exact: true }).click();
   await expect(status).toContainText('最新版本综合测试.epub');
 });
+
+for (const fixture of [
+  { label: 'demo', path: '/demo.epub', button: '载入示例 EPUB ↗', filename: '页间示例.epub' },
+  { label: 'comprehensive', path: '/latest-test.epub', button: '载入综合测试 EPUB ↗', filename: '最新版本综合测试.epub' },
+]) {
+  for (const failure of [
+    { stage: 'network', reason: '无法读取示例 EPUB：网络请求失败，请检查连接后重试。' },
+    { stage: 'body', reason: '无法读取示例 EPUB：响应正文读取失败，请重试。' },
+    { stage: 'parse', reason: '不是有效的 ZIP/EPUB 文件。' },
+  ] as const) {
+    test(`${fixture.label} EPUB ${failure.stage} failure preserves redo and allows an explicit retry`, async ({ page }) => {
+      const errors: string[] = [];
+      page.on('pageerror', error => errors.push(error.message));
+      if (failure.stage === 'body') {
+        // The HTTP response succeeds; only its first body read is controlled.
+        await page.addInitScript(path => {
+          const read = Response.prototype.arrayBuffer;
+          Response.prototype.arrayBuffer = async function () {
+            if (new URL(this.url, window.location.href).pathname === path) {
+              Response.prototype.arrayBuffer = read;
+              throw new TypeError('Controlled response body failure');
+            }
+            return read.call(this);
+          };
+        }, fixture.path);
+      }
+      const bytes = Buffer.from(await createFixture());
+      let requests = 0;
+      await page.route(`**${fixture.path}`, route => {
+        requests++;
+        if (requests === 1 && failure.stage === 'network') return route.abort('failed');
+        return route.fulfill({ status: 200, contentType: 'application/epub+zip',
+          body: requests === 1 && failure.stage === 'parse' ? Buffer.from('not an EPUB') : bytes });
+      });
+      await page.goto('/');
+      await expect(page.getByText('预览已同步', { exact: true })).toBeVisible();
+      const source = page.locator('.cm-content');
+      const editor = (await source.elementHandle())!;
+      const undo = page.getByRole('button', { name: '撤销', exact: true });
+      const redo = page.getByRole('button', { name: '重做', exact: true });
+      await source.focus(); await page.keyboard.press('ControlOrMeta+End'); await page.keyboard.insertText(' ');
+      await expect(undo.locator('.history-count')).toHaveText('1');
+      const changed = await source.innerText();
+      await undo.click(); await expect(redo.locator('.history-count')).toHaveText('1');
+      const before = await source.innerText();
+      const cursor = await page.getByRole('button', { name: '源码光标位置', exact: true }).textContent();
+      const selection = await page.getByLabel('源码选区统计', { exact: true }).textContent();
+      const load = page.getByRole('button', { name: fixture.button, exact: true });
+      await load.click();
+      const status = page.locator('.workspace-footer').getByRole('status');
+      await expect(page.getByText(failure.reason, { exact: true })).toBeVisible();
+      await expect(status.locator('strong')).toHaveText(`EPUB 导入失败 ${fixture.filename}`);
+      await expect(status).toContainText('当前项目已保留。');
+      await expect(load).toBeEnabled();
+      expect(requests).toBe(1);
+      expect(await editor.evaluate(node => node.isConnected)).toBe(true);
+      expect(await source.innerText()).toBe(before);
+      expect(await page.getByRole('button', { name: '源码光标位置', exact: true }).textContent()).toBe(cursor);
+      expect(await page.getByLabel('源码选区统计', { exact: true }).textContent()).toBe(selection);
+      await expect(undo.locator('.history-count')).toHaveText('0');
+      await expect(redo.locator('.history-count')).toHaveText('1');
+      await redo.click(); await expect.poll(() => source.innerText()).toBe(changed);
+      await undo.click(); await expect.poll(() => source.innerText()).toBe(before);
+
+      await load.click();
+      await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.one);
+      await expect(page.frameLocator('iframe').getByText('第一章的原始文字。', { exact: true })).toBeVisible();
+      await expect(status).toContainText('已导入');
+      await expect(status).not.toContainText('导入失败');
+      expect(requests).toBe(2);
+      expect(await editor.evaluate(node => node.isConnected)).toBe(false);
+      expect(errors).toEqual([]);
+    });
+  }
+}

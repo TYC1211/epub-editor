@@ -992,12 +992,16 @@ export default function App() {
     if (!beginImport()) return;
     const name = comprehensive ? '最新版本综合测试.epub' : '页间示例.epub';
     try {
-      const response = await fetch(comprehensive ? '/latest-test.epub' : '/demo.epub');
-      if (!response.ok) throw new Error('无法读取示例 EPUB。');
-      const bytes = new Uint8Array(await response.arrayBuffer());
+      let response: Response;
+      try { response = await fetch(comprehensive ? '/latest-test.epub' : '/demo.epub'); }
+      catch (cause) { throw new Error('无法读取示例 EPUB：网络请求失败，请检查连接后重试。', { cause }); }
+      if (!response.ok) throw new Error(`无法读取示例 EPUB：HTTP ${response.status}。`);
+      let bytes: Uint8Array;
+      try { bytes = new Uint8Array(await response.arrayBuffer()); }
+      catch (cause) { throw new Error('无法读取示例 EPUB：响应正文读取失败，请重试。', { cause }); }
       await importAndActivateBook(bytes, name);
     } catch (failure) {
-      setNotice({ format: 'EPUB', filename: name, reason: failure instanceof Error ? failure.message : '示例读取失败。' });
+      setNotice({ format: 'EPUB', filename: name, reason: failure instanceof Error ? failure.message : '无法读取示例 EPUB。' });
     }
     finally { setBusy(false); }
   }

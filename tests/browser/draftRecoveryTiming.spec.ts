@@ -112,7 +112,7 @@ test('an initial recovery prompt waits for a busy remote import to fail', async 
     await expect(page.getByText('正在处理文件…', { exact: true })).toBeVisible();
     await releaseList(page); await delivered(page); await expect(panel(page)).not.toBeVisible();
   } finally { release(); }
-  await expect(page.getByText('无法读取示例 EPUB。', { exact: true })).toBeVisible();
+  await expect(page.getByText('无法读取示例 EPUB：HTTP 500。', { exact: true })).toBeVisible();
   await closeRecovery(page); await expect(source(page)).toContainText('一本书的修改，可以从一个词开始。');
 });
 

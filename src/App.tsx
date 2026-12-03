@@ -94,6 +94,7 @@ export default function App() {
   const [navigation, setNavigation] = useState<{ key: number; focusRequest?: number }>({ key: 0 });
   const [busy, setBusy] = useState(false);
   const [bookCheck, setBookCheck] = useState<{ issues: BookIssue[]; errorsOnly: boolean } | null>(null);
+  const checkResultsList = useRef<HTMLDivElement>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const searchToggle = useRef<HTMLButtonElement>(null);
   const returnSearchFocusToSource = useRef(false);
@@ -1073,6 +1074,7 @@ export default function App() {
   const issues = bookCheck?.issues;
   const errorsOnly = bookCheck?.errorsOnly ?? false;
   const visibleIssues = errorsOnly ? (issues ?? []).filter(issue => issue.level === 'error') : issues ?? [];
+  useLayoutEffect(() => { if (checkResultsList.current) checkResultsList.current.scrollTop = 0; }, [issues, errorsOnly]);
   const importCopyPhase = importCopy?.failure === notice ? importCopy.phase : undefined;
   return <div className="app">
     <header className="app-header">
@@ -1173,11 +1175,13 @@ export default function App() {
             setBookCheck(current => current ? { ...current, errorsOnly: checked } : null);
           }} />仅看错误</label>}
           <button onClick={() => setIssues(null)}>关闭检查</button></div></div>
-          {!!visibleIssues.length && <p className="check-help">点击文件路径打开源码，手动修复后重新检查；不自动修改，也不定位到具体错误字符。</p>}
-          {errorsOnly && !visibleIssues.length && <p className="check-help" role="status">当前没有错误，取消“仅看错误”可查看警告。</p>}
-          {visibleIssues.map((issue, index) => <p key={index} className={`issue-${issue.level}`}><span>{issue.level === 'error' ? '错误' : '警告'}</span>
-            {canOpenIssue(issue) ? <button className="issue-file" aria-label={`打开检查文件 ${issue.path}`} disabled={busy || composing || readingComposing || !!edit}
-              title="打开相关文件源码" onClick={() => openIssue(issue)}>{issue.path}</button> : <strong>{issue.path}<small>（当前不可编辑）</small></strong>} — {issue.message}</p>)}
+          {!!issues.length && <div ref={checkResultsList} className="check-results-list" role="region" aria-label="检查条目" tabIndex={visibleIssues.length ? 0 : undefined}>
+            {!!visibleIssues.length && <p className="check-help">点击文件路径打开源码，手动修复后重新检查；不自动修改，也不定位到具体错误字符。</p>}
+            {errorsOnly && !visibleIssues.length && <p className="check-help" role="status">当前没有错误，取消“仅看错误”可查看警告。</p>}
+            {visibleIssues.map((issue, index) => <p key={index} className={`issue-${issue.level}`}><span>{issue.level === 'error' ? '错误' : '警告'}</span>
+              {canOpenIssue(issue) ? <button className="issue-file" aria-label={`打开检查文件 ${issue.path}`} disabled={busy || composing || readingComposing || !!edit}
+                title="打开相关文件源码" onClick={() => openIssue(issue)}>{issue.path}</button> : <strong>{issue.path}<small>（当前不可编辑）</small></strong>} — {issue.message}</p>)}
+          </div>}
         </section>}
         <div className="mobile-tabs" aria-label="切换编辑视图">
           <button aria-pressed={mobileView === 'code'} disabled={busy || composing || readingComposing} onClick={() => switchMobileView('code')}>代码</button>

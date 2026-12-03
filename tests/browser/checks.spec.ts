@@ -183,3 +183,40 @@ test('error-only checks explain an empty list and still require confirmation to 
   expect(warnings).toEqual([]);
   expect(errors).toEqual([]);
 });
+
+for (const layout of ['desktop', 'narrow'] as const) {
+  test(`long check reports keep totals and actions visible while scrolling (${layout})`, async ({ page }) => {
+    if (layout === 'narrow') await page.setViewportSize({ width: 390, height: 844 });
+    const brokenLinks = Array.from({ length: 28 }, (_, index) => `<p><a href="two.xhtml#missing-${index + 1}">引用 ${index + 1}</a></p>`).join('');
+    const source = chapterOne.replace('</body>', `${brokenLinks}</body>`);
+    await page.goto('/');
+    await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'long-check.epub', mimeType: 'application/epub+zip',
+      buffer: Buffer.from(await createFixture({ [paths.one]: source })) });
+    const check = page.getByRole('button', { name: '检查书籍', exact: true });
+    await check.click();
+    const report = page.getByRole('region', { name: '检查结果', exact: true });
+    const totals = report.getByText('基础检查：28 个错误，0 个警告', { exact: true });
+    const close = report.getByRole('button', { name: '关闭检查', exact: true });
+    const filter = report.getByRole('checkbox', { name: '仅看错误', exact: true });
+    const last = report.getByText('链接目标 id 不存在：two.xhtml#missing-28', { exact: false });
+    await last.scrollIntoViewIfNeeded();
+    await expect(last).toBeInViewport();
+    await expect(totals).toBeInViewport({ ratio: 1 });
+    await expect(filter).toBeInViewport({ ratio: 1 });
+    await expect(close).toBeInViewport({ ratio: 1 });
+
+    const list = report.getByRole('region', { name: '检查条目', exact: true });
+    await expect.poll(() => list.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
+    await filter.check();
+    await expect.poll(() => list.evaluate(node => node.scrollTop)).toBe(0);
+    await list.focus();
+    await page.keyboard.press('PageDown');
+    await expect.poll(() => list.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
+    await check.click();
+    await expect(filter).not.toBeChecked();
+    await expect.poll(() => list.evaluate(node => node.scrollTop)).toBe(0);
+    await close.click();
+    await expect(report).toHaveCount(0);
+    await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.one);
+  });
+}

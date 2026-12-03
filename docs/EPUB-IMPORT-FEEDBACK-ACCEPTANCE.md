@@ -126,4 +126,10 @@ Chromium 基线的错误只有原因，缺少正在导入的文件名。初测�
 
 旧版 Chromium 的混合报告和仅警告报告均缺少筛选入口。生产构建通过。Chromium、Firefox、WebKit 各通过 13 项专项，共 39 项，用时 17.2 秒。覆盖桌面与模拟窄屏、待提交文字和选区、恢复全部、新检查和换书、错误阻断、警告确认及未修改资源的导出字节。见 [浏览器用例](../tests/browser/checks.spec.ts)和[上一轮提交](https://github.com/TYC1211/epub-editor/commit/9a2ba6a27075d7bf26aa962a74acc77fe3381ecf)。
 
+## 第一百六十九轮 长检查报告保留顶部操作
+
+2026-12-03。检查条目独立滚动，顶部的错误／警告总数、“仅看错误”和“关闭检查”保留在可见区域。条目区可聚焦并用 PageDown 滚动。切换筛选或重新检查时，条目区返回顶部。
+
+旧版 Chromium 的 28 条结果对照复现了滚动到底后总数移出视口。生产构建通过。Chromium、Firefox、WebKit 各通过 14 项专项，共 42 项，用时 16.4 秒。覆盖桌面、模拟窄屏、滚动与复位，并复查正常定位、组字保护和导出阻断。见 [浏览器用例](../tests/browser/checks.spec.ts)和[上一轮提交](https://github.com/TYC1211/epub-editor/commit/5232295da8dd326a9d42eed5d1ac9d56167fb478)。
+
 上述各轮按改动范围验证。真实书籍、独立阅读器和真实中文输入法仍待人工验收。

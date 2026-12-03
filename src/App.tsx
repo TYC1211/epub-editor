@@ -1111,8 +1111,18 @@ export default function App() {
   const issues = bookCheck?.issues;
   const errorsOnly = bookCheck?.errorsOnly ?? false;
   const currentFileOnly = bookCheck?.currentFileOnly ?? false;
-  const visibleIssues = errorsOnly || currentFileOnly ? (issues ?? []).filter(issue =>
-    (!errorsOnly || issue.level === 'error') && (!currentFileOnly || issue.path === filename)) : issues ?? [];
+  const issueGroups = useMemo(() => {
+    const groups = new Map<string, { issue: BookIssue; count: number }>();
+    for (const issue of issues ?? []) {
+      const key = JSON.stringify([issue.level, issue.path, issue.message]);
+      const group = groups.get(key);
+      if (group) group.count += 1;
+      else groups.set(key, { issue, count: 1 });
+    }
+    return [...groups];
+  }, [issues]);
+  const visibleIssues = errorsOnly || currentFileOnly ? issueGroups.filter(([, { issue }]) =>
+    (!errorsOnly || issue.level === 'error') && (!currentFileOnly || issue.path === filename)) : issueGroups;
   const importCopyPhase = importCopy?.failure === notice ? importCopy.phase : undefined;
   return <div className="app">
     <header className="app-header">
@@ -1225,9 +1235,9 @@ export default function App() {
             {!!visibleIssues.length && <p className="check-help">点击文件路径打开源码，手动修复后重新检查；不自动修改，也不定位到具体错误字符。</p>}
             {!visibleIssues.length && <p className="check-help" role="status">{currentFileOnly
               ? '当前文件没有符合筛选条件的检查条目。' : '当前没有错误，取消“仅看错误”可查看警告。'}</p>}
-            {visibleIssues.map((issue, index) => <p key={index} className={`issue-${issue.level}`}><span>{issue.level === 'error' ? '错误' : '警告'}</span>
+            {visibleIssues.map(([key, { issue, count }]) => <p key={key} className={`issue-${issue.level}`}><span>{issue.level === 'error' ? '错误' : '警告'}</span>
               {canOpenIssue(issue) ? <button className="issue-file" aria-label={`打开检查文件 ${issue.path}`} disabled={busy || composing || readingComposing || !!edit}
-                title="打开相关文件源码" onClick={() => openCheckedIssue(issue)}>{issue.path}</button> : <strong>{issue.path}<small>（当前不可编辑）</small></strong>} — {issue.message}</p>)}
+                title="打开相关文件源码" onClick={() => openCheckedIssue(issue)}>{issue.path}</button> : <strong>{issue.path}<small>（当前不可编辑）</small></strong>} — {issue.message}{count > 1 && <small>（出现 {count} 次）</small>}</p>)}
           </div>}
         </section>}
         <div className="mobile-tabs" aria-label="切换编辑视图">

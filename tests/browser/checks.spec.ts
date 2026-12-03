@@ -527,3 +527,34 @@ for (const layout of ['desktop', 'narrow'] as const) {
     if (layout === 'narrow') expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 }
+
+test('identical check issues share a row while downloads retain each occurrence', async ({ page }) => {
+  const repeated = '<img src="missing-shared.png" alt="" />';
+  const distinct = '<img src="missing-other.png" alt="" />';
+  const first = chapterOne.replace('</body>', `${repeated}${distinct}${repeated}</body>`);
+  const second = chapterTwo.replace('</body>', `${repeated}</body>`);
+  await page.goto('/');
+  await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'repeated-issues.epub', mimeType: 'application/epub+zip',
+    buffer: Buffer.from(await createFixture({ [paths.one]: first, [paths.two]: second })) });
+  await page.getByRole('button', { name: '检查书籍', exact: true }).click();
+
+  const report = page.getByRole('region', { name: '检查结果', exact: true });
+  const rows = report.locator('.issue-error');
+  const totals = report.getByText('基础检查：4 个错误，0 个警告', { exact: true });
+  await expect(totals).toBeVisible();
+  await expect(rows).toHaveText([
+    /missing-shared\.png$/, /missing-shared\.png.*出现 2 次/, /missing-other\.png$/,
+  ], { timeout: 3000 });
+  await rows.first().getByRole('button', { name: `打开检查文件 ${paths.two}`, exact: true }).click();
+  await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.two);
+
+  await report.getByRole('checkbox', { name: '仅看本文件', exact: true }).check();
+  await expect(rows).toHaveText([/missing-shared\.png$/]);
+  await expect(totals).toBeVisible();
+  const [download] = await Promise.all([page.waitForEvent('download'), report.getByRole('button', { name: '下载检查报告' }).click()]);
+  const contents = await readFile((await download.path())!, 'utf8');
+  expect(contents.match(/原因：引用的资源不存在：[^\n]+/g)).toEqual([
+    '原因：引用的资源不存在：missing-shared.png', '原因：引用的资源不存在：missing-shared.png',
+    '原因：引用的资源不存在：missing-other.png', '原因：引用的资源不存在：missing-shared.png',
+  ]);
+});

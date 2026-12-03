@@ -192,4 +192,10 @@ Chromium 基线的错误只有原因，缺少正在导入的文件名。初测�
 
 旧版 Chromium 对照报告只显示原始引用，后续缺失项仍可见。生产构建、103 项相关单元通过。Chromium、Firefox、WebKit 各通过 11 项专项，共 33 项，用时 14.1 秒。核对了三种浏览器各自的 URI 编码错误措辞、越根、后续缺失条目、文本报告及导出阻断。见 [单元用例](../tests/epubReferenceDiagnostics.test.ts)、[浏览器用例](../tests/browser/epubInternalReference.spec.ts)和[上一轮提交](https://github.com/TYC1211/epub-editor/commit/65e109513052af934eccd9c8af22883a37a64cae)。
 
+## 第一百八十轮 合并检查面板中的重复诊断
+
+2026-12-04。检查面板按等级、书内路径和完整原因合并相同诊断，显示出现次数并保留首次出现顺序。全书统计、导出判断及文本报告继续使用原始条目。该行打开的是相关文件源码，出现次数指检查记录数。
+
+旧版 Chromium 对照确认四条诊断逐行显示，其中同一文件内有两条相同记录。生产构建通过，Chromium、Firefox、WebKit 各通过 22 项专项，共 66 项，用时 23.0 秒。核对了同文件合并、跨文件同原因、顺序、全书总数、文件打开及筛选、完整文本报告和检查面板既有行为。见 [浏览器用例](../tests/browser/checks.spec.ts)和[上一轮提交](https://github.com/TYC1211/epub-editor/commit/1f8cab46d25e9d6d74a74b264d8d20aae519e6c5)。
+
 上述各轮按改动范围验证。真实书籍、独立阅读器和真实中文输入法仍待人工验收。

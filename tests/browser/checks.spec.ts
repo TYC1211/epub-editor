@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 import JSZip from 'jszip';
 import { chapterOne, createFixture, paths } from '../fixtures/book';
+import { captureRenderWarnings } from './renderWarnings';
 
 test('opens the chapter causing a missing reference and clears stale checks after correction', async ({ page }) => {
   await page.goto('/');
@@ -72,4 +74,112 @@ test('missing image-set string candidates are reported and corrected through CSS
   await page.getByRole('button', { name: '撤销', exact: true }).click();
   await page.getByRole('button', { name: '检查书籍', exact: true }).click();
   await expect(results).toContainText('CSS 引用的资源不存在：../Images/absent.png');
+});
+
+for (const layout of ['desktop', 'narrow'] as const) {
+  test(`book checks can show only errors without losing totals or pending edits (${layout})`, async ({ page }) => {
+    const warnings = await captureRenderWarnings(page), errors: string[] = [];
+    page.on('pageerror', error => errors.push(error.stack ?? error.message));
+    if (layout === 'narrow') await page.setViewportSize({ width: 390, height: 844 });
+    const mixed = chapterOne.replace('two.xhtml#second', 'two.xhtml#missing-anchor')
+      .replace('href="../Styles/book.css"', 'href="https://example.com/book.css"');
+    await page.goto('/');
+    await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'mixed-checks.epub', mimeType: 'application/epub+zip',
+      buffer: Buffer.from(await createFixture({ [paths.one]: mixed })) });
+    if (layout === 'narrow') await page.getByRole('button', { name: '阅读', exact: true }).click();
+    const reading = page.frameLocator('iframe[title="阅读预览"]');
+    await reading.getByText('第一章的原始文字。', { exact: true }).click();
+    await page.getByRole('button', { name: '编辑文字', exact: true }).click();
+    const pending = page.getByLabel('编辑段落文字');
+    await pending.fill('筛选检查时保留的待提交文字😀');
+    const check = page.getByRole('button', { name: '检查书籍', exact: true });
+    await check.click();
+    const results = page.getByRole('region', { name: '检查结果' });
+    const onlyErrors = results.getByRole('checkbox', { name: '仅看错误', exact: true });
+    const totals = results.getByText('基础检查：1 个错误，1 个警告', { exact: true });
+    await expect(totals).toBeVisible();
+    await expect(results.locator('.issue-error')).toHaveCount(1);
+    await expect(results.locator('.issue-warning')).toHaveCount(1);
+    await expect(onlyErrors).toBeVisible();
+    const before = {
+      source: await page.locator('.cm-content').innerText(),
+      selection: await page.getByLabel('源码选区统计', { exact: true }).textContent(),
+      cursor: await page.getByRole('button', { name: '源码光标位置', includeHidden: true }).textContent(),
+      readingSelection: await reading.locator('[data-selected]').allTextContents(),
+      view: await page.locator('.split-view').getAttribute('class'),
+    };
+    await onlyErrors.check();
+    await expect(results.locator('.issue-error')).toHaveCount(1);
+    await expect(results.locator('.issue-warning')).toHaveCount(0);
+    await expect(totals).toBeVisible();
+    await onlyErrors.uncheck();
+    await expect(results.locator('.issue-warning')).toHaveCount(1);
+    await expect(pending).toHaveValue('筛选检查时保留的待提交文字😀');
+    await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.one);
+    expect({
+      source: await page.locator('.cm-content').innerText(),
+      selection: await page.getByLabel('源码选区统计', { exact: true }).textContent(),
+      cursor: await page.getByRole('button', { name: '源码光标位置', includeHidden: true }).textContent(),
+      readingSelection: await reading.locator('[data-selected]').allTextContents(),
+      view: await page.locator('.split-view').getAttribute('class'),
+    }).toEqual(before);
+    await expect(page.getByRole('button', { name: '撤销', exact: true, includeHidden: true })).toBeDisabled();
+    await expect(page.getByRole('button', { name: '重做', exact: true, includeHidden: true })).toBeDisabled();
+
+    await page.getByRole('button', { name: '取消', exact: true }).click();
+    await onlyErrors.check();
+    await check.click();
+    await expect(onlyErrors).not.toBeChecked();
+    await expect(results.locator('.issue-warning')).toHaveCount(1);
+    await onlyErrors.check();
+    await page.getByRole('button', { name: '导出 EPUB', exact: true }).click();
+    await expect(page.locator('.workspace-footer').getByRole('status')).toContainText('检查发现错误，已阻止导出');
+    await expect(onlyErrors).not.toBeChecked();
+    await expect(totals).toBeVisible();
+    await expect(results.locator('.issue-warning')).toHaveCount(1);
+
+    await onlyErrors.check();
+    await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'new-checks.epub', mimeType: 'application/epub+zip',
+      buffer: Buffer.from(await createFixture({ [paths.one]: mixed.replace('第一章的原始文字。', '新项目的原始文字。') })) });
+    await expect(results).toHaveCount(0);
+    await expect(reading.getByText('新项目的原始文字。', { exact: true })).toBeVisible();
+    await check.click();
+    await expect(onlyErrors).not.toBeChecked();
+    await expect(results.locator('.issue-error')).toHaveCount(1);
+    await expect(results.locator('.issue-warning')).toHaveCount(1);
+    if (layout === 'narrow') expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(warnings).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+}
+
+test('error-only checks explain an empty list and still require confirmation to export warnings', async ({ page }) => {
+  const warnings = await captureRenderWarnings(page), errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.stack ?? error.message));
+  const source = chapterOne.replace('href="../Styles/book.css"', 'href="https://example.com/book.css"');
+  const fixture = await createFixture({ [paths.one]: source });
+  await page.goto('/');
+  await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'warning-only.epub', mimeType: 'application/epub+zip', buffer: Buffer.from(fixture) });
+  await expect(page.locator('.sync-badge')).toHaveText('预览已同步');
+  await page.getByRole('button', { name: '检查书籍', exact: true }).click();
+  const results = page.getByRole('region', { name: '检查结果' });
+  const onlyErrors = results.getByRole('checkbox', { name: '仅看错误', exact: true });
+  await expect(results.getByText('基础检查：0 个错误，1 个警告', { exact: true })).toBeVisible();
+  await expect(onlyErrors).toBeVisible();
+  await onlyErrors.check();
+  await expect(results.locator('.issue-error, .issue-warning')).toHaveCount(0);
+  await expect(results.getByRole('status')).toHaveText('当前没有错误，取消“仅看错误”可查看警告。');
+  const confirmations: string[] = [];
+  page.on('dialog', async dialog => { confirmations.push(dialog.message()); await dialog.accept(); });
+  const downloading = page.waitForEvent('download');
+  await page.getByRole('button', { name: '导出 EPUB', exact: true }).click();
+  const download = await downloading;
+  expect(confirmations).toEqual(['书籍检查有警告。基础检查不代替 EPUBCheck，仍要导出吗？']);
+  await expect(onlyErrors).not.toBeChecked();
+  await expect(results.locator('.issue-warning')).toHaveCount(1);
+  const original = await JSZip.loadAsync(fixture), exported = await JSZip.loadAsync(await readFile((await download.path())!));
+  expect(Object.keys(exported.files)).toEqual(Object.keys(original.files));
+  for (const [path, entry] of Object.entries(original.files)) expect(await exported.file(path)!.async('uint8array')).toEqual(await entry.async('uint8array'));
+  expect(warnings).toEqual([]);
+  expect(errors).toEqual([]);
 });

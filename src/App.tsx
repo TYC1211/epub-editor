@@ -93,7 +93,7 @@ export default function App() {
   const [fragment, setFragment] = useState<string>();
   const [navigation, setNavigation] = useState<{ key: number; focusRequest?: number }>({ key: 0 });
   const [busy, setBusy] = useState(false);
-  const [issues, setIssues] = useState<BookIssue[] | null>(null);
+  const [bookCheck, setBookCheck] = useState<{ issues: BookIssue[]; errorsOnly: boolean } | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const searchToggle = useRef<HTMLButtonElement>(null);
   const returnSearchFocusToSource = useRef(false);
@@ -434,6 +434,10 @@ export default function App() {
     const target = editor.current.gotoLine(input);
     setSourceJump(null); setSearchTarget(null); setFragment(undefined); setMobileView('code');
     setNotice(`已定位第 ${target.line} 行、第 ${target.column} 列，源码未改变。`);
+  }
+
+  function setIssues(issues: BookIssue[] | null) {
+    setBookCheck(issues ? { issues, errorsOnly: false } : null);
   }
 
   function changeSource(value: string) {
@@ -1066,6 +1070,9 @@ export default function App() {
   }
 
   const importFailed = typeof notice !== 'string';
+  const issues = bookCheck?.issues;
+  const errorsOnly = bookCheck?.errorsOnly ?? false;
+  const visibleIssues = errorsOnly ? (issues ?? []).filter(issue => issue.level === 'error') : issues ?? [];
   const importCopyPhase = importCopy?.failure === notice ? importCopy.phase : undefined;
   return <div className="app">
     <header className="app-header">
@@ -1160,9 +1167,15 @@ export default function App() {
         {(storageError || externalUpdate) && <div className="draft-alert workspace-draft-alert" role="alert"><strong>{storageError || '另一个页面更新或删除了此草稿，当前界面仍是旧版本。继续修改时不会自动覆盖；请恢复最新草稿或另存副本。'}</strong>
           <small>草稿不是独立备份。未提交文字可复制或备份；无效源码也可下载备份，修正后再导出 EPUB。</small>
           <button disabled={dialogOpeningBlocked} onClick={() => openDialog('drafts')}>查看本地草稿</button></div>}
-        {issues && <section className="check-panel" aria-label="检查结果"><div className="check-title"><strong>{issues.length ? `基础检查：${issues.filter(issue => issue.level === 'error').length} 个错误，${issues.filter(issue => issue.level === 'warning').length} 个警告` : '基础检查通过（不代替 EPUBCheck）'}</strong><button onClick={() => setIssues(null)}>关闭检查</button></div>
-          {!!issues.length && <p className="check-help">点击文件路径打开源码，手动修复后重新检查；不自动修改，也不定位到具体错误字符。</p>}
-          {issues.map((issue, index) => <p key={index} className={`issue-${issue.level}`}><span>{issue.level === 'error' ? '错误' : '警告'}</span>
+        {issues && <section className="check-panel" aria-label="检查结果"><div className="check-title"><strong>{issues.length ? `基础检查：${issues.filter(issue => issue.level === 'error').length} 个错误，${issues.filter(issue => issue.level === 'warning').length} 个警告` : '基础检查通过（不代替 EPUBCheck）'}</strong><div className="check-actions">
+          {!!issues.length && <label className="check-error-filter"><input type="checkbox" checked={errorsOnly} onChange={event => {
+            const checked = event.currentTarget.checked;
+            setBookCheck(current => current ? { ...current, errorsOnly: checked } : null);
+          }} />仅看错误</label>}
+          <button onClick={() => setIssues(null)}>关闭检查</button></div></div>
+          {!!visibleIssues.length && <p className="check-help">点击文件路径打开源码，手动修复后重新检查；不自动修改，也不定位到具体错误字符。</p>}
+          {errorsOnly && !visibleIssues.length && <p className="check-help" role="status">当前没有错误，取消“仅看错误”可查看警告。</p>}
+          {visibleIssues.map((issue, index) => <p key={index} className={`issue-${issue.level}`}><span>{issue.level === 'error' ? '错误' : '警告'}</span>
             {canOpenIssue(issue) ? <button className="issue-file" aria-label={`打开检查文件 ${issue.path}`} disabled={busy || composing || readingComposing || !!edit}
               title="打开相关文件源码" onClick={() => openIssue(issue)}>{issue.path}</button> : <strong>{issue.path}<small>（当前不可编辑）</small></strong>} — {issue.message}</p>)}
         </section>}

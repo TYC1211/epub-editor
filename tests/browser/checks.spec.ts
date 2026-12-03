@@ -258,3 +258,120 @@ test('an unreadable check target reports the failed open inline and leaves other
   await expect(filter).not.toBeChecked();
   await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.css);
 });
+
+for (const layout of ['desktop', 'narrow'] as const) {
+  test(`downloads the complete check report without changing filtered checks or pending text (${layout})`, async ({ page }) => {
+    const warnings = await captureRenderWarnings(page), errors: string[] = [];
+    page.on('pageerror', error => errors.push(error.stack ?? error.message));
+    if (layout === 'narrow') await page.setViewportSize({ width: 390, height: 844 });
+    const mixed = chapterOne.replace('two.xhtml#second', 'two.xhtml#missing-anchor')
+      .replace('href="../Styles/book.css"', 'href="https://example.com/book.css"');
+    await page.goto('/');
+    await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'mixed-报告.epub', mimeType: 'application/epub+zip',
+      buffer: Buffer.from(await createFixture({ [paths.one]: mixed })) });
+    if (layout === 'narrow') await page.getByRole('button', { name: '阅读', exact: true }).click();
+    const reading = page.frameLocator('iframe[title="阅读预览"]');
+    await reading.getByText('第一章的原始文字。', { exact: true }).click();
+    await page.getByRole('button', { name: '编辑文字', exact: true }).click();
+    const pending = page.getByLabel('编辑段落文字');
+    await pending.fill('下载报告时保留的待提交文字😀');
+    await page.getByRole('button', { name: '检查书籍', exact: true }).click();
+    const results = page.getByRole('region', { name: '检查结果', exact: true });
+    const onlyErrors = results.getByRole('checkbox', { name: '仅看错误', exact: true });
+    await onlyErrors.check();
+    await expect(results.locator('.issue-error')).toHaveCount(1);
+    await expect(results.locator('.issue-warning')).toHaveCount(0);
+    const before = {
+      source: await page.locator('.cm-content').innerText(),
+      selection: await page.getByLabel('源码选区统计', { exact: true }).textContent(),
+      cursor: await page.getByRole('button', { name: '源码光标位置', includeHidden: true }).textContent(),
+      readingSelection: await reading.locator('[data-selected]').allTextContents(),
+      view: await page.locator('.split-view').getAttribute('class'),
+      notice: await page.locator('.workspace-footer').getByRole('status').textContent(),
+    };
+    const network: string[] = [], dialogs: string[] = [];
+    page.on('request', request => { if (/^https?:/.test(request.url())) network.push(request.url()); });
+    page.on('dialog', async dialog => { dialogs.push(dialog.message()); await dialog.dismiss(); });
+    const downloading = page.waitForEvent('download');
+    await results.getByRole('button', { name: '下载检查报告', exact: true }).click();
+    const download = await downloading;
+    expect(download.suggestedFilename()).toBe('mixed-报告-check-report.txt');
+    const expected = [
+      'EPUB 基础检查报告',
+      '文件：mixed-报告.epub',
+      '错误：1 个，警告：1 个',
+      '基础检查不代替 EPUBCheck。',
+      '',
+      `1. [警告] ${paths.one}`,
+      '原因：外部样式不会在预览中加载，导出保留原链接。',
+      '',
+      `2. [错误] ${paths.one}`,
+      '原因：链接目标 id 不存在：two.xhtml#missing-anchor',
+      '',
+    ].join('\n');
+    expect(await readFile((await download.path())!)).toEqual(Buffer.from(expected, 'utf8'));
+    await expect(onlyErrors).toBeChecked();
+    await expect(results.getByText('基础检查：1 个错误，1 个警告', { exact: true })).toBeVisible();
+    await expect(results.locator('.issue-error')).toHaveCount(1);
+    await expect(results.locator('.issue-warning')).toHaveCount(0);
+    await expect(pending).toHaveValue('下载报告时保留的待提交文字😀');
+    await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.one);
+    expect({
+      source: await page.locator('.cm-content').innerText(),
+      selection: await page.getByLabel('源码选区统计', { exact: true }).textContent(),
+      cursor: await page.getByRole('button', { name: '源码光标位置', includeHidden: true }).textContent(),
+      readingSelection: await reading.locator('[data-selected]').allTextContents(),
+      view: await page.locator('.split-view').getAttribute('class'),
+      notice: await page.locator('.workspace-footer').getByRole('status').textContent(),
+    }).toEqual(before);
+    await expect(page.getByRole('button', { name: '撤销', exact: true, includeHidden: true })).toBeDisabled();
+    await expect(page.getByRole('button', { name: '重做', exact: true, includeHidden: true })).toBeDisabled();
+    if (layout === 'narrow') expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(network).toEqual([]);
+    expect(dialogs).toEqual([]);
+    expect(warnings).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+}
+
+test('downloads a completed zero-issue check report only after an explicit request', async ({ page }) => {
+  const warnings = await captureRenderWarnings(page), errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.stack ?? error.message));
+  const downloads: string[] = [];
+  page.on('download', download => downloads.push(download.suggestedFilename()));
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: '下载检查报告', exact: true })).toHaveCount(0);
+  await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'clean.EPUB', mimeType: 'application/epub+zip',
+    buffer: Buffer.from(await createFixture()) });
+  await expect(page.locator('.sync-badge')).toHaveText('预览已同步');
+  await expect(page.getByRole('button', { name: '下载检查报告', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: '检查书籍', exact: true }).click();
+  const results = page.getByRole('region', { name: '检查结果', exact: true });
+  await expect(results).toContainText('基础检查通过（不代替 EPUBCheck）');
+  await expect(results.getByRole('checkbox', { name: '仅看错误', exact: true })).toHaveCount(0);
+  const reportDownload = results.getByRole('button', { name: '下载检查报告', exact: true });
+  await expect(reportDownload).toBeVisible();
+  expect(downloads).toEqual([]);
+  const notice = await page.locator('.workspace-footer').getByRole('status').textContent();
+  const downloading = page.waitForEvent('download');
+  await reportDownload.click();
+  const download = await downloading;
+  expect(download.suggestedFilename()).toBe('clean-check-report.txt');
+  expect(await readFile((await download.path())!)).toEqual(Buffer.from([
+    'EPUB 基础检查报告',
+    '文件：clean.EPUB',
+    '错误：0 个，警告：0 个',
+    '基础检查不代替 EPUBCheck。',
+    '',
+    '未发现错误或警告。',
+    '',
+  ].join('\n'), 'utf8'));
+  await expect(results).toContainText('基础检查通过（不代替 EPUBCheck）');
+  await expect(page.locator('.workspace-footer').getByRole('status')).toHaveText(notice ?? '');
+  expect(downloads).toEqual(['clean-check-report.txt']);
+  await results.getByRole('button', { name: '关闭检查', exact: true }).click();
+  await expect(results).toHaveCount(0);
+  await expect(reportDownload).toHaveCount(0);
+  expect(warnings).toEqual([]);
+  expect(errors).toEqual([]);
+});

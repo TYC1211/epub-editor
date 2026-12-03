@@ -6,6 +6,7 @@ import ReadingPreview from './components/ReadingPreview';
 import { applyTextEdit, readingTextProblem, canConvertBlock, convertBlock, inlineSelectionNode, wrapInlineText, removableInlineNode, unwrapInlineText, splittableParagraph, splitParagraph, mergeableParagraphs, mergeNextParagraph, movableParagraphs, moveParagraph, MAX_SOURCE_LENGTH, parseChapter, XhtmlSyntaxError, type Chapter, type ParagraphDirection } from './core/xhtml';
 import { buildPreviewReport, type PreviewContext, type PreviewReport } from './core/preview';
 import { bookText, checkBook, exportEpub, importEpub, updateBookText, type BookIssue, type BookProject } from './core/epub';
+import { formatBookCheckReport } from './core/bookCheckReport';
 import { createBookResources, PreviewResourceError, sanitizeCss } from './core/resources';
 import { resolveBookReference } from './core/paths';
 import { sample } from './sample';
@@ -55,6 +56,13 @@ const importCopyMessages: Record<ImportCopyPhase, string> = {
 
 function importFailureText(failure: ImportFailure) {
   return `${failure.format} 导入失败\n文件：${failure.filename}\n原因：${failure.reason}`;
+}
+
+function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url; link.download = filename; link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function snapshot(source: string, revision: number, context?: PreviewContext): Snapshot {
@@ -1063,20 +1071,21 @@ export default function App() {
         if (found.some(issue => issue.level === 'warning') && !window.confirm('书籍检查有警告。基础检查不代替 EPUBCheck，仍要导出吗？')) return;
         blob = new Blob([new Uint8Array(await exportEpub(book))], { type: 'application/epub+zip' });
       } else blob = new Blob([encodeSourceUtf8(source, originalSourceBytes)], { type: 'application/xhtml+xml;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url; link.download = book ? book.filename.replace(/\.epub$/i, '') + '-edited.epub' : filename; link.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      downloadBlob(blob, book ? book.filename.replace(/\.epub$/i, '') + '-edited.epub' : filename);
       setNotice(`已生成 ${book ? 'EPUB' : 'XHTML'} 下载，请确认文件已保存；本机草稿与导出文件是两份独立数据。`);
     } catch (failure) { setNotice(failure instanceof Error ? failure.message : '导出失败，修改内容仍保留在内存中。'); }
     finally { setBusy(false); }
   }
 
   function downloadTextBackup(text: string, name: string, original?: Uint8Array) {
-    const url = URL.createObjectURL(new Blob([encodeSourceUtf8(text, original)], { type: 'text/plain;charset=utf-8' }));
-    const link = document.createElement('a'); link.href = url; link.download = name; link.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadBlob(new Blob([encodeSourceUtf8(text, original)], { type: 'text/plain;charset=utf-8' }), name);
     setNotice('已生成文字备份；它不是整本 EPUB 导出，也不包含其他文件的修改。');
+  }
+
+  function downloadCheckReport() {
+    if (!book || !bookCheck || busy) return;
+    const report = formatBookCheckReport(book.filename, bookCheck.issues);
+    downloadBlob(new Blob([report], { type: 'text/plain;charset=utf-8' }), book.filename.replace(/\.epub$/i, '') + '-check-report.txt');
   }
 
   const importFailed = typeof notice !== 'string';
@@ -1182,6 +1191,7 @@ export default function App() {
             const checked = event.currentTarget.checked;
             setBookCheck(current => current ? { ...current, errorsOnly: checked } : null);
           }} />仅看错误</label>}
+          <button disabled={busy} onClick={downloadCheckReport}>下载检查报告</button>
           <button onClick={() => setIssues(null)}>关闭检查</button></div></div>
           {bookCheck?.openFailure && <p className="check-open-failure" role="alert" tabIndex={0}>{bookCheck.openFailure}</p>}
           {!!issues.length && <div key={`${bookCheck?.version}:${errorsOnly}`} className="check-results-list" role="region" aria-label="检查条目" tabIndex={visibleIssues.length ? 0 : undefined}>

@@ -140,6 +140,7 @@ export async function importEpub(bytes: Uint8Array, filename: string): Promise<B
 export function checkBook(book: BookProject): BookIssue[] {
   const issues: BookIssue[] = [];
   const xmlFiles = new Map<string, XmlElement>();
+  const anchorIds = new Map<string, Set<string | undefined>>();
   const add = (level: BookIssue['level'], path: string, message: string) => issues.push({ level, path, message });
   for (const path of book.changes.keys()) {
     if (!book.manifest.some(item => item.path === path && ['application/xhtml+xml', 'text/css'].includes(item.mediaType))) {
@@ -162,8 +163,12 @@ export function checkBook(book: BookProject): BookIssue[] {
       if (!ref) return;
       if (!book.originalEntries.has(ref.path)) { add('error', path, `引用的资源不存在：${href}`); return; }
       if (ref.fragment && xmlFiles.has(ref.path)) {
-        const ids = descendantsAll(xmlFiles.get(ref.path)!).map(node => node.attributes.id ?? node.attributes['xml:id']);
-        if (!ids.includes(ref.fragment)) add('error', path, `链接目标 id 不存在：${href}`);
+        let ids = anchorIds.get(ref.path);
+        if (!ids) {
+          ids = new Set(descendantsAll(xmlFiles.get(ref.path)!).map(node => node.attributes.id ?? node.attributes['xml:id']));
+          anchorIds.set(ref.path, ids);
+        }
+        if (!ids.has(ref.fragment)) add('error', path, `链接目标 id 不存在：${href}`);
       }
     } catch { add('error', path, `无法解析内部引用：${href}`); }
   }

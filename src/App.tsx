@@ -845,7 +845,7 @@ export default function App() {
     return document.hasFocus() && document.activeElement === readingHeading.current;
   }
 
-  function switchFile(path: string, targetFragment?: string, focusRequest?: number): boolean {
+  function switchFile(path: string, targetFragment?: string, focusRequest?: number, onReadFailure?: (message: string) => void): boolean {
     if (!book || busy || composing || editor.current?.view.compositionStarted) return false;
     if (edit) { setNotice('请先完成或取消当前文字编辑，再切换文件。'); return false; }
     if (path === filename) {
@@ -873,7 +873,12 @@ export default function App() {
       setEditorKey(key => key + 1);
       if (book.manifest.find(item => item.path === path)?.mediaType === 'application/xhtml+xml') setLastChapter(path);
       return true;
-    } catch (failure) { setNotice(failure instanceof Error ? failure.message : '无法打开文件'); return false; }
+    } catch (failure) {
+      const message = failure instanceof Error ? failure.message : '无法打开文件';
+      if (onReadFailure) onReadFailure(message);
+      else setNotice(message);
+      return false;
+    }
   }
 
   function stepChapter(direction: -1 | 1) {
@@ -903,10 +908,11 @@ export default function App() {
     return true;
   }
 
-  function navigateContents(target: BookReference) {
+  function navigateContents(target: BookReference, onReadFailure?: (message: string) => void) {
     if (busy || composing || readingComposing || editor.current?.view.compositionStarted) return;
     if (edit) { setNotice('请先完成或取消文字编辑，再使用目录跳转。'); return; }
-    setSearchTarget(null); switchFile(target.path, target.fragment); setMobileView('reading'); setContentsOpen(false);
+    if (!switchFile(target.path, target.fragment, undefined, onReadFailure)) return;
+    setSearchTarget(null); setMobileView('reading'); setContentsOpen(false);
   }
 
   function canOpenIssue(issue: BookIssue) {

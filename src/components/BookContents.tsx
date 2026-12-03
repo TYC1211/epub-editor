@@ -5,7 +5,8 @@ import { isUnmodifiedEscape, isUnmodifiedKey } from '../core/shortcuts';
 import { revealInScrollContainer } from './revealInScrollContainer';
 
 interface Props { report: TocReport; activePath: string; disabled: boolean; canLocate: () => boolean;
-  onFilterComposition: (id: string, active: boolean) => void; onNavigate: (target: BookReference) => void }
+  onFilterComposition: (id: string, active: boolean) => void; navigationError?: string;
+  onNavigate: (target: BookReference, onReadFailure?: (message: string) => void) => void }
 
 type ContentsReveal = {
   report: TocReport;
@@ -45,7 +46,7 @@ function handleGroupKey(list: HTMLOListElement, target: HTMLElement, key: 'Arrow
     revealContentsControl(parentGroup.querySelector<HTMLElement>(':scope > summary'));
 }
 
-export default function BookContents({ report: originalReport, activePath, disabled, canLocate, onFilterComposition, onNavigate }: Props) {
+export default function BookContents({ report: originalReport, activePath, disabled, canLocate, onFilterComposition, onNavigate, navigationError }: Props) {
   const id = useId();
   const filterInput = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLOListElement>(null);
@@ -209,6 +210,7 @@ export default function BookContents({ report: originalReport, activePath, disab
     </details></li>;
   }
   return <nav className="contents-tree" aria-label="书籍目录">
+    {navigationError && <p className="contents-warning" role="alert">{navigationError}</p>}
     {report.error && <p className="contents-warning" role="status">{report.error}</p>}
     {originalReport.count > 0 && <div className="contents-filter">
       <input ref={filterInput} aria-label="筛选书籍目录标题" aria-keyshortcuts="ArrowDown" placeholder="筛选目录标题" value={filterValue} disabled={disabled}
@@ -262,14 +264,19 @@ export default function BookContents({ report: originalReport, activePath, disab
 
 export function ContentsDialog({ open, onClose, canClose, ...props }: Props & { open: boolean; onClose: () => void; canClose: () => boolean }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const [navigationError, setNavigationError] = useState('');
   useEffect(() => {
     if (open && !dialog.current?.open) dialog.current?.showModal();
-    if (!open && dialog.current?.open) dialog.current?.close();
+    if (!open) {
+      setNavigationError('');
+      if (dialog.current?.open) dialog.current.close();
+    }
   }, [open]);
   return <dialog ref={dialog} className="draft-dialog contents-dialog" aria-labelledby="contents-title"
     onCancel={event => { if (canClose()) onClose(); else event.preventDefault(); }}
     onClose={event => { if (open && !event.currentTarget.open) onClose(); }}>
     <div className="draft-header"><div><h2 id="contents-title">书籍目录</h2><p>目录与阅读顺序分别保留；点击条目定位章节。</p></div><button onClick={() => { if (canClose()) onClose(); }}>关闭目录</button></div>
-    <BookContents {...props} />
+    <BookContents {...props} navigationError={open ? navigationError : ''}
+      onNavigate={target => props.onNavigate(target, setNavigationError)} />
   </dialog>;
 }

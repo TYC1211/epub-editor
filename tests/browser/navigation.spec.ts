@@ -29,6 +29,55 @@ test('sidebar directory uses an image label to open the target chapter and ancho
   await expect(page.frameLocator('iframe').locator('[data-selected]')).toHaveText('第二章 · 保留原文');
 });
 
+test('an unreadable contents target keeps the dialog query, focus and current project until successful navigation', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'toc-read-failure.epub', mimeType: 'application/epub+zip',
+    buffer: Buffer.from(await createFixture({ [paths.two]: new Uint8Array([0xff]) })) });
+  const contents = page.getByRole('button', { name: '书籍目录', exact: true });
+  const frame = page.frameLocator('iframe[title="阅读预览"]');
+  const source = page.locator('.cm-content');
+  const redo = page.getByRole('button', { name: '重做', exact: true });
+  await expect(frame.getByText('第一章的原始文字。', { exact: true })).toBeVisible();
+  await source.focus();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.insertText(chapterOne.replace('原始文字', '目录关闭后仍可重做'));
+  await page.getByRole('button', { name: '撤销', exact: true }).click();
+  await expect(redo).toBeEnabled();
+  const editor = (await source.elementHandle())!;
+  const before = await source.innerText();
+
+  await contents.click();
+  const dialog = page.getByRole('dialog', { name: '书籍目录' });
+  const filter = dialog.getByLabel('筛选书籍目录标题', { exact: true });
+  const badChapter = dialog.getByRole('button', { name: '第二章', exact: true });
+  const failure = `EPUB 文件 ${paths.two} 不是有效的 UTF-8。`;
+  await filter.fill('章');
+  await badChapter.press('Enter');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('alert')).toHaveText(failure);
+  await expect(filter).toHaveValue('章');
+  await expect(badChapter).toBeFocused();
+  await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.one);
+  expect(await editor.evaluate(node => node.isConnected)).toBe(true);
+
+  await dialog.getByRole('button', { name: '第一章', exact: true }).press('Enter');
+  await expect(dialog).not.toBeVisible();
+  await expect(frame.locator('#start')).toHaveAttribute('data-selected', 'true');
+  await expect(page.locator('.workspace-footer').getByRole('status')).not.toContainText(failure);
+  await expect(redo).toBeEnabled();
+  expect(await source.innerText()).toBe(before);
+  await redo.click();
+  await expect(frame.getByText('第一章的目录关闭后仍可重做。', { exact: true })).toBeVisible();
+
+  await contents.click();
+  await expect(dialog.getByText(failure, { exact: true })).toHaveCount(0);
+  await dialog.getByRole('button', { name: '关闭目录', exact: true }).click();
+  await page.locator('.sidebar').getByRole('navigation', { name: '书籍目录' })
+    .getByRole('button', { name: '第二章', exact: true }).click();
+  await expect(page.locator('.workspace-footer').getByRole('status')).toHaveText(failure);
+  await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.one);
+});
+
 test('multiline directory and outline labels keep words separate and locate the original heading', async ({ page }) => {
   const heading = '<h1 id="second">Chapter Two<br />The Arrival</h1>';
   const toc = navigation.replace('第二章</a>', 'Chapter Two<br />The Arrival</a>');

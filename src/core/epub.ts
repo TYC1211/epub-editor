@@ -3,6 +3,7 @@ import { inspectZip, readZip, ZipCompressionRatioError } from './zip';
 import { resolveBookReference, type BookReference } from './paths';
 import { descendants, parseXml, type XmlElement } from './xml';
 import { parseChapter } from './xhtml';
+import { tocLinkElements } from './navigation';
 import { checkCssReferences, checkCssTextReferences, stylesheetRelation } from './resources';
 import { bookText, type BookProject, type BookIssue } from './project';
 import { decodeBookUtf8, encodeSourceUtf8 } from './sourceEncoding';
@@ -140,6 +141,7 @@ export async function importEpub(bytes: Uint8Array, filename: string): Promise<B
 export function checkBook(book: BookProject): BookIssue[] {
   const issues: BookIssue[] = [];
   const xmlFiles = new Map<string, XmlElement>();
+  const manifestPaths = new Set(book.manifest.map(item => item.path));
   const anchorIds = new Map<string, Set<string | undefined>>();
   const add = (level: BookIssue['level'], path: string, message: string) => issues.push({ level, path, message });
   for (const path of book.changes.keys()) {
@@ -160,11 +162,12 @@ export function checkBook(book: BookProject): BookIssue[] {
       }
     } catch (failure) { add('error', item.path, failure instanceof Error ? failure.message : 'XHTML 无效。'); }
   }
-  function checkRef(path: string, href: string) {
+  function checkRef(path: string, href: string, requireManifest = false) {
     try {
       const ref = resolveBookReference(path, href);
       if (!ref) return;
       if (!book.originalEntries.has(ref.path)) { add('error', path, `引用的资源不存在：${href}`); return; }
+      if (requireManifest && !manifestPaths.has(ref.path)) { add('error', path, `目录链接目标未在 manifest 中登记：${href}`); return; }
       if (ref.fragment && xmlFiles.has(ref.path)) {
         let ids = anchorIds.get(ref.path);
         if (!ids) {
@@ -189,6 +192,7 @@ export function checkBook(book: BookProject): BookIssue[] {
     if (hasBase) {
       add('warning', path, 'xml:base 暂不支持预览；基础检查已跳过受影响分支的引用，请使用 EPUBCheck 与阅读器验证。');
     }
+    const tocLinks = path === book.navigationPath ? tocLinkElements(root) : null;
     for (const node of hasBase ? elementsWithBookBase(root) : nodes) {
       if (node.name === 'style') issues.push(...checkCssTextReferences(book, path, node.text));
       if (node.attributes.style) issues.push(...checkCssTextReferences(book, path, node.attributes.style, 'declarationList'));
@@ -198,7 +202,7 @@ export function checkBook(book: BookProject): BookIssue[] {
         } catch { /* The reference check below reports invalid paths. */ }
       }
       for (const attribute of ['href', 'src', 'poster']) {
-        if (node.attributes[attribute]) checkRef(path, node.attributes[attribute]);
+        if (node.attributes[attribute]) checkRef(path, node.attributes[attribute], attribute === 'href' && (tocLinks?.has(node) ?? false));
       }
       const xlinkHref = node.namespacedAttributes['http://www.w3.org/1999/xlink|href'];
       if (xlinkHref) checkRef(path, xlinkHref);

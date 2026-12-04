@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import { chapterOne, createFixture, paths } from '../fixtures/book';
+import { chapterOne, chapterTwo, createFixture, navigation, paths } from '../fixtures/book';
 
 test('XHTML reference diagnostics explain malformed paths and include the remaining errors in the report', async ({ page }) => {
   const source = chapterOne.replace('</body>', '<p><a href="two.xhtml#bad%">编码错</a></p>' +
@@ -46,4 +46,30 @@ test('book checks use the XLink namespace for embedded SVG references', async ({
   await expect(report.locator('.issue-error')).toHaveText([/引用的资源不存在：missing-real\.png$/], { timeout: 3000 });
   await page.getByRole('button', { name: '导出 EPUB', exact: true }).click();
   await expect(page.locator('.workspace-footer').getByRole('status')).toContainText('检查发现错误，已阻止导出');
+});
+
+test('book checks explain a TOC target present in ZIP but missing from the manifest', async ({ page }) => {
+  const href = 'Text/附录%20A.xhtml#second';
+  const toc = navigation.replace('Text/two.xhtml#second', href).replace('第二章</a>', '未登记附录</a>');
+  await page.goto('/');
+  await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'undeclared-toc.epub', mimeType: 'application/epub+zip',
+    buffer: Buffer.from(await createFixture({ [paths.nav]: toc, 'OPS/Text/附录 A.xhtml': chapterTwo })) });
+  await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.one);
+  await expect(page.locator('.sidebar').getByText('未登记附录（链接不可用）', { exact: true })).toBeVisible();
+
+  const check = page.getByRole('button', { name: '检查书籍', exact: true });
+  const report = page.getByRole('region', { name: '检查结果', exact: true });
+  await check.click();
+  await expect(report).toContainText(`目录链接目标未在 manifest 中登记：${href}`, { timeout: 3000 });
+  await page.getByRole('button', { name: '导出 EPUB', exact: true }).click();
+  await expect(page.locator('.workspace-footer').getByRole('status')).toContainText('检查发现错误，已阻止导出');
+  await report.getByRole('button', { name: `打开检查文件 ${paths.nav}`, exact: true }).click();
+  await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.nav);
+  const editor = page.locator('.cm-content');
+  await editor.focus();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.insertText(navigation);
+  await expect(page.locator('.sync-badge')).toHaveText('预览已同步');
+  await check.click();
+  await expect(report).toContainText('基础检查通过');
 });

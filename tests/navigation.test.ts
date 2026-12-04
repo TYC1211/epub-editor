@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
-import { importEpub } from '../src/core/epub';
+import { checkBook, exportEpub, importEpub } from '../src/core/epub';
 import { updateBookText } from '../src/core/project';
 import { filterNavigation, readNavigation } from '../src/core/navigation';
-import { createFixture, navigation, paths } from './fixtures/book';
+import { chapterOne, chapterTwo, createFixture, navigation, paths } from './fixtures/book';
 
 it('reads decoded labels, namespace aliases, nested groups and relative anchors', async () => {
   const nested = navigation.replace('xmlns:epub=', 'xmlns:ops=').replace('epub:type="toc"', 'ops:type="toc landmarks"')
@@ -45,6 +45,40 @@ it('disables remote and missing targets without removing the entries', async () 
   expect(report.entries.every(entry => entry.target === null && !!entry.issue)).toBe(true);
   expect(report.firstIndexByPath.size).toBe(0);
 });
+
+it('reports a nested TOC link to a ZIP file outside the manifest while accepting registered targets outside the spine', async () => {
+  const href = 'Text/附录%20A.xhtml#second';
+  const toc = navigation.replace('xmlns:epub=', 'xmlns:ops=').replace('epub:type="toc"', 'ops:type="toc"')
+    .replace(/<ol>.*<\/ol>/, '<ol><li><span>分组</span><ol>' +
+      `<li><a href="${href}">未登记的附录</a></li><li><a href="#toc">目录本身</a></li>` +
+      '<li><a href="Images/pixel.png">已登记图片</a></li></ol></li></ol>');
+  const book = await importEpub(await createFixture({ [paths.nav]: toc, 'OPS/Text/附录 A.xhtml': chapterTwo }), 'toc-entry.epub');
+  const [missing, self, image] = readNavigation(book).entries[0].children;
+  expect(missing.target).toBeNull();
+  expect(self.target).toEqual({ path: paths.nav, fragment: 'toc' });
+  expect(image.target).toBeNull();
+  const message = `目录链接目标未在 manifest 中登记：${href}`;
+  expect(checkBook(book)).toEqual([{ level: 'error', path: paths.nav, message }]);
+  await expect(exportEpub(book)).rejects.toThrow(message);
+  expect(checkBook(updateBookText(book, paths.nav, toc.replace(href, 'Text/two.xhtml#second')))).toEqual([]);
+});
+
+it('scopes the manifest check to TOC labels and preserves missing-file and xml:base diagnostics', async () => {
+  const extra = 'Text/extra.xhtml';
+  const toc = navigation.replace('<h1>目录</h1>', `<h1><a href="${extra}">标题链接</a></h1>`)
+    .replace(/<ol>.*<\/ol>/, '<ol>' +
+      `<li><span>纯文字标签</span><a href="${extra}">后置链接</a></li>` +
+      `<li xml:base="./"><a href="${extra}">另有基准</a></li>` +
+      '<li><a href="https://example.test/">外链</a></li><li><a href="Text/missing.xhtml">缺文件</a></li></ol>')
+    .replace('</nav>', `</nav><nav epub:type="landmarks"><ol><li><a href="${extra}">地标</a></li></ol></nav>`);
+  const book = await importEpub(await createFixture({ [paths.nav]: toc, 'OPS/Text/extra.xhtml': chapterTwo,
+    [paths.one]: chapterOne.replace('two.xhtml#second', 'extra.xhtml#second') }), 'toc-scope.epub');
+  const issues = checkBook(book);
+  expect(issues.map(({ level, path }) => [level, path])).toEqual([['warning', paths.nav], ['error', paths.nav]]);
+  expect(issues[0].message).toContain('xml:base');
+  expect(issues[1].message).toBe('引用的资源不存在：Text/missing.xhtml');
+});
+
 it('updates from edited navigation and reports malformed or missing toc', async () => {
   const book = await importEpub(await createFixture(), 'test.epub');
   expect(readNavigation(updateBookText(book, paths.nav, navigation.replace('第一章</a>', '新目录标题</a>'))).entries[0].label).toBe('新目录标题');

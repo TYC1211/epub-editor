@@ -216,4 +216,10 @@ Chromium 基线的错误只有原因，缺少正在导入的文件名。初测�
 
 旧版 Chromium 对照确认“仅看本文件”已隐藏失败条目，但旧提示仍出现在空结果上方。生产构建通过，Chromium、Firefox、WebKit 各通过 10 项专项，共 30 项，用时 11.3 秒。覆盖桌面和模拟窄屏、两种筛选、切到 CSS、再次打开失败、长报告以及检查条目组字防护。见 [浏览器用例](../tests/browser/checks.spec.ts)和[上一轮提交](https://github.com/TYC1211/epub-editor/commit/3cb4806a7b256ed283ca8b1806b2d4b2d7913186)。
 
+## 第一百八十四轮 检查主目录目标的 manifest 登记
+
+2026-12-04。EPUB 主目录条目的书内目标存在于 ZIP、但未登记在 `manifest` 时，基础检查报错并保留原链接。可以从诊断打开导航文件源码修正，重新检查后再导出。检查范围是主目录列表条目的链接，`xml:base` 影响的分支继续按原有边界处理。见 [EPUB 3.3 主目录说明](https://www.w3.org/TR/epub-33/#sec-nav-toc)和[清单说明](https://www.w3.org/TR/epub-33/#sec-manifest-elem)。
+
+旧版单元和 Chromium 对照确认目录链接不可用，基础检查却显示通过。生产构建与 94 项相关单元通过。Chromium、Firefox、WebKit 各通过 7 项浏览器专项，共 21 项，用时 9.5 秒。覆盖嵌套目录、含中文和 URI 编码的目标、导航源码打开、修复后重新检查、目录跳转和导出确认。见 [单元用例](../tests/navigation.test.ts)、[浏览器用例](../tests/browser/epubInternalReference.spec.ts)和[上一轮提交](https://github.com/TYC1211/epub-editor/commit/7247ffad884eda7c0ba6bc72414aa59d8dfbddce)。
+
 上述各轮按改动范围验证。真实书籍、独立阅读器和真实中文输入法仍待人工验收。

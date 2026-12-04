@@ -13,6 +13,31 @@ function tocLabel(node: XmlElement): string {
   return xhtmlLabelText(node, { imageTitleFallback: true }) || normalizeLabel(node.attributes.title);
 }
 
+function findTocSections(root: XmlElement) {
+  return descendants(root, 'nav').filter(element => is(element, 'nav') &&
+    (element.namespacedAttributes['http://www.idpf.org/2007/ops|type'] ?? '').split(/\s+/).includes('toc'));
+}
+
+function tocItemLabel(item: XmlElement) {
+  return item.children.find(element => is(element, 'a') || is(element, 'span'));
+}
+
+export function tocLinkElements(root: XmlElement): Set<XmlElement> {
+  const sections = findTocSections(root);
+  const links = new Set<XmlElement>();
+  if (sections.length !== 1) return links;
+  function visit(list: XmlElement) {
+    for (const li of list.children.filter(element => is(element, 'li'))) {
+      const label = tocItemLabel(li);
+      if (label && is(label, 'a')) links.add(label);
+      li.children.filter(element => is(element, 'ol')).forEach(visit);
+    }
+  }
+  const list = sections[0].children.find(element => is(element, 'ol'));
+  if (list) visit(list);
+  return links;
+}
+
 /** Give matching entries consecutive positions, with nonmatching ancestors as context. */
 export function filterNavigation(report: TocReport, needle: string): TocReport {
   if (!needle) return report;
@@ -39,8 +64,7 @@ export function readNavigation(book: BookProject): TocReport {
     const all: XmlElement[] = [];
     function visit(node: XmlElement) { all.push(node); node.children.forEach(visit); }
     visit(root);
-    const navs = descendants(root, 'nav').filter(element => is(element, 'nav') &&
-      (element.namespacedAttributes['http://www.idpf.org/2007/ops|type'] ?? '').split(/\s+/).includes('toc'));
+    const navs = findTocSections(root);
     if (navs.length !== 1) throw new Error('导航文件需要一个 epub:type="toc" 目录，当前只能显示阅读顺序。');
     if (all.some(element => element.namespacedAttributes['http://www.w3.org/XML/1998/namespace|base'] !== undefined)) {
       throw new Error('目录使用 xml:base，暂不提供可能错误的跳转，请在源码或阅读器中查看。');
@@ -56,7 +80,7 @@ export function readNavigation(book: BookProject): TocReport {
       const result: TocEntry[] = [];
       for (const li of list.children.filter(element => is(element, 'li'))) {
         const index = count++;
-        const labelNode = li.children.find(element => is(element, 'a') || is(element, 'span'));
+        const labelNode = tocItemLabel(li);
         const label = (labelNode && tocLabel(labelNode)) || '未命名目录项';
         let target: BookReference | null = null;
         let issue = '';

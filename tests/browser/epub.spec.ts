@@ -146,6 +146,24 @@ test('distinguishes an EPUB 2 package from a missing EPUB container rootfile', a
   await expect(frame(page).getByText('第一章的原始文字。', { exact: true })).toBeVisible();
 });
 
+test('reports the actual package path when an EPUB is missing a required OPF section', async ({ page }) => {
+  await importBook(page);
+  const originalEditor = (await content(page).elementHandle())!;
+  const packagePath = 'OPS/书 包.opf';
+  const container = `<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles>
+    <rootfile full-path="${packagePath}" media-type="application/oebps-package+xml"/>
+    </rootfiles></container>`;
+  const opf = '<package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata/><spine/></package>';
+  await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'missing-section.epub', mimeType: 'application/epub+zip',
+    buffer: Buffer.from(await createFixture({ 'OPS/book.opf': null, 'META-INF/container.xml': container, [packagePath]: opf })) });
+  const status = page.locator('.workspace-footer').getByRole('status');
+  await expect(status).toContainText('missing-section.epub');
+  await expect(status).toContainText(`EPUB 包文件 ${packagePath} 缺少 manifest 节点。`, { timeout: 3000 });
+  expect(await originalEditor.evaluate(node => node.isConnected)).toBe(true);
+  await expect(page.getByLabel('选择书内文件')).toHaveValue(paths.one);
+  await expect(frame(page).getByText('第一章的原始文字。', { exact: true })).toBeVisible();
+});
+
 test('reports the reading-order position and missing EPUB chapter file without replacing the book', async ({ page }) => {
   await importBook(page);
   const input = page.getByLabel('选择 EPUB 文件');

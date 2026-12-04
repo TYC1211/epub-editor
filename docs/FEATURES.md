@@ -136,6 +136,8 @@
 
 - 容器的 OPF 入口报错会区分缺少 `media-type` 或 `full-path`、类型错误、路径或编码无效及目标包文件缺失。能确定目标路径时会显示具体的书内文件。见 [OPF 入口验收](EPUB-IMPORT-FEEDBACK-ACCEPTANCE.md#第一百五十六轮-定位容器指向的-opf-错误)。
 
+- OPF 缺少 `metadata`、`manifest` 或 `spine` 时，导入提示会同时显示实际 OPF 路径和缺失节点。三个节点须使用 OPF 命名空间。见 [必需节点验收](EPUB-IMPORT-FEEDBACK-ACCEPTANCE.md#第一百八十五轮-定位缺少必需节点的-opf-文件)。
+
 - 阅读顺序的条目报错会指出 OPF 路径和条目序号，区分缺少 `idref`、清单没有对应条目、类型不支持、文件缺失与固定版式。已解析到的资源会显示其书内路径。见 [阅读顺序引用验收](EPUB-IMPORT-FEEDBACK-ACCEPTANCE.md#第一百五十二轮-区分阅读顺序引用错误)。
 
 - 资源清单报错会指出 OPF 路径和条目序号，区分缺少 `id`、`href` 或 `media-type`、指向书外资源、路径或编码无效，以及不支持的非空片段。见 [清单条目验收](EPUB-IMPORT-FEEDBACK-ACCEPTANCE.md#第一百五十三轮-定位无效资源清单条目)。

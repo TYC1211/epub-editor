@@ -13,9 +13,9 @@ export type { BookProject, BookIssue } from './project';
 const OPF = 'http://www.idpf.org/2007/opf';
 const CONTAINER = 'urn:oasis:names:tc:opendocument:xmlns:container';
 
-function child(root: XmlElement, name: string, namespace: string): XmlElement {
-  const node = root.children.find(node => node.name === name && node.namespace === namespace);
-  if (!node) throw new Error(`缺少 ${name} 节点。`);
+function requiredPackageSection(root: XmlElement, name: string, packagePath: string): XmlElement {
+  const node = root.children.find(node => node.name === name && node.namespace === OPF);
+  if (!node) throw new Error(`EPUB 包文件 ${packagePath} 缺少 ${name} 节点。`);
   return node;
 }
 
@@ -73,11 +73,11 @@ export async function importEpub(bytes: Uint8Array, filename: string): Promise<B
     const detail = /^2(?:\.|$)/.test(version) ? '声明了 EPUB 2。' : '声明了不受支持的版本。';
     throw new Error(`EPUB 包文件 ${packagePath} ${detail}仅支持 EPUB 3。`);
   }
-  const metadata = child(opf, 'metadata', OPF);
+  const metadata = requiredPackageSection(opf, 'metadata', packagePath);
   if (metadata.children.some(node => node.attributes.property === 'rendition:layout' && node.text.trim() === 'pre-paginated')) {
     throw new Error('暂不支持固定版式 EPUB。');
   }
-  const manifest = child(opf, 'manifest', OPF).children.filter(node => node.name === 'item' && node.namespace === OPF).map((node, index) => {
+  const manifest = requiredPackageSection(opf, 'manifest', packagePath).children.filter(node => node.name === 'item' && node.namespace === OPF).map((node, index) => {
     const position = `EPUB 包文件 ${packagePath} 的 manifest 第 ${index + 1} 项`;
     const { id, href, 'media-type': mediaType } = node.attributes;
     if (!id) throw new Error(`${position}缺少 id。`);
@@ -107,7 +107,7 @@ export async function importEpub(bytes: Uint8Array, filename: string): Promise<B
       positions.set(value, position);
     }
   }
-  const spine = child(opf, 'spine', OPF).children.filter(node => node.name === 'itemref' && node.namespace === OPF).map((node, index) => {
+  const spine = requiredPackageSection(opf, 'spine', packagePath).children.filter(node => node.name === 'itemref' && node.namespace === OPF).map((node, index) => {
     const position = `EPUB 包文件 ${packagePath} 的阅读顺序第 ${index + 1} 项`;
     const { idref } = node.attributes;
     if (!idref) throw new Error(`${position}缺少 idref。`);

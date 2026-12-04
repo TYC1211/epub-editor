@@ -222,4 +222,10 @@ Chromium 基线的错误只有原因，缺少正在导入的文件名。初测�
 
 旧版单元和 Chromium 对照确认目录链接不可用，基础检查却显示通过。生产构建与 94 项相关单元通过。Chromium、Firefox、WebKit 各通过 7 项浏览器专项，共 21 项，用时 9.5 秒。覆盖嵌套目录、含中文和 URI 编码的目标、导航源码打开、修复后重新检查、目录跳转和导出确认。见 [单元用例](../tests/navigation.test.ts)、[浏览器用例](../tests/browser/epubInternalReference.spec.ts)和[上一轮提交](https://github.com/TYC1211/epub-editor/commit/7247ffad884eda7c0ba6bc72414aa59d8dfbddce)。
 
+## 第一百八十五轮 定位缺少必需节点的 OPF 文件
+
+2026-12-04。导入拒绝缺少 `metadata`、`manifest` 或 `spine` 的 OPF 时，错误同时列出实际书内包路径和缺失的节点。按 OPF 命名空间匹配直接子节点，依原有顺序报告首个失败处。修正时可按该路径定位原包文件。
+
+旧版的新增单元对照有 10 例缺少包路径，1 例完整包文件导入通过。Chromium 对照确认来自 `OPS/书 包.opf` 的错误只显示节点名。生产构建与 88 项相关单元通过。Chromium、Firefox、WebKit 各通过 11 项浏览器专项，共 33 项，用时 12.9 秒。覆盖重命名包文件、导入失败后保留当前编辑器、其他包结构报错和目录修复回归。见 [单元用例](../tests/epubRequiredSections.test.ts)、[浏览器用例](../tests/browser/epub.spec.ts)和[上一轮提交](https://github.com/TYC1211/epub-editor/commit/f92fb65089207c30aa443419ca944faeb7ee1331)。
+
 上述各轮按改动范围验证。真实书籍、独立阅读器和真实中文输入法仍待人工验收。

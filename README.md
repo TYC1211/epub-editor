@@ -39,6 +39,8 @@ npm run dev
 
 ## 当前进展
 
+第一百八十五轮（2026-12-04）在 EPUB 缺少 `metadata`、`manifest` 或 `spine` 时显示实际 OPF 路径和缺失节点。生产构建、88 项相关单元与三引擎 33 项浏览器专项通过。见 [本轮记录](docs/EPUB-IMPORT-FEEDBACK-ACCEPTANCE.md#第一百八十五轮-定位缺少必需节点的-opf-文件)。
+
 第一百八十四轮（2026-12-04）在基础检查中标出 EPUB 主目录指向 ZIP 内有文件、但 `manifest` 中无登记的链接。生产构建、94 项相关单元与三引擎 21 项浏览器专项通过。见 [本轮记录](docs/EPUB-IMPORT-FEEDBACK-ACCEPTANCE.md#第一百八十四轮-检查主目录目标的-manifest-登记)。
 
 第一百八十三轮（2026-12-04）在切换检查筛选或成功切换文件时清除上一次打开失败的提示，继续保留诊断条目。生产构建与三引擎 30 项浏览器专项通过。见 [本轮记录](docs/EPUB-IMPORT-FEEDBACK-ACCEPTANCE.md#第一百八十三轮-切换检查范围时清除旧的打开提示)。

@@ -195,6 +195,25 @@ describe('Local draft persistence', () => {
     expect(await repo.db.drafts.count()).toBe(1);
   });
 
+  it('checks shared original bytes before saving a new draft and can save when the original is absent', async () => {
+    const repo = repository();
+    const origin = await createOrigin(new TextEncoder().encode(sample), 'xhtml', 'sample.xhtml');
+    const initial = await repo.save('old-draft', origin, standalone(), 0);
+    const corrupted = origin.bytes.slice();
+    corrupted[0] ^= 1;
+    await repo.db.origins.update(origin.id, { bytes: corrupted });
+
+    await expect(repo.save('new-draft', origin, standalone(), 0)).rejects.toThrow('保存新草稿所需的原始文件校验失败');
+    expect(await repo.db.drafts.toArray()).toEqual([initial]);
+    expect(await repo.db.heads.count()).toBe(1);
+    expect((await repo.db.origins.get(origin.id))?.bytes).toEqual(corrupted);
+
+    await repo.db.origins.delete(origin.id);
+    const replacement = await repo.save('new-draft', origin, standalone(), 0);
+    expect((await repo.restore('new-draft')).record).toEqual(replacement);
+    expect((await repo.restore('old-draft')).record).toEqual(initial);
+  });
+
   it('rejects inconsistent active file data and unsafe pending edit targets', async () => {
     const repo = repository(); const origin = await createOrigin(await createFixture(), 'epub', 'book.epub');
     await repo.save('broken', origin, state({ source: 'not the current file content' }), 0);

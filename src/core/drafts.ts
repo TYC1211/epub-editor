@@ -72,6 +72,14 @@ export async function createOrigin(bytes: Uint8Array, kind: DraftOrigin['kind'],
   return { id: await fingerprint(bytes, kind), kind, filename, title: title.slice(0, 4096), bytes };
 }
 
+function matchesStoredOriginal(stored: DraftOrigin, incoming: DraftOrigin): boolean {
+  if (stored.kind !== incoming.kind || !(stored.bytes instanceof Uint8Array) || stored.bytes.length !== incoming.bytes.length) return false;
+  for (let index = 0; index < incoming.bytes.length; index++) {
+    if (stored.bytes[index] !== incoming.bytes[index]) return false;
+  }
+  return true;
+}
+
 function assertText(value: unknown, maximum = MAX_SOURCE_LENGTH): asserts value is string {
   if (typeof value !== 'string' || value.length > maximum) throw new Error('草稿文本类型或大小不符合当前版本要求。');
 }
@@ -159,7 +167,11 @@ export class DraftRepository {
       const current = await this.db.drafts.get(id);
       if ((current?.version ?? 0) !== expectedVersion) throw new DraftConflictError();
       if (current && (current.schema !== SCHEMA || current.originId !== origin.id)) throw new Error('草稿身份或格式版本不一致，未覆盖已有数据。');
-      if (!await this.db.origins.get(origin.id)) await this.db.origins.add(origin);
+      const storedOrigin = await this.db.origins.get(origin.id);
+      if (!storedOrigin) await this.db.origins.add(origin);
+      else if (!current && !matchesStoredOriginal(storedOrigin, origin)) {
+        throw new Error('保存新草稿所需的原始文件校验失败，请先导出当前内容');
+      }
       const record: DraftRecord = { id, originId: origin.id, schema: SCHEMA,
         version: expectedVersion + 1, updatedAt: Date.now(), title: origin.title, filename: origin.filename,
         kind: origin.kind, snapshot };

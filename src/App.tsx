@@ -786,7 +786,7 @@ export default function App() {
     replaceDocument(text, path, attached.origin, candidate);
     setBook(project); setLastChapter(path);
     setIdentityError(attached.failure);
-    setNotice(`已导入《${project.title}》，共 ${project.spine.length} 个阅读顺序条目。`);
+    setNotice(attached.recoveryNotice ?? `已导入《${project.title}》，共 ${project.spine.length} 个阅读顺序条目。`);
   }
 
   function applyRestored(restored: RestoredDraft) {
@@ -814,7 +814,7 @@ export default function App() {
     setNotice('已恢复本机草稿，预览会重新生成。撤销历史仅保留在当前页面会话中。');
   }
 
-  async function attachOrigin(candidate: OriginCandidate): Promise<{ origin: DraftOrigin | null; restored: boolean; failure: string } | null> {
+  async function attachOrigin(candidate: OriginCandidate): Promise<{ origin: DraftOrigin | null; restored: boolean; failure: string; recoveryNotice?: string } | null> {
     if (!projectReplacementAllowed()) return null;
     let origin: DraftOrigin;
     try { origin = await createOrigin(candidate.bytes, candidate.kind, candidate.filename, candidate.title); }
@@ -825,7 +825,19 @@ export default function App() {
     catch { /* Local storage failure must not stop in-memory file editing. */ }
     if (!projectReplacementAllowed()) return null;
     if (matching && window.confirm('检测到这个原始文件已有本机草稿。是否恢复最近草稿？选择取消将新建草稿，原草稿不会被覆盖。')) {
-      const restored = await draftRepository.restore(matching.id);
+      let restored: RestoredDraft;
+      try { restored = await draftRepository.restore(matching.id); }
+      catch (failure) {
+        if (!projectReplacementAllowed()) return null;
+        const recoveryFailure = `恢复本机草稿失败：${failure instanceof Error ? failure.message : '无法读取草稿。'}`;
+        const proceed = window.confirm(`${recoveryFailure}\n是否继续打开原文件并新建草稿？选择取消将保留当前项目。`);
+        if (!projectReplacementAllowed()) return null;
+        if (!proceed) {
+          setNotice(`${recoveryFailure} 已取消打开原文件，当前项目已保留。`);
+          return null;
+        }
+        return { origin, restored: false, failure: '', recoveryNotice: `${recoveryFailure} 已打开原文件。` };
+      }
       if (!projectReplacementAllowed()) return null;
       applyRestored(restored);
       return { origin, restored: true, failure: '' };
@@ -1086,6 +1098,7 @@ export default function App() {
       const attached = await attachOrigin(candidate);
       if (!attached || attached.restored || !projectReplacementAllowed()) return;
       replaceDocument(value, file.name, attached.origin, candidate); setIdentityError(attached.failure);
+      if (attached.recoveryNotice) setNotice(attached.recoveryNotice);
     } catch (failure) {
       setNotice({ format: 'XHTML', filename: file.name, reason: failure instanceof Error ? failure.message : '无法读取 XHTML 文件。' });
     }

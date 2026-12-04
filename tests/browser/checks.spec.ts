@@ -601,3 +601,67 @@ test('identical check issues share a row while downloads retain each occurrence'
     '原因：引用的资源不存在：missing-other.png', '原因：引用的资源不存在：missing-shared.png',
   ]);
 });
+
+for (const layout of ['desktop', 'narrow'] as const) {
+  test(`filters check results by path and diagnostic without filtering the download (${layout})`, async ({ page }) => {
+    if (layout === 'narrow') await page.setViewportSize({ width: 390, height: 844 });
+    const first = chapterOne.replace('two.xhtml#second', 'two.xhtml#Missing-Target')
+      .replace('href="../Styles/book.css"', 'href="https://example.test/style.css"');
+    const second = chapterTwo.replace('one.xhtml#start', 'one.xhtml#Missing-Back');
+    await page.goto('/');
+    await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'check-text-filter.epub', mimeType: 'application/epub+zip',
+      buffer: Buffer.from(await createFixture({ [paths.one]: first, [paths.two]: second })) });
+    const check = page.getByRole('button', { name: '检查书籍', exact: true });
+    await check.click();
+    const report = page.getByRole('region', { name: '检查结果', exact: true });
+    const input = report.getByRole('textbox', { name: '筛选检查条目', exact: true });
+    const clear = report.getByRole('button', { name: '清空检查筛选', exact: true });
+    const onlyCurrent = report.getByRole('checkbox', { name: '仅看本文件', exact: true });
+    const onlyErrors = report.getByRole('checkbox', { name: '仅看错误', exact: true });
+    const rows = report.locator('.issue-error, .issue-warning');
+    await input.fill('  OPS/TEXT/ONE.XHTML  ', { timeout: 3000 });
+    await expect(rows).toHaveCount(2);
+    const list = report.getByRole('region', { name: '检查条目', exact: true });
+    await expect(input).toBeInViewport();
+    expect(await list.evaluate(element => element.clientHeight)).toBeGreaterThan(20);
+    await onlyErrors.check();
+    await expect(rows).toHaveCount(1);
+    await expect(rows).toContainText('Missing-Target');
+
+    await input.fill('missing-back');
+    await expect(rows).toContainText('Missing-Back');
+    await onlyCurrent.check();
+    await expect(rows).toHaveCount(0);
+    await expect(report.getByRole('status')).toHaveText('当前文件没有符合筛选条件的检查条目。');
+    await onlyCurrent.uncheck();
+
+    if (layout === 'desktop') {
+      await input.evaluate((element: HTMLInputElement) => {
+        element.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(element, '不存在');
+        element.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertCompositionText', isComposing: true }));
+        element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      });
+      await expect(input).toHaveValue('不存在');
+      await expect(rows).toContainText('Missing-Back');
+      await input.dispatchEvent('compositionend');
+      await expect(rows).toHaveCount(2);
+    }
+
+    await input.fill('no exact match');
+    await expect(report.getByRole('status')).toHaveText('没有匹配的检查条目。');
+    await expect(report.getByText('基础检查：2 个错误，1 个警告', { exact: true })).toBeVisible();
+    const [download] = await Promise.all([page.waitForEvent('download'), report.getByRole('button', { name: '下载检查报告' }).click()]);
+    const text = await readFile((await download.path())!, 'utf8');
+    for (const reason of ['Missing-Target', 'Missing-Back', '外部样式']) expect(text).toContain(reason);
+    await clear.click();
+    await expect(input).toHaveValue('');
+    await expect(input).toBeFocused();
+    await expect(rows).toHaveCount(2);
+    await input.fill('missing-target');
+    await check.click();
+    await expect(input).toHaveValue('');
+    await expect(rows).toHaveCount(3);
+    if (layout === 'narrow') expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+}

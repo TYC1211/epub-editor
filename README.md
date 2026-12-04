@@ -39,6 +39,8 @@ npm run dev
 
 ## 当前进展
 
+第一百八十六轮（2026-12-04）支持按书内路径或诊断原因筛选检查面板，可叠加现有筛选。生产构建与三引擎 36 项浏览器专项通过。见 [本轮记录](docs/EPUB-IMPORT-FEEDBACK-ACCEPTANCE.md#第一百八十六轮-按路径或原因筛选检查条目)。
+
 第一百八十五轮（2026-12-04）在 EPUB 缺少 `metadata`、`manifest` 或 `spine` 时显示实际 OPF 路径和缺失节点。生产构建、88 项相关单元与三引擎 33 项浏览器专项通过。见 [本轮记录](docs/EPUB-IMPORT-FEEDBACK-ACCEPTANCE.md#第一百八十五轮-定位缺少必需节点的-opf-文件)。
 
 第一百八十四轮（2026-12-04）在基础检查中标出 EPUB 主目录指向 ZIP 内有文件、但 `manifest` 中无登记的链接。生产构建、94 项相关单元与三引擎 21 项浏览器专项通过。见 [本轮记录](docs/EPUB-IMPORT-FEEDBACK-ACCEPTANCE.md#第一百八十四轮-检查主目录目标的-manifest-登记)。

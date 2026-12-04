@@ -42,7 +42,7 @@ interface EditSession { id: string; chapter: Chapter; text: string }
 interface OriginCandidate { bytes: Uint8Array; kind: 'epub' | 'xhtml'; filename: string; title: string }
 type ImportCopyPhase = 'pending' | 'copied' | 'failed';
 interface ImportFailure { format: 'EPUB' | 'XHTML'; filename: string; reason: string }
-interface BookCheck { issues: readonly BookIssue[]; errorsOnly: boolean; currentFileOnly: boolean; openFailure: string; version: number }
+interface BookCheck { issues: readonly BookIssue[]; errorsOnly: boolean; currentFileOnly: boolean; filterText: string; query: string; openFailure: string; version: number }
 interface ImportCopyFeedback { failure: ImportFailure; phase: ImportCopyPhase }
 interface SourceRestore { filename: string; editorKey: number; revision: number; current: string; original: string }
 interface SourceReplaceSession { filename: string; editorKey: number; revision: number; source: string; initialQuery: string; initialOffset: number; selection?: SourceMatch }
@@ -104,6 +104,8 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [bookCheck, setBookCheck] = useState<BookCheck | null>(null);
   const bookCheckButton = useRef<HTMLButtonElement>(null);
+  const checkFilterInput = useRef<HTMLInputElement>(null);
+  const checkFilterComposing = useRef(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const searchToggle = useRef<HTMLButtonElement>(null);
   const returnSearchFocusToSource = useRef(false);
@@ -447,12 +449,25 @@ export default function App() {
   }
 
   function setIssues(issues: readonly BookIssue[] | null) {
+    checkFilterComposing.current = false;
     setBookCheck(current => issues ? {
-      issues, errorsOnly: false, currentFileOnly: false, openFailure: '', version: (current?.version ?? 0) + 1,
+      issues, errorsOnly: false, currentFileOnly: false, filterText: '', query: '', openFailure: '', version: (current?.version ?? 0) + 1,
     } : null);
   }
 
+  function updateCheckFilter(filterText: string) {
+    const report = bookCheck?.issues;
+    const composingFilter = checkFilterComposing.current;
+    setBookCheck(current => {
+      if (!current || current.issues !== report) return current;
+      if (composingFilter) return { ...current, filterText };
+      const query = filterText.trim().toLowerCase();
+      return { ...current, filterText, query, openFailure: query === current.query ? current.openFailure : '' };
+    });
+  }
+
   function closeBookCheck() {
+    if (checkFilterComposing.current) return;
     setIssues(null);
     if (!modalOpen && dialogOpeningAllowed()) bookCheckButton.current?.focus({ preventScroll: true });
   }
@@ -460,7 +475,7 @@ export default function App() {
   function handleBookCheckEscape(event: ReactKeyboardEvent<HTMLElement>) {
     if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing || event.repeat ||
       event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.getModifierState('AltGraph') ||
-      modalOpen || !dialogOpeningAllowed()) return;
+      modalOpen || checkFilterComposing.current || !dialogOpeningAllowed()) return;
     event.preventDefault();
     closeBookCheck();
   }
@@ -1112,6 +1127,7 @@ export default function App() {
   const issues = bookCheck?.issues;
   const errorsOnly = bookCheck?.errorsOnly ?? false;
   const currentFileOnly = bookCheck?.currentFileOnly ?? false;
+  const checkQuery = bookCheck?.query ?? '';
   const issueGroups = useMemo(() => {
     const groups = new Map<string, { issue: BookIssue; count: number }>();
     for (const issue of issues ?? []) {
@@ -1122,8 +1138,10 @@ export default function App() {
     }
     return [...groups];
   }, [issues]);
-  const visibleIssues = errorsOnly || currentFileOnly ? issueGroups.filter(([, { issue }]) =>
-    (!errorsOnly || issue.level === 'error') && (!currentFileOnly || issue.path === filename)) : issueGroups;
+  const visibleIssues = useMemo(() => issueGroups.filter(([, { issue }]) =>
+    (!errorsOnly || issue.level === 'error') && (!currentFileOnly || issue.path === filename) &&
+    (!checkQuery || issue.path.toLowerCase().includes(checkQuery) || issue.message.toLowerCase().includes(checkQuery))),
+  [issueGroups, errorsOnly, currentFileOnly, filename, checkQuery]);
   const importCopyPhase = importCopy?.failure === notice ? importCopy.phase : undefined;
   return <div className="app">
     <header className="app-header">
@@ -1231,11 +1249,21 @@ export default function App() {
           </>}
           <button disabled={busy} onClick={downloadCheckReport}>下载检查报告</button>
           <button aria-keyshortcuts="Escape" title="检查面板内 Esc" onClick={closeBookCheck}>关闭检查</button></div></div>
+          {!!issues.length && <div key={bookCheck?.version} className="check-query">
+            <input ref={checkFilterInput} aria-label="筛选检查条目" placeholder="筛选路径或原因" value={bookCheck?.filterText ?? ''}
+              onChange={event => updateCheckFilter(event.currentTarget.value)}
+              onCompositionStart={() => { checkFilterComposing.current = true; }}
+              onCompositionEnd={event => { checkFilterComposing.current = false; updateCheckFilter(event.currentTarget.value); }} />
+            <button type="button" aria-label="清空检查筛选" disabled={!bookCheck?.filterText} onClick={() => {
+              if (checkFilterComposing.current) return;
+              updateCheckFilter(''); checkFilterInput.current?.focus();
+            }}>清空</button>
+          </div>}
           {bookCheck?.openFailure && <p className="check-open-failure" role="alert" tabIndex={0}>{bookCheck.openFailure}</p>}
-          {!!issues.length && <div key={`${bookCheck?.version}:${errorsOnly}:${currentFileOnly ? filename : ''}`} className="check-results-list" role="region" aria-label="检查条目" tabIndex={visibleIssues.length ? 0 : undefined}>
+          {!!issues.length && <div key={JSON.stringify([bookCheck?.version, errorsOnly, currentFileOnly ? filename : null, checkQuery])} className="check-results-list" role="region" aria-label="检查条目" tabIndex={visibleIssues.length ? 0 : undefined}>
             {!!visibleIssues.length && <p className="check-help">点击文件路径打开源码，手动修复后重新检查；不自动修改，也不定位到具体错误字符。</p>}
             {!visibleIssues.length && <p className="check-help" role="status">{currentFileOnly
-              ? '当前文件没有符合筛选条件的检查条目。' : '当前没有错误，取消“仅看错误”可查看警告。'}</p>}
+              ? '当前文件没有符合筛选条件的检查条目。' : checkQuery ? '没有匹配的检查条目。' : '当前没有错误，取消“仅看错误”可查看警告。'}</p>}
             {visibleIssues.map(([key, { issue, count }]) => <p key={key} className={`issue-${issue.level}`}><span>{issue.level === 'error' ? '错误' : '警告'}</span>
               {canOpenIssue(issue) ? <button className="issue-file" aria-label={`打开检查文件 ${issue.path}`} disabled={busy || composing || readingComposing || !!edit}
                 title="打开相关文件源码" onClick={() => openCheckedIssue(issue)}>{issue.path}</button> : <strong>{issue.path}<small>（当前不可编辑）</small></strong>} — {issue.message}{count > 1 && <small>（出现 {count} 次）</small>}</p>)}

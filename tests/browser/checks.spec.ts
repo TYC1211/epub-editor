@@ -260,6 +260,49 @@ test('an unreadable check target reports the failed open inline and leaves other
 });
 
 for (const layout of ['desktop', 'narrow'] as const) {
+  test(`check open failures clear when the report scope or active file changes (${layout})`, async ({ page }) => {
+    if (layout === 'narrow') await page.setViewportSize({ width: 390, height: 844 });
+    const fixture = await createFixture({ [paths.two]: new Uint8Array([0xff]) });
+    await page.goto('/');
+    await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'unreadable-with-scope.epub', mimeType: 'application/epub+zip',
+      buffer: Buffer.from(fixture) });
+    await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.one);
+    await page.getByRole('button', { name: '检查书籍', exact: true }).click();
+    const report = page.getByRole('region', { name: '检查结果', exact: true });
+    const alert = report.getByRole('alert');
+    const bad = report.getByRole('button', { name: `打开检查文件 ${paths.two}`, exact: true });
+    const onlyCurrent = report.getByRole('checkbox', { name: '仅看本文件', exact: true });
+    const failure = `EPUB 文件 ${paths.two} 不是有效的 UTF-8。`;
+
+    await bad.press('Enter');
+    await expect(alert).toHaveText(failure);
+    await onlyCurrent.check();
+    await expect(report.getByRole('status')).toHaveText('当前文件没有符合筛选条件的检查条目。');
+    await expect(alert).toHaveCount(0, { timeout: 3000 });
+    await onlyCurrent.uncheck();
+    await expect(bad).toBeVisible();
+    await expect(alert).toHaveCount(0);
+
+    await bad.press('Enter');
+    await expect(alert).toHaveText(failure);
+    await report.getByRole('checkbox', { name: '仅看错误', exact: true }).check();
+    await expect(alert).toHaveCount(0);
+    await expect(bad).toBeVisible();
+
+    await bad.press('Enter');
+    await expect(alert).toHaveText(failure);
+    if (layout === 'narrow') await page.getByLabel('选择书内文件').selectOption(paths.css);
+    else await page.locator(`.sidebar button[title="${paths.css}"]`).click();
+    await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.css);
+    await expect(alert).toHaveCount(0);
+    await expect(bad).toBeVisible();
+    await bad.press('Enter');
+    await expect(alert).toHaveText(failure);
+    await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.css);
+  });
+}
+
+for (const layout of ['desktop', 'narrow'] as const) {
   test(`downloads the complete check report without changing filtered checks or pending text (${layout})`, async ({ page }) => {
     const warnings = await captureRenderWarnings(page), errors: string[] = [];
     page.on('pageerror', error => errors.push(error.stack ?? error.message));

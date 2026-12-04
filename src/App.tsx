@@ -893,6 +893,7 @@ export default function App() {
       setSource(text); setFilename(path); setRevision(0); setPreview(null); setError(''); setSyntaxDiagnostic(null);
       setSourceJump(null);
       setSelected(null); setFragment(targetFragment); setComposing(false); setNotice('');
+      setBookCheck(current => current?.openFailure ? { ...current, openFailure: '' } : current);
       setNavigation(current => ({ key: current.key + 1 }));
       const selection = sessions.current.get(path)?.selection.main;
       const initial = selection ? { anchor: selection.anchor, head: selection.head } : { anchor: 0, head: 0 };
@@ -1221,11 +1222,11 @@ export default function App() {
           {!!issues.length && <>
             <label className="check-filter"><input type="checkbox" checked={errorsOnly} onChange={event => {
               const checked = event.currentTarget.checked;
-              setBookCheck(current => current ? { ...current, errorsOnly: checked } : null);
+              setBookCheck(current => current ? { ...current, errorsOnly: checked, openFailure: '' } : null);
             }} />仅看错误</label>
             <label className="check-filter"><input type="checkbox" checked={currentFileOnly} onChange={event => {
               const checked = event.currentTarget.checked;
-              setBookCheck(current => current ? { ...current, currentFileOnly: checked } : null);
+              setBookCheck(current => current ? { ...current, currentFileOnly: checked, openFailure: '' } : null);
             }} />仅看本文件</label>
           </>}
           <button disabled={busy} onClick={downloadCheckReport}>下载检查报告</button>

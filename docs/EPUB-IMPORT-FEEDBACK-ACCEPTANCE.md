@@ -234,4 +234,10 @@ Chromium 基线的错误只有原因，缺少正在导入的文件名。初测�
 
 旧版 Chromium 对照确认没有文字筛选入口。生产构建通过，Chromium、Firefox、WebKit 各通过 12 项浏览器专项，共 36 项，用时 12.8 秒。覆盖桌面、390 像素宽度、组合筛选、清空焦点、重新检查、完整报告下载和模拟中文组字。真实输入法仍待人工验证。见 [浏览器用例](../tests/browser/checks.spec.ts)和[上一轮提交](https://github.com/TYC1211/epub-editor/commit/abb7b1fc62dea44b02c653d71454e0dbaff91048)。
 
+## 第一百八十七轮 检查主目录链接缺少 href
+
+2026-12-04。主目录列表中用作链接入口的 XHTML `a` 缺少 `href` 时，基础检查报告导航文件并阻止导出。显式空 `href` 保留原行为，纯文字分组和正文占位沿用原规则，受 `xml:base` 影响的分支按原有边界跳过。
+
+旧版新增单元对照中两项漏报，普通占位对照通过。旧版 Chromium 将该链接标为不可用，基础检查却没有错误。生产构建、90 项相关单元通过。Chromium、Firefox、WebKit 各通过 8 项浏览器专项，共 24 项，用时 11.0 秒。覆盖目录标记、打开导航源码、导出阻断、普通书内引用及其他目录交互。见 [单元用例](../tests/epubTocHref.test.ts)、[浏览器用例](../tests/browser/epubInternalReference.spec.ts)和[上一轮提交](https://github.com/TYC1211/epub-editor/commit/1dcf2947b1a3bc465815dd8ddc44b1913d71d1d0)。
+
 上述各轮按改动范围验证。真实书籍、独立阅读器和真实中文输入法仍待人工验收。

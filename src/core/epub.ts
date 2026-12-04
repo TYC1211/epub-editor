@@ -201,6 +201,9 @@ export function checkBook(book: BookProject): BookIssue[] {
           if (!resolveBookReference(path, node.attributes.href)) add('warning', path, '外部样式不会在预览中加载，导出保留原链接。');
         } catch { /* The reference check below reports invalid paths. */ }
       }
+      if (tocLinks?.has(node) && node.attributes.href === undefined) {
+        add('error', path, '目录链接缺少 href 属性。');
+      }
       for (const attribute of ['href', 'src', 'poster']) {
         if (node.attributes[attribute]) checkRef(path, node.attributes[attribute], attribute === 'href' && (tocLinks?.has(node) ?? false));
       }

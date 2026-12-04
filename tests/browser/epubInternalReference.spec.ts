@@ -73,3 +73,22 @@ test('book checks explain a TOC target present in ZIP but missing from the manif
   await check.click();
   await expect(report).toContainText('基础检查通过');
 });
+
+test('book checks report a TOC entry without href and keep legitimate text placeholders usable', async ({ page }) => {
+  const toc = navigation.replace('<li><a href="Text/two.xhtml#second">第二章</a></li>',
+    '<li><span>分组</span><ol><li><a>缺少链接的第二章</a></li></ol></li>');
+  await page.goto('/');
+  await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'missing-toc-href.epub', mimeType: 'application/epub+zip',
+    buffer: Buffer.from(await createFixture({ [paths.nav]: toc })) });
+  const contents = page.locator('.sidebar').getByRole('navigation', { name: '书籍目录', exact: true });
+  await expect(contents.getByText('分组', { exact: true })).toBeVisible();
+  await expect(contents.getByText('缺少链接的第二章（链接不可用）', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '检查书籍', exact: true }).click();
+  const report = page.getByRole('region', { name: '检查结果', exact: true });
+  await expect(report.locator('.issue-error')).toHaveText([/目录链接缺少 href 属性。$/], { timeout: 3000 });
+  await page.getByRole('button', { name: '导出 EPUB', exact: true }).click();
+  await expect(page.locator('.workspace-footer').getByRole('status')).toContainText('检查发现错误，已阻止导出');
+  await report.getByRole('button', { name: `打开检查文件 ${paths.nav}`, exact: true }).click();
+  await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.nav);
+  await expect(page.locator('.cm-content')).toContainText('<a>缺少链接的第二章</a>');
+});

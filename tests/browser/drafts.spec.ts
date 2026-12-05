@@ -208,6 +208,71 @@ test('corrupted saved data cannot overwrite the current project', async ({ page 
   await expect(source(page)).toContainText('当前内存内容');
 });
 
+test('retries recovery on the failed draft row when two drafts have the same name', async ({ page }) => {
+  const name = '同名草稿.xhtml';
+  await page.goto('/');
+  await page.getByLabel('选择 XHTML 文件').setInputFiles({ name, mimeType: 'application/xhtml+xml', buffer: Buffer.from(sample) });
+  await expect(page.locator('.breadcrumbs strong')).toHaveText(name);
+  await setSource(page, sample.replace('一个词', '待恢复的草稿'));
+  await save(page);
+  const [first] = (await stored(page)).records;
+  await page.getByRole('button', { name: '另存草稿副本', exact: true }).click();
+  await expect.poll(async () => (await stored(page)).records.length).toBe(2);
+  await setSource(page, sample.replace('一个词', '当前使用的草稿'));
+  await save(page);
+  const other = (await stored(page)).records.find(record => record.id !== first.id)!;
+  expect(other.originId).toBe(first.originId);
+
+  async function setSchema(schema: number) {
+    await page.evaluate(async ({ id, schema }) => {
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open('page-between-drafts');
+        request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error);
+      });
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const transaction = db.transaction('drafts', 'readwrite');
+          const drafts = transaction.objectStore('drafts');
+          const request = drafts.get(id);
+          request.onsuccess = () => drafts.put({ ...request.result, schema });
+          transaction.oncomplete = () => resolve(); transaction.onabort = () => reject(transaction.error);
+        });
+      } finally { db.close(); }
+    }, { id: first.id, schema });
+  }
+
+  await setSchema(999);
+  await page.getByRole('button', { name: '本地草稿', exact: true }).click();
+  const dialog = panel(page);
+  const failedRow = dialog.locator(`[data-draft-id="${first.id}"]`);
+  const otherRow = dialog.locator(`[data-draft-id="${other.id}"]`);
+  await expect(failedRow).toContainText(name);
+  await expect(otherRow).toContainText(name);
+  let proceed = true;
+  page.on('dialog', dialog => proceed ? dialog.accept() : dialog.dismiss());
+  await failedRow.getByRole('button', { name: '恢复草稿', exact: true }).click();
+  const failure = failedRow.getByRole('alert');
+  await expect(failure).toContainText('恢复失败：不支持此草稿格式版本', { timeout: 3000 });
+  await expect(dialog.getByRole('button', { name: '重试读取', exact: true })).toHaveCount(0);
+  await expect(otherRow.getByRole('alert')).toHaveCount(0);
+  await expect(otherRow.getByRole('button', { name: '恢复草稿', exact: true })).toBeEnabled();
+  await expect(source(page)).toContainText('当前使用的草稿');
+
+  const retry = failedRow.getByRole('button', { name: '重试恢复', exact: true });
+  proceed = false;
+  await retry.click();
+  await expect(retry).toBeEnabled();
+  await expect(failure).toContainText('不支持此草稿格式版本');
+  await expect(source(page)).toContainText('当前使用的草稿');
+
+  await setSchema(1);
+  proceed = true;
+  await retry.click();
+  await expect(dialog).toBeHidden();
+  await expect(source(page)).toContainText('待恢复的草稿');
+  expect((await stored(page)).records.find(record => record.id === other.id)?.snapshot.source).toBe(other.snapshot.source);
+});
+
 test('restores reading scroll position after reload', async ({ page }) => {
   await page.goto('/');
   const long = sample.replace('</body>', '<p>滚动测试段落。</p>'.repeat(80) + '</body>');

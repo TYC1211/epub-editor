@@ -180,6 +180,7 @@ export default function App() {
   const [manualSaveRequested, setManualSaveRequested] = useState(false);
   const [draftPanelOpen, setDraftPanelOpen] = useState(false);
   const [draftActionError, setDraftActionError] = useState('');
+  const [draftRestoreError, setDraftRestoreError] = useState<{ draftId: string; message: string; context: string } | null>(null);
   const offeredRecovery = useRef(false);
   const observedDrafts = useRef(new Set<string>());
   const epubInput = useRef<HTMLInputElement>(null);
@@ -430,7 +431,7 @@ export default function App() {
     if (!dialogOpeningAllowed()) return;
     if (target === 'contents') setContentsOpen(true);
     else if (target === 'info') setBookInfoOpen(true);
-    else if (target === 'drafts') { offeredRecovery.current = true; setDraftPanelOpen(true); }
+    else if (target === 'drafts') { offeredRecovery.current = true; setDraftRestoreError(null); setDraftPanelOpen(true); }
     else setComparisonOpen(true);
   }
 
@@ -762,7 +763,7 @@ export default function App() {
     previewGeneration.current++;
     setSource(value); setBaseline(value); setRevision(0); setPreview(null);
     setFilename(name); setSelected(null); setEdit(null); setError(''); setSyntaxDiagnostic(null);
-    setNotice(''); setEditorKey(key => key + 1); setComposing(false);
+    setNotice(''); setDraftRestoreError(null); setEditorKey(key => key + 1); setComposing(false);
     setBook(null); setBookFileListKey(key => key + 1); sessions.current.clear(); setIssues(null); setFragment(undefined);
     setDraftSession(nextSession); setOriginCandidate(candidate); setIdentityError('');
     setManualSaveRequested(false); setCodeSelection({ anchor: 0, head: 0 }); setReadingScroll(0); readingPositions.current.clear();
@@ -812,7 +813,7 @@ export default function App() {
     setEdit(saved.pending && pendingChapter ? { id: saved.pending.id, chapter: pendingChapter, text: saved.pending.text } : null);
     setComposing(false); readingComposingNow.current = false; setReadingComposing(false); setIssues(null); setEditorKey(key => key + 1);
     setDraftSession({ id: record.id, activation, origin, version: record.version, saved });
-    setOriginCandidate(null); setIdentityError(''); setManualSaveRequested(false); setDraftPanelOpen(false);
+    setOriginCandidate(null); setIdentityError(''); setManualSaveRequested(false); setDraftPanelOpen(false); setDraftRestoreError(null);
     setNotice('已恢复本机草稿，预览会重新生成。撤销历史仅保留在当前页面会话中。');
   }
 
@@ -857,8 +858,19 @@ export default function App() {
       if (!projectReplacementAllowed()) return;
       applyRestored(restored);
     }
-    catch (failure) { const message = `恢复失败：${failure instanceof Error ? failure.message : '无法读取草稿'}。当前项目未被覆盖。`; setDraftActionError(message); setNotice(message); }
+    catch (failure) {
+      const reason = failure instanceof Error ? failure.message : '无法读取草稿';
+      const message = `恢复失败：${reason}${/[。！？]$/.test(reason) ? '' : '。'}当前项目已保留。`;
+      const context = draft.title === draft.filename ? draft.filename : `《${draft.title}》（${draft.filename}）`;
+      setDraftRestoreError({ draftId: draft.id, message, context }); setNotice(`${context} ${message}`);
+    }
     finally { setBusy(false); }
+  }
+
+  function retryDraftList() {
+    setDraftActionError('');
+    setDraftRestoreError(current => current && localDrafts.drafts.some(draft => draft.id === current.draftId) ? current : null);
+    localDrafts.retry();
   }
 
   async function deleteDraft(draft: DraftSummary) {
@@ -869,6 +881,7 @@ export default function App() {
     try {
       if (current) await persistence.suspend();
       await draftRepository.remove(draft.id, current ? persistence.getVersion() : draft.version);
+      setDraftRestoreError(error => error?.draftId === draft.id ? null : error);
       if (current) replaceDocument(sample, 'chapter-01.xhtml');
       setNotice('草稿已删除；若没有其他副本引用，同一草稿的原始文件副本也已清理。');
     } catch (failure) { if (current) persistence.resume(); const message = `删除未完成：${failure instanceof Error ? failure.message : '无法删除草稿'}`; setDraftActionError(message); setNotice(message); }
@@ -1436,6 +1449,7 @@ export default function App() {
     {sourceJump && <GoToSource filename={sourceJump.filename} initial={sourceJump.initial} lines={sourceJump.lines}
       disabled={busy || composing || readingComposing || !!edit} onJump={jumpToSource} onClose={() => setSourceJump(null)} />}
     <DraftPanel open={draftPanelOpen} drafts={localDrafts.drafts} currentId={draftSession?.id} busy={busy} error={localDrafts.error || draftActionError || (draftPanelOpen ? persistence.message : '')}
-      onClose={() => { setDraftPanelOpen(false); setDraftActionError(''); }} onRestore={draft => void restoreDraft(draft)} onDelete={draft => void deleteDraft(draft)} onRetry={() => { setDraftActionError(''); localDrafts.retry(); }} />
+      restoreError={draftRestoreError} onClose={() => { setDraftPanelOpen(false); setDraftActionError(''); setDraftRestoreError(null); }}
+      onRestore={draft => void restoreDraft(draft)} onDelete={draft => void deleteDraft(draft)} onRetry={retryDraftList} />
   </div>;
 }

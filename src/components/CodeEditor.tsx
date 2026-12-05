@@ -38,6 +38,7 @@ interface Props {
   lineWrapping?: boolean;
   showWhitespace?: boolean;
   fontZoom?: number;
+  focusRequest?: { trigger: HTMLButtonElement };
   onState?: (state: EditorState) => void;
   handle: RefObject<EditorHandle | null>;
   onChange: (source: string) => void;
@@ -153,5 +154,15 @@ export default function CodeEditor(props: Props) {
   useEffect(() => {
     props.handle.current?.view.dispatch({ effects: fontConfig.reconfigure(sourceFont(props.fontZoom)) });
   }, [props.fontZoom]);
+  useEffect(() => {
+    const request = props.focusRequest;
+    if (!request) return;
+    const frame = requestAnimationFrame(() => {
+      const view = props.handle.current?.view;
+      if (document.activeElement === request.trigger && view?.contentDOM.getClientRects().length &&
+        !view.state.readOnly && !view.compositionStarted) view.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [props.focusRequest, props.handle]);
   return <div className="code-editor" ref={host} />;
 }

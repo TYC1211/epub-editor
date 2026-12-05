@@ -104,6 +104,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [bookCheck, setBookCheck] = useState<BookCheck | null>(null);
   const bookCheckButton = useRef<HTMLButtonElement>(null);
+  const [checkSourceFocus, setCheckSourceFocus] = useState<{ editorKey: number; trigger: HTMLButtonElement } | null>(null);
   const checkFilterInput = useRef<HTMLInputElement>(null);
   const checkFilterComposing = useRef(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -450,6 +451,7 @@ export default function App() {
 
   function setIssues(issues: readonly BookIssue[] | null) {
     checkFilterComposing.current = false;
+    setCheckSourceFocus(null);
     setBookCheck(current => issues ? {
       issues, errorsOnly: false, currentFileOnly: false, filterText: '', query: '', openFailure: '', version: (current?.version ?? 0) + 1,
     } : null);
@@ -985,13 +987,17 @@ export default function App() {
     return true;
   }
 
-  function openCheckedIssue(issue: BookIssue) {
+  function openCheckedIssue(issue: BookIssue, trigger?: HTMLButtonElement) {
     const report = bookCheck?.issues;
     if (!report?.includes(issue)) return;
     const opened = openIssue(issue, message => {
       setBookCheck(current => current?.issues === report ? { ...current, openFailure: message } : current);
     });
-    if (opened) setBookCheck(current => current?.issues === report ? { ...current, openFailure: '' } : current);
+    if (!opened) return;
+    setBookCheck(current => current?.issues === report ? { ...current, openFailure: '' } : current);
+    if (trigger && document.activeElement === trigger) {
+      setCheckSourceFocus({ editorKey: issue.path === filename ? editorKey : editorKey + 1, trigger });
+    }
   }
 
   function openChangedFile(path: string) {
@@ -1279,7 +1285,7 @@ export default function App() {
               ? '当前文件没有符合筛选条件的检查条目。' : checkQuery ? '没有匹配的检查条目。' : '当前没有错误，取消“仅看错误”可查看警告。'}</p>}
             {visibleIssues.map(([key, { issue, count }]) => <p key={key} className={`issue-${issue.level}`}><span>{issue.level === 'error' ? '错误' : '警告'}</span>
               {canOpenIssue(issue) ? <button className="issue-file" aria-label={`打开检查文件 ${issue.path}`} disabled={busy || composing || readingComposing || !!edit}
-                title="打开相关文件源码" onClick={() => openCheckedIssue(issue)}>{issue.path}</button> : <strong>{issue.path}<small>（当前不可编辑）</small></strong>} — {issue.message}{count > 1 && <small>（出现 {count} 次）</small>}</p>)}
+                title="打开相关文件源码" onClick={event => openCheckedIssue(issue, event.detail === 0 ? event.currentTarget : undefined)}>{issue.path}</button> : <strong>{issue.path}<small>（当前不可编辑）</small></strong>} — {issue.message}{count > 1 && <small>（出现 {count} 次）</small>}</p>)}
           </div>}
         </section>}
         <div className="mobile-tabs" aria-label="切换编辑视图">
@@ -1318,6 +1324,7 @@ export default function App() {
                <button title="与下一段紧邻的无属性同前缀纯文本 p 交换，不跨注释或其他结构" disabled={!synced || busy || !!edit || composing || readingComposing || !moveDownNodes} onClick={() => moveSelectedParagraph('down')}>段落下移</button>
                <span>选中文字加格式；单一光标操作纯文本段落</span></div>}
             <CodeEditor key={editorKey} initialSource={source} initialState={sessions.current.get(filename)}
+              focusRequest={checkSourceFocus?.editorKey === editorKey ? checkSourceFocus : undefined}
               initialSelection={initialCodeSelection} language={isCss ? 'css' : 'xml'} lineWrapping={sourceWrapping} showWhitespace={sourceWhitespace} fontZoom={sourceZoom} disabled={busy} onState={state => {
                 sessions.current.set(filename, state);
                 const undoSteps = undoDepth(state), redoSteps = redoDepth(state);

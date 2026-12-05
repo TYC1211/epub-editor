@@ -260,6 +260,63 @@ test('an unreadable check target reports the failed open inline and leaves other
 });
 
 for (const layout of ['desktop', 'narrow'] as const) {
+  test(`keyboard opening a check finding focuses the source and restores its selection (${layout})`, async ({ page }) => {
+    if (layout === 'narrow') await page.setViewportSize({ width: 390, height: 844 });
+    const broken = chapterTwo.replace('one.xhtml#start', 'one.xhtml#missing-from-two');
+    await page.goto('/');
+    await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'check-keyboard-repair.epub', mimeType: 'application/epub+zip',
+      buffer: Buffer.from(await createFixture({ [paths.two]: broken })) });
+    const next = page.getByRole('button', { name: '下一章', exact: true });
+    const previous = page.getByRole('button', { name: '上一章', exact: true });
+    const filename = page.locator('.breadcrumbs strong');
+    const code = page.locator('.cm-content');
+    const readingTab = page.locator('.mobile-tabs').getByRole('button', { name: '阅读', exact: true });
+    const selection = page.getByLabel('源码选区统计', { exact: true });
+    const redo = page.getByRole('button', { name: '重做', exact: true });
+    await next.click();
+    await expect(filename).toHaveText(paths.two);
+    if (layout === 'narrow') await page.locator('.mobile-tabs').getByRole('button', { name: '代码', exact: true }).click();
+    await code.focus();
+    await page.keyboard.press('ControlOrMeta+End');
+    await page.keyboard.insertText(' ');
+    await page.getByRole('button', { name: '撤销', exact: true }).click();
+    await expect(redo).toBeEnabled();
+    await code.focus();
+    await page.keyboard.press('Shift+ArrowLeft');
+    const priorSelection = await selection.textContent();
+    expect(priorSelection).toContain('1 UTF-16');
+    await previous.click();
+    await expect(filename).toHaveText(paths.one);
+
+    await page.getByRole('button', { name: '检查书籍', exact: true }).click();
+    const report = page.getByRole('region', { name: '检查结果', exact: true });
+    const finding = report.getByRole('button', { name: `打开检查文件 ${paths.two}`, exact: true });
+    await finding.press('Enter');
+    await expect(filename).toHaveText(paths.two);
+    await expect(code).toBeFocused({ timeout: 3000 });
+    await expect(selection).toHaveText(priorSelection!);
+    await expect(redo).toBeEnabled();
+
+    if (layout === 'narrow') await readingTab.click();
+    await finding.press('Space');
+    await expect(code).toBeFocused();
+    await expect(selection).toHaveText(priorSelection!);
+    await expect(redo).toBeEnabled();
+
+    const query = report.getByRole('textbox', { name: '筛选检查条目', exact: true });
+    await finding.evaluate(button => {
+      if (!(button instanceof HTMLButtonElement)) throw new Error('Expected a diagnostic button');
+      button.focus(); button.click();
+      button.closest('.check-panel')?.querySelector<HTMLInputElement>('.check-query input')?.focus();
+    });
+    await expect(query).toBeFocused();
+    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    await expect(query).toBeFocused();
+    await expect(selection).toHaveText(priorSelection!);
+  });
+}
+
+for (const layout of ['desktop', 'narrow'] as const) {
   test(`check open failures clear when the report scope or active file changes (${layout})`, async ({ page }) => {
     if (layout === 'narrow') await page.setViewportSize({ width: 390, height: 844 });
     const fixture = await createFixture({ [paths.two]: new Uint8Array([0xff]) });

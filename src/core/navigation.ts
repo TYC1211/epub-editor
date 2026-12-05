@@ -2,7 +2,7 @@ import { bookText, type BookProject } from './project';
 import { descendants, parseXml, xhtmlLabelText, type XmlElement } from './xml';
 import { resolveBookReference, type BookReference } from './paths';
 
-export interface TocEntry { index: number; subtreeEnd: number; label: string; target: BookReference | null; issue: string; children: TocEntry[]; contextOnly?: boolean }
+export interface TocEntry { index: number; subtreeEnd: number; label: string; target: BookReference | null; issue: string; children: TocEntry[]; contextOnly?: boolean; unregisteredPath?: string }
 export interface TocReport { entries: TocEntry[]; count: number; firstIndexByPath: ReadonlyMap<string, number>; error: string; depthLimited: boolean }
 export const TOC_PAGE_SIZE = 500;
 const XHTML = 'http://www.w3.org/1999/xhtml';
@@ -71,7 +71,7 @@ export function readNavigation(book: BookProject): TocReport {
     }
     const list = navs[0].children.find(element => is(element, 'ol'));
     if (!list) throw new Error('目录缺少有序列表 ol。');
-    const xhtmlPaths = new Set(book.manifest.filter(item => item.mediaType === 'application/xhtml+xml').map(item => item.path));
+    const mediaTypes = new Map(book.manifest.map(item => [item.path, item.mediaType]));
     const firstIndexByPath = new Map<string, number>();
     let count = 0;
     let depthLimited = false;
@@ -84,20 +84,28 @@ export function readNavigation(book: BookProject): TocReport {
         const label = (labelNode && tocLabel(labelNode)) || '未命名目录项';
         let target: BookReference | null = null;
         let issue = '';
+        let unregisteredPath: string | undefined;
         if (labelNode && is(labelNode, 'a')) {
           try {
             const href = labelNode.attributes.href;
             if (href === undefined) throw new Error('缺少链接');
             target = resolveBookReference(book.navigationPath, href);
             if (!target) issue = '外部链接不在编辑器中打开。';
-            else if (!xhtmlPaths.has(target.path) || !book.originalEntries.has(target.path)) {
-              issue = '目标不是可打开的书内 XHTML 文件。'; target = null;
+            else {
+              const mediaType = mediaTypes.get(target.path);
+              const exists = book.originalEntries.has(target.path);
+              if (exists && mediaType === undefined) {
+                unregisteredPath = target.path;
+                issue = `目录目标未在 manifest 中登记：${target.path}`; target = null;
+              } else if (!exists || mediaType !== 'application/xhtml+xml') {
+                issue = '目标不是可打开的书内 XHTML 文件。'; target = null;
+              }
             }
           } catch { issue = '目录链接缺失或路径无效。'; target = null; }
         }
         if (target && !firstIndexByPath.has(target.path)) firstIndexByPath.set(target.path, index);
         const children = li.children.filter(element => is(element, 'ol')).flatMap(list => entries(list, depth + 1));
-        result.push({ index, subtreeEnd: count, label, target, issue, children });
+        result.push({ index, subtreeEnd: count, label, target, issue, children, ...(unregisteredPath ? { unregisteredPath } : {}) });
       }
       return result;
     }

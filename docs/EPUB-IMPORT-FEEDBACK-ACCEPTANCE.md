@@ -252,4 +252,10 @@ Chromium 基线的错误只有原因，缺少正在导入的文件名。初测�
 
 旧版 Chromium 对照确认文件已经打开，源码编辑器仍未获得焦点。生产构建通过，Chromium、Firefox、WebKit 各通过 13 项浏览器专项，共 39 项，用时 14.3 秒。覆盖桌面和 390 像素窄屏、跨章与同章、Enter 和空格、原选区和重做、用户焦点变化、条目读取失败、Esc 和模拟组字。见 [浏览器用例](../tests/browser/checks.spec.ts)和[上一轮提交](https://github.com/TYC1211/epub-editor/commit/3b8ab5fca7acabab5fbe2405de15053d4136e6d5)。
 
+## 第一百九十轮 在目录中说明目标未登记
+
+2026-12-06。EPUB 目录条目的目标存在于 ZIP 但未在 `manifest` 登记时，侧栏和窄屏弹窗直接标明原因。完整书内路径放在悬停提示中，保留中文、空格和解码后的路径。其他不可用目标继续使用各自的既有提示。
+
+旧版单元和 Chromium 对照确认未登记目标仅显示通用提示。生产构建与 76 项相关单元通过。Chromium、Firefox、WebKit 各通过 10 项浏览器专项，共 30 项，用时 13.0 秒。覆盖窄屏可见原因、真实解析路径、普通缺文件和已登记图片的提示、有效章节跳转、目录筛选与检查结果。见 [单元用例](../tests/navigationUnregistered.test.ts)、[浏览器用例](../tests/browser/epubInternalReference.spec.ts)和[上一轮提交](https://github.com/TYC1211/epub-editor/commit/5d49ae1f0660f5d405da503766a253e955c90009)。
+
 上述各轮按改动范围验证。真实书籍、独立阅读器和真实中文输入法仍待人工验收。

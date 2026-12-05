@@ -55,7 +55,7 @@ test('book checks explain a TOC target present in ZIP but missing from the manif
   await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'undeclared-toc.epub', mimeType: 'application/epub+zip',
     buffer: Buffer.from(await createFixture({ [paths.nav]: toc, 'OPS/Text/附录 A.xhtml': chapterTwo })) });
   await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.one);
-  await expect(page.locator('.sidebar').getByText('未登记附录（链接不可用）', { exact: true })).toBeVisible();
+  await expect(page.locator('.sidebar').getByText('未登记附录（未在 manifest 登记）', { exact: true })).toBeVisible();
 
   const check = page.getByRole('button', { name: '检查书籍', exact: true });
   const report = page.getByRole('region', { name: '检查结果', exact: true });
@@ -91,4 +91,25 @@ test('book checks report a TOC entry without href and keep legitimate text place
   await report.getByRole('button', { name: `打开检查文件 ${paths.nav}`, exact: true }).click();
   await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.nav);
   await expect(page.locator('.cm-content')).toContainText('<a>缺少链接的第二章</a>');
+});
+
+test('narrow book contents explains an unregistered target and retains other entries', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const extra = 'OPS/Text/未登记 附录.xhtml';
+  const toc = navigation.replace('</ol>', '<li><a href="Text/未登记%20附录.xhtml#second">未登记目标</a></li>' +
+    '<li><a href="Images/pixel.png">已登记图片</a></li><li><a href="Text/missing.xhtml">缺少文件</a></li></ol>');
+  await page.goto('/');
+  await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'directory-feedback.epub', mimeType: 'application/epub+zip',
+    buffer: Buffer.from(await createFixture({ [paths.nav]: toc, [extra]: chapterTwo })) });
+  await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.one);
+  await page.getByRole('button', { name: '书籍目录', exact: true }).click();
+  const contents = page.getByRole('dialog', { name: '书籍目录', exact: true });
+  const unregistered = contents.getByText('未登记目标（未在 manifest 登记）', { exact: true });
+  await expect(unregistered).toBeVisible({ timeout: 3000 });
+  await expect(unregistered).toHaveAttribute('title', `目录目标未在 manifest 中登记：${extra}`);
+  await expect(contents.getByText('已登记图片（链接不可用）', { exact: true })).toBeVisible();
+  await expect(contents.getByText('缺少文件（链接不可用）', { exact: true })).toBeVisible();
+  await expect(contents.getByRole('button', { name: '未登记目标', exact: true })).toHaveCount(0);
+  await contents.getByRole('button', { name: '第二章', exact: true }).press('Enter');
+  await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.two);
 });

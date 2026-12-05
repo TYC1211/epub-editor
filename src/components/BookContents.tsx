@@ -199,7 +199,7 @@ export default function BookContents({ report: originalReport, activePath, disab
     const label = entry.target && !entry.contextOnly && entry.index >= start ? <button ref={isCurrent ? currentEntry : undefined}
       disabled={actionsDisabled} className={isCurrent ? 'current' : ''} aria-current={isCurrent ? 'page' : undefined}
       title={`${entry.target.path}${entry.target.fragment === undefined ? '' : '#' + entry.target.fragment}`}
-      onClick={() => { if (!filterComposing.current) onNavigate(entry.target!); }}>{entry.label}</button> : <span title={entry.issue || undefined}>{entry.label}{entry.issue && <small>（链接不可用）</small>}</span>;
+      onClick={() => { if (!filterComposing.current) onNavigate(entry.target!); }}>{entry.label}</button> : <span title={entry.issue || undefined}>{entry.label}{entry.issue && <small>（{entry.unregisteredPath ? '未在 manifest 登记' : '链接不可用'}）</small>}</span>;
     if (!children.length) return <li key={entry.index}>{label}</li>;
     // A context-only heading shares its index with its first matching descendant.
     const firstDescendantIndex = entry.index + (entry.contextOnly ? 0 : 1);

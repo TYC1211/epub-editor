@@ -276,4 +276,10 @@ Chromium 基线的错误只有原因，缺少正在导入的文件名。初测�
 
 旧版单元和 Chromium 对照确认缺失项只显示通用提示。生产构建和 78 项相关单元通过。Chromium、Firefox、WebKit 各通过 13 项浏览器专项，共 39 项，用时 18.5 秒。覆盖已登记和未登记的缺失目标、含中文及空格的路径、同目录里仍可用的链接、筛选后的分页和键盘导航。独立阅读器仍待人工验证。见 [单元用例](../tests/navigationMissing.test.ts)、[浏览器用例](../tests/browser/epubInternalReference.spec.ts)和[上一轮提交](https://github.com/TYC1211/epub-editor/commit/31809c91a9072de93a66291ee97e3104ff13fc76)。
 
+## 第一百九十四轮 指出 CSS 模式下的预览报错来源
+
+2026-12-07。打开或恢复到 CSS 文件后，若样式处理失败，报错显示当前样式路径并保留原始原因。若样式处理完成后章节预览失败，另行指出最近打开的章节路径。恢复草稿时遇到未闭合的 XHTML，可按提示打开该章源码，修复后继续预览。
+
+旧版 Chromium 对照确认两种错误均缺少阶段和对应路径。生产构建及 77 项相关单元通过。Chromium、Firefox、WebKit 各通过 10 项浏览器专项，共 30 项，用时 17.0 秒。覆盖正常保存、刷新并恢复到 CSS、非法 XHTML、导入子 CSS 的解码失败、源码备份字节、修复后同步及既有源码定位和切章时序。见 [浏览器用例](../tests/browser/draftPreviewContext.spec.ts)和[上一轮提交](https://github.com/TYC1211/epub-editor/commit/dc0f7c59980a7f2e68c2b4983e45fea0345f3d47)。
+
 上述各轮按改动范围验证。真实书籍、独立阅读器和真实中文输入法仍待人工验收。

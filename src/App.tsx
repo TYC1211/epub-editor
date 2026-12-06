@@ -38,6 +38,7 @@ import { copyTextToClipboard, type ClipboardCopyResult } from './core/clipboard'
 import { MAX_SOURCE_QUERY_LENGTH, sourceReplacementMatches, sourceReplacementPatch, sourceReplacementScope, type SourceMatch, type SourceReplacement } from './core/sourceReplace';
 
 interface Snapshot extends PreviewReport { chapter: Chapter }
+type PreviewErrorContext = 'stylesheet' | 'chapter' | null;
 interface EditSession { id: string; chapter: Chapter; text: string }
 interface OriginCandidate { bytes: Uint8Array; kind: 'epub' | 'xhtml'; filename: string; title: string }
 type ImportCopyPhase = 'pending' | 'copied' | 'failed';
@@ -81,6 +82,7 @@ export default function App() {
   const [revision, setRevision] = useState(0);
   const [preview, setPreview] = useState<Snapshot | null>(() => snapshot(sample, 0));
   const [error, setError] = useState('');
+  const [errorContext, setErrorContext] = useState<PreviewErrorContext>(null);
   const [syntaxDiagnostic, setSyntaxDiagnostic] = useState<SyntaxDiagnostic | null>(null);
   const [previewFailure, setPreviewFailure] = useState(false);
   const [notice, setNotice] = useState<string | ImportFailure>('');
@@ -321,18 +323,20 @@ export default function App() {
     const current = () => !cancelled && previewGeneration.current === generation;
     const timer = window.setTimeout(() => {
       if (!current()) return;
+      let failureContext: PreviewErrorContext = isCss ? 'stylesheet' : null;
       try {
         const path = isCss ? lastChapter : filename;
         const context = book && resources ? { book, resources, path } : undefined;
         if (isCss && book && resources) sanitizeCss(source, book, filename, resources);
+        if (isCss) failureContext = 'chapter';
         const next = snapshot(isCss && book ? bookText(book, path) : source, revision, context);
         // Parsing can reenter browser events; the project may have changed while it ran.
         if (!current()) return;
-        setPreview(next); setError(''); setPreviewFailure(false); setSyntaxDiagnostic(null);
+        setPreview(next); setError(''); setErrorContext(null); setPreviewFailure(false); setSyntaxDiagnostic(null);
       }
       catch (failure) {
         if (!current()) return;
-        setError(failure instanceof Error ? failure.message : '解析失败'); setPreviewFailure(failure instanceof PreviewResourceError);
+        setError(failure instanceof Error ? failure.message : '解析失败'); setErrorContext(failureContext); setPreviewFailure(failure instanceof PreviewResourceError);
         let diagnostic: SyntaxDiagnostic | null = null;
         const doc = editor.current?.view.state.doc;
         if (!isCss && failure instanceof XhtmlSyntaxError && failure.offset !== undefined && doc?.toString() === source) {
@@ -1382,8 +1386,13 @@ export default function App() {
                 {[75, 90, 100, 110, 125, 150].map(value => <option key={value} value={value}>{value}%</option>)}
                </select></label></div>
             </div>
-            {error && <div className="error-banner" role="alert"><strong>{previewFailure ? '阅读预览暂不可用' : '源码暂时无法解析'}</strong><p>{error}</p>
-              <small>{preview ? '下面保留上一次有效预览，阅读侧编辑与从阅读侧定位源码已停用。' : previewFailure ? '原书资源与源码仍保留，可切换其他章节或备份源码。' : '请在代码视图修正文档。'}</small>
+            {error && <div className="error-banner" role="alert"><strong>{previewFailure ? '阅读预览暂不可用' : '源码暂时无法解析'}</strong>
+              {errorContext === 'stylesheet' && <p>样式处理阶段 <code>{filename}</code></p>}
+              {errorContext === 'chapter' && <p>章节预览阶段 <code>{lastChapter}</code></p>}
+              <p>{error}</p>
+              <small>{preview ? '下面保留上一次有效预览，阅读侧编辑与从阅读侧定位源码已停用。'
+                : previewFailure ? '原书资源与源码仍保留，可切换其他章节或备份源码。'
+                : errorContext === 'chapter' ? '请打开上述章节的代码视图修正源码。' : '请在代码视图修正文档。'}</small>
               {syntaxDiagnostic && !isCss && <div className="source-error-location"><span>源码位置：第 {syntaxDiagnostic.line} 行 · 第 {syntaxDiagnostic.column} 列（UTF-16）</span>
                 <button disabled={!diagnosticCurrent || busy || composing || readingComposing || !!edit} onClick={locateSyntaxError}>定位解析错误</button>
                 <small>{diagnosticCurrent ? '这是解析器报告处，问题可能出现在此前；只定位，不自动修复。' : '诊断已过期，等待当前源码的最新诊断。'}</small></div>}

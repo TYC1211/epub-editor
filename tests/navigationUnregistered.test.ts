@@ -38,13 +38,15 @@ it('distinguishes a missing file while retaining registered non-XHTML, external 
     '目录目标文件不存在：OPS/Text/missing.xhtml',
     '目标不是可打开的书内 XHTML 文件。',
     '外部链接不在编辑器中打开。',
-    '目录链接缺失或路径无效。',
-    '目录链接缺失或路径无效。',
+    '目录链接路径或编码无效：bad% — URI malformed',
+    '目录链接缺少 href 属性。',
     '',
   ]);
   expect(entries.slice(0, 5).every(item => item.target === null)).toBe(true);
   expect(entries[0].targetStatus).toBe('missing');
-  expect(entries.slice(1).every(item => !('targetStatus' in item))).toBe(true);
+  expect(entries[3].targetStatus).toBe('invalid-reference');
+  expect(entries[4].targetStatus).toBe('missing-href');
+  expect([entries[1], entries[2], entries[5]].every(item => !('targetStatus' in item))).toBe(true);
   expect(entries[5].target).toEqual({ path: paths.nav, fragment: 'toc' });
   expect(book.spine.some(item => item.path === paths.nav)).toBe(false);
   const html = renderToStaticMarkup(createElement(BookContents, { report: readNavigation(book), activePath: paths.one, disabled: false,

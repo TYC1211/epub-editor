@@ -11,7 +11,7 @@ it('reports a missing href on the actual nested TOC entry and allows source repa
     .replace(/<ol>.*<\/ol>/, '<ol><li><span>分组</span><ol><li><a>缺少目标</a></li>' +
       '<li><a href="Text/two.xhtml#second">有效章节</a></li></ol></li></ol>');
   const book = await importEpub(await createFixture({ [paths.nav]: source }), 'missing-toc-href.epub');
-  expect(readNavigation(book).entries[0].children[0]).toMatchObject({ target: null, issue: '目录链接缺失或路径无效。' });
+  expect(readNavigation(book).entries[0].children[0]).toMatchObject({ target: null, issue: '目录链接缺少 href 属性。' });
   expect(checkBook(book)).toEqual([error]);
   await expect(exportEpub(book)).rejects.toThrow(`导出被阻止：${paths.nav} — ${message}`);
   expect(book.changes.size).toBe(0);

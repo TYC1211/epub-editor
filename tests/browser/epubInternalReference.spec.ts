@@ -82,7 +82,9 @@ test('book checks report a TOC entry without href and keep legitimate text place
     buffer: Buffer.from(await createFixture({ [paths.nav]: toc })) });
   const contents = page.locator('.sidebar').getByRole('navigation', { name: '书籍目录', exact: true });
   await expect(contents.getByText('分组', { exact: true })).toBeVisible();
-  await expect(contents.getByText('缺少链接的第二章（链接不可用）', { exact: true })).toBeVisible();
+  const withoutHref = contents.getByText('缺少链接的第二章（缺少 href）', { exact: true });
+  await expect(withoutHref).toBeVisible();
+  await expect(withoutHref).toHaveAttribute('title', '目录链接缺少 href 属性。');
   await page.getByRole('button', { name: '检查书籍', exact: true }).click();
   const report = page.getByRole('region', { name: '检查结果', exact: true });
   await expect(report.locator('.issue-error')).toHaveText([/目录链接缺少 href 属性。$/], { timeout: 3000 });
@@ -113,6 +115,30 @@ test('narrow book contents explains an unregistered target and retains other ent
   await expect(missing).toHaveAttribute('title', '目录目标文件不存在：OPS/Text/缺失 附录.xhtml');
   await expect(contents.getByRole('button', { name: '缺少文件', exact: true })).toHaveCount(0);
   await expect(contents.getByRole('button', { name: '未登记目标', exact: true })).toHaveCount(0);
+  await contents.getByRole('button', { name: '第二章', exact: true }).press('Enter');
+  await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.two);
+});
+
+test('narrow book contents explains an invalid href and keeps the valid chapter available', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const href = 'Text/附录%ZZ.xhtml#second';
+  const toc = navigation.replace('<ol>', `<ol><li><a href="${href}">路径编码错误</a></li><li><a>缺少属性</a></li>`);
+  await page.goto('/');
+  const reason = await page.evaluate(() => {
+    try { decodeURIComponent('%ZZ'); }
+    catch (error) { if (error instanceof Error) return error.message; }
+    throw new Error('Expected a URI decoding error');
+  });
+  await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'directory-diagnostic.epub', mimeType: 'application/epub+zip',
+    buffer: Buffer.from(await createFixture({ [paths.nav]: toc })) });
+  await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.one);
+  await page.getByRole('button', { name: '书籍目录', exact: true }).click();
+  const contents = page.getByRole('dialog', { name: '书籍目录', exact: true });
+  const invalid = contents.getByText('路径编码错误（路径或编码无效）', { exact: true });
+  await expect(invalid).toBeVisible({ timeout: 3000 });
+  await expect(invalid).toHaveAttribute('title', `目录链接路径或编码无效：${href} — ${reason}`);
+  await expect(contents.getByText('缺少属性（缺少 href）', { exact: true })).toBeVisible();
+  for (const name of ['路径编码错误', '缺少属性']) await expect(contents.getByRole('button', { name, exact: true })).toHaveCount(0);
   await contents.getByRole('button', { name: '第二章', exact: true }).press('Enter');
   await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.two);
 });

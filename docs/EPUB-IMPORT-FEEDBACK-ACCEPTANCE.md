@@ -294,4 +294,10 @@ Chromium 基线的错误只有原因，缺少正在导入的文件名。初测�
 
 旧版 Chromium 对照确认恢复到 CSS 草稿后只能看到报错章节路径。生产构建通过，Chromium、Firefox、WebKit 共 33 项浏览器专项通过，用时 17.6 秒。覆盖窄屏从阅读切到源码、输入焦点、XHTML 修复后恢复预览、切回 CSS 后的选区和重做、嵌套样式解码错误、过期诊断与模拟组字。见 [浏览器用例](../tests/browser/draftPreviewContext.spec.ts)和[上一轮提交](https://github.com/TYC1211/epub-editor/commit/ce0e3e48d23095df90787964f21e615700b5dd26)。
 
+## 第一百九十七轮 在目录中说明无效链接原因
+
+2026-12-07。目录直接区分缺少 `href` 与路径或编码无效。无效引用可在悬停提示里查看原始内容及具体原因。显式空 `href`、空片段和外链沿用原有处理，基础检查仍按既有规则报告问题。
+
+旧版单元和 Chromium 对照确认缺少属性和无效路径共用一条通用提示。生产构建、90 项相关单元通过。Chromium、Firefox、WebKit 各通过 10 项浏览器专项，共 30 项，用时 13.3 秒。覆盖窄屏原因显示、不同浏览器的 URI 错误措辞、书内根路径和缺属性诊断、既有目录分类、筛选及后续章节跳转。见 [单元用例](../tests/navigationInvalidHref.test.ts)、[浏览器用例](../tests/browser/epubInternalReference.spec.ts)和[上一轮提交](https://github.com/TYC1211/epub-editor/commit/2ae2700f8b7993a00fd92b64aed7ee8d7016062f)。
+
 上述各轮按改动范围验证。真实书籍、独立阅读器和真实中文输入法仍待人工验收。

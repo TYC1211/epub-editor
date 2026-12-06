@@ -2,7 +2,7 @@ import { bookText, type BookProject } from './project';
 import { descendants, parseXml, xhtmlLabelText, type XmlElement } from './xml';
 import { resolveBookReference, type BookReference } from './paths';
 
-export interface TocEntry { index: number; subtreeEnd: number; label: string; target: BookReference | null; issue: string; children: TocEntry[]; contextOnly?: boolean; targetStatus?: 'unregistered' | 'missing' }
+export interface TocEntry { index: number; subtreeEnd: number; label: string; target: BookReference | null; issue: string; children: TocEntry[]; contextOnly?: boolean; targetStatus?: 'unregistered' | 'missing' | 'missing-href' | 'invalid-reference' }
 export interface TocReport { entries: TocEntry[]; count: number; firstIndexByPath: ReadonlyMap<string, number>; error: string; depthLimited: boolean }
 export const TOC_PAGE_SIZE = 500;
 const XHTML = 'http://www.w3.org/1999/xhtml';
@@ -86,25 +86,33 @@ export function readNavigation(book: BookProject): TocReport {
         let issue = '';
         let targetStatus: TocEntry['targetStatus'];
         if (labelNode && is(labelNode, 'a')) {
-          try {
-            const href = labelNode.attributes.href;
-            if (href === undefined) throw new Error('缺少链接');
-            target = resolveBookReference(book.navigationPath, href);
-            if (!target) issue = '外部链接不在编辑器中打开。';
-            else {
-              const mediaType = mediaTypes.get(target.path);
-              const exists = book.originalEntries.has(target.path);
-              if (!exists) {
-                targetStatus = 'missing';
-                issue = `目录目标文件不存在：${target.path}`; target = null;
-              } else if (mediaType === undefined) {
-                targetStatus = 'unregistered';
-                issue = `目录目标未在 manifest 中登记：${target.path}`; target = null;
-              } else if (mediaType !== 'application/xhtml+xml') {
-                issue = '目标不是可打开的书内 XHTML 文件。'; target = null;
+          const href = labelNode.attributes.href;
+          if (href === undefined) {
+            targetStatus = 'missing-href';
+            issue = '目录链接缺少 href 属性。';
+          } else {
+            try {
+              target = resolveBookReference(book.navigationPath, href);
+              if (!target) issue = '外部链接不在编辑器中打开。';
+              else {
+                const mediaType = mediaTypes.get(target.path);
+                const exists = book.originalEntries.has(target.path);
+                if (!exists) {
+                  targetStatus = 'missing';
+                  issue = `目录目标文件不存在：${target.path}`; target = null;
+                } else if (mediaType === undefined) {
+                  targetStatus = 'unregistered';
+                  issue = `目录目标未在 manifest 中登记：${target.path}`; target = null;
+                } else if (mediaType !== 'application/xhtml+xml') {
+                  issue = '目标不是可打开的书内 XHTML 文件。'; target = null;
+                }
               }
+            } catch (error) {
+              targetStatus = 'invalid-reference';
+              issue = `目录链接路径或编码无效：${href} — ${error instanceof Error ? error.message : '无效的书内路径。'}`;
+              target = null;
             }
-          } catch { issue = '目录链接缺失或路径无效。'; target = null; }
+          }
         }
         if (target && !firstIndexByPath.has(target.path)) firstIndexByPath.set(target.path, index);
         const children = li.children.filter(element => is(element, 'ol')).flatMap(list => entries(list, depth + 1));

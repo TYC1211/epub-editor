@@ -282,4 +282,10 @@ Chromium 基线的错误只有原因，缺少正在导入的文件名。初测�
 
 旧版 Chromium 对照确认两种错误均缺少阶段和对应路径。生产构建及 77 项相关单元通过。Chromium、Firefox、WebKit 各通过 10 项浏览器专项，共 30 项，用时 17.0 秒。覆盖正常保存、刷新并恢复到 CSS、非法 XHTML、导入子 CSS 的解码失败、源码备份字节、修复后同步及既有源码定位和切章时序。见 [浏览器用例](../tests/browser/draftPreviewContext.spec.ts)和[上一轮提交](https://github.com/TYC1211/epub-editor/commit/dc0f7c59980a7f2e68c2b4983e45fea0345f3d47)。
 
+## 第一百九十五轮 键盘关闭修改清单并归还焦点
+
+2026-12-07。焦点在修改清单的条目或关闭按钮上时，按 Esc 可关闭清单。在工作区可操作时，Esc 或“关闭清单”会把焦点还给开关，Enter 可再次打开。源码编辑器中的 Esc 继续由编辑器处理。
+
+旧版 Chromium 对照确认从清单按 Esc 后仍停留在清单。生产构建通过，Chromium、Firefox、WebKit 各通过 12 项浏览器专项，共 36 项，用时 13.7 秒。覆盖桌面、390 像素窄屏、修饰键、源码焦点、同任务模拟组字、关闭和重开，以及源码和撤销记录。见 [浏览器用例](../tests/browser/changes.spec.ts)和[上一轮提交](https://github.com/TYC1211/epub-editor/commit/de90e56368f2c6faef00eff7e5c4af2045ba2f28)。
+
 上述各轮按改动范围验证。真实书籍、独立阅读器和真实中文输入法仍待人工验收。

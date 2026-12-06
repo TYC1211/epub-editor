@@ -21,7 +21,7 @@ import { readNavigation } from './core/navigation';
 import type { BookReference } from './core/paths';
 import ChapterOutline from './components/ChapterOutline';
 import { chapterOutline } from './core/outline';
-import { editorShortcut } from './core/shortcuts';
+import { editorShortcut, isUnmodifiedEscape } from './core/shortcuts';
 import BookInfo from './components/BookInfo';
 import BookChanges from './components/BookChanges';
 import SourceComparison from './components/SourceComparison';
@@ -134,6 +134,7 @@ export default function App() {
   const [contentsOpen, setContentsOpen] = useState(false);
   const [bookInfoOpen, setBookInfoOpen] = useState(false);
   const [changesOpen, setChangesOpen] = useState(false);
+  const changesToggle = useRef<HTMLButtonElement>(null);
   const [comparisonOpen, setComparisonOpen] = useState(false);
   const [sourceRestore, setSourceRestore] = useState<SourceRestore | null>(null);
   const sourceRestoreWasOpen = useRef(false);
@@ -485,6 +486,17 @@ export default function App() {
       modalOpen || checkFilterComposing.current || !dialogOpeningAllowed()) return;
     event.preventDefault();
     closeBookCheck();
+  }
+
+  function closeBookChanges() {
+    setChangesOpen(false);
+    if (!modalOpen && dialogOpeningAllowed()) changesToggle.current?.focus({ preventScroll: true });
+  }
+
+  function handleBookChangesEscape(event: ReactKeyboardEvent<HTMLElement>) {
+    if (!isUnmodifiedEscape(event.nativeEvent) || modalOpen || !dialogOpeningAllowed()) return;
+    event.preventDefault();
+    closeBookChanges();
   }
 
   function changeSource(value: string) {
@@ -1267,8 +1279,10 @@ export default function App() {
           draftStatus === 'saved' ? '草稿已保存到本机' : draftStatus === 'saving' ? '正在保存草稿…' : draftStatus === 'pending' ? '草稿待保存' : draftStatus === 'failed' ? '草稿未保存' : draftStatus === 'conflict' ? '草稿保存已暂停' : '编辑后自动保存本机草稿'
         }</span><div><button disabled={busy || composing || readingComposing} title="保存本机草稿（Ctrl / ⌘ + S），不导出文件" aria-keyshortcuts="Control+S Meta+S" onClick={saveDraftNow}>{draftStatus === 'failed' ? '重试保存' : '保存草稿'}</button>
           {draftSession && <button disabled={busy || composing || readingComposing} onClick={saveDraftCopy}>另存草稿副本</button>}
-          {book && <button disabled={busy} aria-expanded={changesOpen} onClick={() => setChangesOpen(open => !open)}>修改清单</button>}</div></div>
-        {book && changesOpen && <BookChanges book={book} disabled={busy || composing || readingComposing || !!edit} onOpenFile={openChangedFile} onClose={() => setChangesOpen(false)} />}
+          {book && <button ref={changesToggle} disabled={busy} aria-expanded={changesOpen} aria-controls={changesOpen ? 'book-changes' : undefined}
+            onClick={() => setChangesOpen(open => !open)}>修改清单</button>}</div></div>
+        {book && changesOpen && <BookChanges book={book} disabled={busy || composing || readingComposing || !!edit} onOpenFile={openChangedFile}
+          onClose={closeBookChanges} onKeyDown={handleBookChangesEscape} />}
         {(storageError || externalUpdate) && <div className="draft-alert workspace-draft-alert" role="alert"><strong>{storageError || '另一个页面更新或删除了此草稿，当前界面仍是旧版本。继续修改时不会自动覆盖；请恢复最新草稿或另存副本。'}</strong>
           <small>草稿不是独立备份。未提交文字可复制或备份；无效源码也可下载备份，修正后再导出 EPUB。</small>
           <button disabled={dialogOpeningBlocked} onClick={() => openDialog('drafts')}>查看本地草稿</button></div>}

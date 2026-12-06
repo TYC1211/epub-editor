@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { createFixture, paths } from '../fixtures/book';
+import { chapterOne, createFixture, paths } from '../fixtures/book';
 
 test('modification list excludes view settings and original content', async ({ page }) => {
   await page.goto('/');
@@ -94,5 +94,57 @@ for (const layout of ['desktop', 'narrow'] as const) {
     expect(await existing.evaluate(node => node.isConnected)).toBe(true);
     await expect(selection).toHaveText(savedSelection!);
     await expect(redo).toBeEnabled();
+  });
+}
+
+for (const layout of ['desktop', 'narrow'] as const) {
+  test(`closing the modification list with the keyboard returns to its opener (${layout})`, async ({ page }) => {
+    const narrow = layout === 'narrow';
+    if (narrow) await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'changes-close.epub', mimeType: 'application/epub+zip',
+      buffer: Buffer.from(await createFixture()) });
+    await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.one);
+    if (narrow) await page.locator('.mobile-tabs').getByRole('button', { name: '代码', exact: true }).click();
+    const code = page.locator('.cm-content');
+    await code.focus();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.insertText(chapterOne.replace('第一章的原始文字。', '关闭清单前已修改。'));
+    const before = await code.innerText();
+    const opener = page.getByRole('button', { name: '修改清单', exact: true });
+    await opener.press('Enter');
+    const list = page.getByRole('region', { name: '修改清单', exact: true });
+    const row = list.getByRole('button', { name: `打开修改文件 ${paths.one}`, exact: true });
+    await row.press('Shift+Escape');
+    await expect(list).toBeVisible();
+    await row.dispatchEvent('keydown', { key: 'Escape', isComposing: true });
+    await expect(list).toBeVisible();
+    await code.press('Escape');
+    await expect(list).toBeVisible();
+    if (!narrow) {
+      const unhandled = await row.evaluate(button => {
+        const source = document.activeElement;
+        if (!source?.matches('.cm-content')) throw new Error('Expected the source editor to be focused');
+        source.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+        return button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      });
+      expect(unhandled).toBe(true);
+      await expect(list).toBeVisible();
+      await expect(code).toBeFocused();
+      await code.dispatchEvent('compositionend');
+      await expect(row).toBeEnabled();
+    }
+
+    await row.press('Escape');
+    await expect(list).toHaveCount(0, { timeout: 3000 });
+    await expect(opener).toBeFocused();
+    await expect(opener).toHaveAttribute('aria-expanded', 'false');
+    await page.keyboard.press('Enter');
+    await list.getByRole('button', { name: '关闭清单', exact: true }).press('Enter');
+    await expect(list).toHaveCount(0);
+    await expect(opener).toBeFocused();
+    await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.one);
+    expect(await code.innerText()).toBe(before);
+    await expect(page.getByRole('button', { name: '撤销', exact: true })).toBeEnabled();
   });
 }

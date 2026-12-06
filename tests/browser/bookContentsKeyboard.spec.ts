@@ -30,7 +30,7 @@ for (const layout of ['desktop sidebar', 'narrow dialog']) {
     if (narrow) await page.getByRole('button', { name: '书籍目录', exact: true }).click();
     const contents = (narrow ? dialog : page.locator('.sidebar')).getByRole('navigation', { name: '书籍目录', exact: true });
     const filter = contents.getByRole('textbox', { name: '筛选书籍目录标题', exact: true });
-    const onlyMissing = contents.getByText('检索 前段缺失（链接不可用）', { exact: true });
+    const onlyMissing = contents.getByText('检索 前段缺失（目标文件不存在）', { exact: true });
     await filter.fill('前段缺失');
     await expect(onlyMissing).toBeVisible();
     expect(await filter.evaluate(element => element.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })))).toBe(true);
@@ -372,7 +372,7 @@ for (const layout of ['desktop sidebar', 'narrow dialog']) {
 
     await picker.selectOption({ label: '第 2 页' });
     await expect(contents.getByText('第 501–1000 项，共 1001 项', { exact: true })).toBeVisible();
-    await expect(contents.getByText('检索 缺失 1（链接不可用）', { exact: true })).toBeVisible();
+    await expect(contents.getByText('检索 缺失 1（目标文件不存在）', { exact: true })).toBeVisible();
     await filter.fill('前段');
     await expect(picker).toHaveCount(0);
     await filter.fill('检索');
@@ -420,7 +420,7 @@ for (const layout of ['desktop sidebar', 'narrow dialog']) {
 
     await page.keyboard.press('PageDown');
     await expect(missingRange).toBeVisible();
-    await expect(contents.getByText('检索 缺失 1（链接不可用）', { exact: true })).toBeVisible();
+    await expect(contents.getByText('检索 缺失 1（目标文件不存在）', { exact: true })).toBeVisible();
     await expect(filter).toBeFocused();
     await expect(filter).toBeInViewport({ ratio: 0.95 });
     expect(await filter.evaluate(input => {

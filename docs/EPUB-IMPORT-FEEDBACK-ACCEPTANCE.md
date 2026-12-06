@@ -270,4 +270,10 @@ Chromium 基线的错误只有原因，缺少正在导入的文件名。初测�
 
 旧版 Chromium 对照确认从清单切到 CSS 后焦点仍停留在条目中。生产构建通过，Chromium、Firefox、WebKit 各通过 9 项专项，共 27 项，用时 12.4 秒。覆盖跨文件进入 CSS、同文件窄屏视图切换、重做、鼠标打开、清单撤销及模拟组字。见 [浏览器用例](../tests/browser/changes.spec.ts)和[上一轮提交](https://github.com/TYC1211/epub-editor/commit/fdf53888df6a1a18be889c3e87f73ae574bec1ca)。
 
+## 第一百九十三轮 在目录中显示缺失目标路径
+
+2026-12-07。书籍目录中的本地链接指向 ZIP 里不存在的文件时，条目显示“目标文件不存在”。条目的悬停提示给出解码和路径解析后的完整书内位置。基础检查仍按原规则报告资源和链接缺失。
+
+旧版单元和 Chromium 对照确认缺失项只显示通用提示。生产构建和 78 项相关单元通过。Chromium、Firefox、WebKit 各通过 13 项浏览器专项，共 39 项，用时 18.5 秒。覆盖已登记和未登记的缺失目标、含中文及空格的路径、同目录里仍可用的链接、筛选后的分页和键盘导航。独立阅读器仍待人工验证。见 [单元用例](../tests/navigationMissing.test.ts)、[浏览器用例](../tests/browser/epubInternalReference.spec.ts)和[上一轮提交](https://github.com/TYC1211/epub-editor/commit/31809c91a9072de93a66291ee97e3104ff13fc76)。
+
 上述各轮按改动范围验证。真实书籍、独立阅读器和真实中文输入法仍待人工验收。

@@ -2,7 +2,7 @@ import { bookText, type BookProject } from './project';
 import { descendants, parseXml, xhtmlLabelText, type XmlElement } from './xml';
 import { resolveBookReference, type BookReference } from './paths';
 
-export interface TocEntry { index: number; subtreeEnd: number; label: string; target: BookReference | null; issue: string; children: TocEntry[]; contextOnly?: boolean; unregisteredPath?: string }
+export interface TocEntry { index: number; subtreeEnd: number; label: string; target: BookReference | null; issue: string; children: TocEntry[]; contextOnly?: boolean; targetStatus?: 'unregistered' | 'missing' }
 export interface TocReport { entries: TocEntry[]; count: number; firstIndexByPath: ReadonlyMap<string, number>; error: string; depthLimited: boolean }
 export const TOC_PAGE_SIZE = 500;
 const XHTML = 'http://www.w3.org/1999/xhtml';
@@ -84,7 +84,7 @@ export function readNavigation(book: BookProject): TocReport {
         const label = (labelNode && tocLabel(labelNode)) || '未命名目录项';
         let target: BookReference | null = null;
         let issue = '';
-        let unregisteredPath: string | undefined;
+        let targetStatus: TocEntry['targetStatus'];
         if (labelNode && is(labelNode, 'a')) {
           try {
             const href = labelNode.attributes.href;
@@ -94,10 +94,13 @@ export function readNavigation(book: BookProject): TocReport {
             else {
               const mediaType = mediaTypes.get(target.path);
               const exists = book.originalEntries.has(target.path);
-              if (exists && mediaType === undefined) {
-                unregisteredPath = target.path;
+              if (!exists) {
+                targetStatus = 'missing';
+                issue = `目录目标文件不存在：${target.path}`; target = null;
+              } else if (mediaType === undefined) {
+                targetStatus = 'unregistered';
                 issue = `目录目标未在 manifest 中登记：${target.path}`; target = null;
-              } else if (!exists || mediaType !== 'application/xhtml+xml') {
+              } else if (mediaType !== 'application/xhtml+xml') {
                 issue = '目标不是可打开的书内 XHTML 文件。'; target = null;
               }
             }
@@ -105,7 +108,7 @@ export function readNavigation(book: BookProject): TocReport {
         }
         if (target && !firstIndexByPath.has(target.path)) firstIndexByPath.set(target.path, index);
         const children = li.children.filter(element => is(element, 'ol')).flatMap(list => entries(list, depth + 1));
-        result.push({ index, subtreeEnd: count, label, target, issue, children, ...(unregisteredPath ? { unregisteredPath } : {}) });
+        result.push({ index, subtreeEnd: count, label, target, issue, children, ...(targetStatus ? { targetStatus } : {}) });
       }
       return result;
     }

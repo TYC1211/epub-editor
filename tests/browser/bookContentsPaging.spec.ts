@@ -95,7 +95,7 @@ for (const layout of ['desktop sidebar', 'narrow dialog']) {
     await expect(group).toHaveJSProperty('open', false);
     await group.locator('summary').click();
     await expect(group.getByRole('button', { name: '第 500 小节', exact: true })).toBeVisible();
-    await expect(contents.getByText('第 502 小节（链接不可用）', { exact: true })).toHaveAttribute('title', '目标不是可打开的书内 XHTML 文件。');
+    await expect(contents.getByText('第 502 小节（目标文件不存在）', { exact: true })).toHaveAttribute('title', '目录目标文件不存在：OPS/Text/missing.xhtml');
     await expect(late).toHaveAttribute('title', `${paths.two}#second`);
     await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.one);
     await late.click();

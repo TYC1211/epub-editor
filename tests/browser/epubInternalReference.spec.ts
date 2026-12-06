@@ -97,7 +97,7 @@ test('narrow book contents explains an unregistered target and retains other ent
   await page.setViewportSize({ width: 390, height: 844 });
   const extra = 'OPS/Text/未登记 附录.xhtml';
   const toc = navigation.replace('</ol>', '<li><a href="Text/未登记%20附录.xhtml#second">未登记目标</a></li>' +
-    '<li><a href="Images/pixel.png">已登记图片</a></li><li><a href="Text/missing.xhtml">缺少文件</a></li></ol>');
+    '<li><a href="Images/pixel.png">已登记图片</a></li><li><a href="Text/../Text/缺失%20附录.xhtml#section">缺少文件</a></li></ol>');
   await page.goto('/');
   await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'directory-feedback.epub', mimeType: 'application/epub+zip',
     buffer: Buffer.from(await createFixture({ [paths.nav]: toc, [extra]: chapterTwo })) });
@@ -108,7 +108,10 @@ test('narrow book contents explains an unregistered target and retains other ent
   await expect(unregistered).toBeVisible({ timeout: 3000 });
   await expect(unregistered).toHaveAttribute('title', `目录目标未在 manifest 中登记：${extra}`);
   await expect(contents.getByText('已登记图片（链接不可用）', { exact: true })).toBeVisible();
-  await expect(contents.getByText('缺少文件（链接不可用）', { exact: true })).toBeVisible();
+  const missing = contents.getByText('缺少文件（目标文件不存在）', { exact: true });
+  await expect(missing).toBeVisible({ timeout: 3000 });
+  await expect(missing).toHaveAttribute('title', '目录目标文件不存在：OPS/Text/缺失 附录.xhtml');
+  await expect(contents.getByRole('button', { name: '缺少文件', exact: true })).toHaveCount(0);
   await expect(contents.getByRole('button', { name: '未登记目标', exact: true })).toHaveCount(0);
   await contents.getByRole('button', { name: '第二章', exact: true }).press('Enter');
   await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.two);

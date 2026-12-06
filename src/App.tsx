@@ -38,7 +38,8 @@ import { copyTextToClipboard, type ClipboardCopyResult } from './core/clipboard'
 import { MAX_SOURCE_QUERY_LENGTH, sourceReplacementMatches, sourceReplacementPatch, sourceReplacementScope, type SourceMatch, type SourceReplacement } from './core/sourceReplace';
 
 interface Snapshot extends PreviewReport { chapter: Chapter }
-type PreviewErrorContext = 'stylesheet' | 'chapter' | null;
+interface ChapterPreviewErrorContext { stage: 'chapter'; path: string; editorKey: number; revision: number; source: string }
+type PreviewErrorContext = { stage: 'stylesheet'; path: string } | ChapterPreviewErrorContext | null;
 interface EditSession { id: string; chapter: Chapter; text: string }
 interface OriginCandidate { bytes: Uint8Array; kind: 'epub' | 'xhtml'; filename: string; title: string }
 type ImportCopyPhase = 'pending' | 'copied' | 'failed';
@@ -106,7 +107,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [bookCheck, setBookCheck] = useState<BookCheck | null>(null);
   const bookCheckButton = useRef<HTMLButtonElement>(null);
-  const [fileSourceFocus, setFileSourceFocus] = useState<{ editorKey: number; trigger: HTMLButtonElement } | null>(null);
+  const [fileSourceFocus, setFileSourceFocus] = useState<{ editorKey: number; trigger: HTMLButtonElement; allowRemovedTrigger?: boolean } | null>(null);
   const checkFilterInput = useRef<HTMLInputElement>(null);
   const checkFilterComposing = useRef(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -206,6 +207,8 @@ export default function App() {
   const synced = !!preview && preview.chapter.revision === revision && !composing && !error;
   const diagnosticCurrent = !!syntaxDiagnostic && syntaxDiagnostic.filename === filename && syntaxDiagnostic.editorKey === editorKey &&
     syntaxDiagnostic.revision === revision && syntaxDiagnostic.source === source;
+  const previewChapterCurrent = isCss && errorContext?.stage === 'chapter' && errorContext.path === lastChapter &&
+    errorContext.editorKey === editorKey && errorContext.revision === revision && errorContext.source === source;
   const sourceReplaceCurrent = !!sourceReplace && sourceReplace.filename === filename && sourceReplace.editorKey === editorKey &&
     sourceReplace.revision === revision && sourceReplace.source === source;
   const selectedNode = preview?.chapter.nodes.find(node => node.id === selected);
@@ -324,12 +327,12 @@ export default function App() {
     const current = () => !cancelled && previewGeneration.current === generation;
     const timer = window.setTimeout(() => {
       if (!current()) return;
-      let failureContext: PreviewErrorContext = isCss ? 'stylesheet' : null;
+      let failureContext: PreviewErrorContext = isCss ? { stage: 'stylesheet', path: filename } : null;
       try {
         const path = isCss ? lastChapter : filename;
         const context = book && resources ? { book, resources, path } : undefined;
         if (isCss && book && resources) sanitizeCss(source, book, filename, resources);
-        if (isCss) failureContext = 'chapter';
+        if (isCss) failureContext = { stage: 'chapter', path, editorKey, revision, source };
         const next = snapshot(isCss && book ? bookText(book, path) : source, revision, context);
         // Parsing can reenter browser events; the project may have changed while it ran.
         if (!current()) return;
@@ -1008,15 +1011,20 @@ export default function App() {
       ['application/xhtml+xml', 'text/css'].includes(item.mediaType));
   }
 
-  function openBookSource(path: string, trigger?: HTMLButtonElement, onReadFailure?: (message: string) => void): boolean {
+  function openBookSource(path: string, trigger?: HTMLButtonElement, onReadFailure?: (message: string) => void, allowRemovedTrigger = false): boolean {
     if (!canOpenBookSource(path) || !sourceDisplayChangeAllowed()) return false;
     if (edit) { setNotice('请先完成或取消文字编辑，再打开文件。'); return false; }
     if (!switchFile(path, undefined, undefined, onReadFailure)) return false;
     setSearchTarget(null); setMobileView('code');
     if (trigger && document.activeElement === trigger) {
-      setFileSourceFocus({ editorKey: path === filename ? editorKey : editorKey + 1, trigger });
+      setFileSourceFocus({ editorKey: path === filename ? editorKey : editorKey + 1, trigger, allowRemovedTrigger });
     }
     return true;
+  }
+
+  function openPreviewChapterSource(context: ChapterPreviewErrorContext, trigger?: HTMLButtonElement) {
+    if (context !== errorContext || !previewChapterCurrent || editor.current?.view.state.doc.toString() !== context.source) return;
+    openBookSource(context.path, trigger, undefined, true);
   }
 
   function openCheckedIssue(issue: BookIssue, trigger?: HTMLButtonElement) {
@@ -1401,12 +1409,14 @@ export default function App() {
                </select></label></div>
             </div>
             {error && <div className="error-banner" role="alert"><strong>{previewFailure ? '阅读预览暂不可用' : '源码暂时无法解析'}</strong>
-              {errorContext === 'stylesheet' && <p>样式处理阶段 <code>{filename}</code></p>}
-              {errorContext === 'chapter' && <p>章节预览阶段 <code>{lastChapter}</code></p>}
+              {errorContext?.stage === 'stylesheet' && <p>样式处理阶段 <code>{errorContext.path}</code></p>}
+              {errorContext?.stage === 'chapter' && <p>章节预览阶段 <code>{errorContext.path}</code></p>}
               <p>{error}</p>
               <small>{preview ? '下面保留上一次有效预览，阅读侧编辑与从阅读侧定位源码已停用。'
                 : previewFailure ? '原书资源与源码仍保留，可切换其他章节或备份源码。'
-                : errorContext === 'chapter' ? '请打开上述章节的代码视图修正源码。' : '请在代码视图修正文档。'}</small>
+                : errorContext?.stage === 'chapter' ? '请打开上述章节的代码视图修正源码。' : '请在代码视图修正文档。'}</small>
+              {isCss && errorContext?.stage === 'chapter' && <button disabled={!previewChapterCurrent || !canOpenBookSource(errorContext.path) || busy || composing || readingComposing || !!edit}
+                onClick={event => openPreviewChapterSource(errorContext, event.detail === 0 ? event.currentTarget : undefined)}>打开预览章节源码</button>}
               {syntaxDiagnostic && !isCss && <div className="source-error-location"><span>源码位置：第 {syntaxDiagnostic.line} 行 · 第 {syntaxDiagnostic.column} 列（UTF-16）</span>
                 <button disabled={!diagnosticCurrent || busy || composing || readingComposing || !!edit} onClick={locateSyntaxError}>定位解析错误</button>
                 <small>{diagnosticCurrent ? '这是解析器报告处，问题可能出现在此前；只定位，不自动修复。' : '诊断已过期，等待当前源码的最新诊断。'}</small></div>}

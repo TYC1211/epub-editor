@@ -61,9 +61,27 @@ test('restored CSS draft identifies its invalid preview chapter and keeps both s
   await expect(banner(page)).toContainText('unclosed tag: html');
   expect(await source(page).innerText()).toBe(css);
   expect(await backup(page)).toEqual(Buffer.from(css));
-  await page.getByLabel('选择书内文件').selectOption(paths.one);
+  const openChapter = banner(page).getByRole('button', { name: '打开预览章节源码', exact: true });
+  await expect(openChapter).toBeEnabled();
+  await source(page).focus(); await page.keyboard.press('ControlOrMeta+End'); await page.keyboard.insertText('/* temporary */');
+  await page.getByRole('button', { name: '撤销', exact: true }).click();
+  const redo = page.getByRole('button', { name: '重做', exact: true });
+  await expect(redo).toBeEnabled();
+  await source(page).focus(); await page.keyboard.press('ControlOrMeta+Home'); await page.keyboard.press('Shift+ArrowRight');
+  const selection = page.getByLabel('源码选区统计', { exact: true });
+  await expect(selection).toContainText('1 UTF-16');
+  const cssSelection = await selection.textContent(), cssCursor = await page.getByRole('button', { name: '源码光标位置' }).textContent();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('.mobile-tabs').getByRole('button', { name: '阅读', exact: true }).click();
+  await expect(openChapter).toBeEnabled();
+  await openChapter.focus(); await page.keyboard.press('Enter');
   await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.one);
+  await expect(source(page)).toBeFocused({ timeout: 3000 });
+  await expect(page.locator('.split-view')).toHaveClass(/show-code/);
   expect(await source(page).innerText()).toBe(invalid);
+  await page.setViewportSize({ width: 850, height: 900 });
+  await expect(banner(page)).toContainText('unclosed tag: html');
+  await expect(banner(page).getByRole('button', { name: '打开预览章节源码', exact: true })).toHaveCount(0);
   await editSource(page, chapterOne);
   await expect(page.locator('.sync-badge')).toHaveText('预览已同步');
   await expect(page.frameLocator('iframe').getByText('第一章的原始文字。', { exact: true })).toBeVisible();
@@ -71,6 +89,9 @@ test('restored CSS draft identifies its invalid preview chapter and keeps both s
   await page.getByLabel('选择书内文件').selectOption(paths.css);
   await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.css);
   expect(await source(page).innerText()).toBe(css);
+  await expect(selection).toHaveText(cssSelection!);
+  await expect(page.getByRole('button', { name: '源码光标位置' })).toHaveText(cssCursor!);
+  await expect(redo).toBeEnabled();
   await expect(page.locator('.sync-badge')).toHaveText('预览已同步');
   await expect(banner(page)).toHaveCount(0);
 });
@@ -83,10 +104,48 @@ test('CSS preparation context preserves the referenced stylesheet decoding path'
   await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'imported-css-context.epub', mimeType: 'application/epub+zip', buffer: Buffer.from(bytes) });
   await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.one);
   await expect(banner(page)).toContainText(`EPUB 文件 ${paths.importedCss} 不是有效的 UTF-8。`);
+  await expect(banner(page).getByRole('button', { name: '打开预览章节源码', exact: true })).toHaveCount(0);
   await page.getByLabel('选择书内文件').selectOption(paths.css);
   await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.css);
   await expect(banner(page)).toContainText(`样式处理阶段 ${paths.css}`, { timeout: 3000 });
   await expect(banner(page).getByText(`EPUB 文件 ${paths.importedCss} 不是有效的 UTF-8。`, { exact: true })).toBeVisible();
   await expect(banner(page)).not.toContainText('章节预览阶段');
+  await expect(banner(page).getByRole('button', { name: '打开预览章节源码', exact: true })).toHaveCount(0);
   expect(await backup(page)).toEqual(Buffer.from(originalCss));
+});
+
+
+test('preview chapter source action rejects composition and stale CSS errors without taking another control focus', async ({ page }) => {
+  await page.setViewportSize({ width: 850, height: 900 });
+  await page.goto('/');
+  await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'preview-source-guards.epub', mimeType: 'application/epub+zip', buffer: Buffer.from(await createFixture()) });
+  await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.one);
+  await expect(page.frameLocator('iframe').getByText('第一章的原始文字。', { exact: true })).toBeVisible();
+  await editSource(page, chapterOne.replace('</html>', '')); await expect(banner(page)).toContainText('unclosed tag: html');
+  await page.getByLabel('选择书内文件').selectOption(paths.css);
+  await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.css);
+  const openChapter = banner(page).getByRole('button', { name: '打开预览章节源码', exact: true });
+  await expect(openChapter).toBeEnabled();
+  const originalCss = await source(page).innerText(), editor = (await source(page).elementHandle())!;
+  await page.clock.install(); await page.clock.pauseAt(new Date(Date.now() + 1000));
+  // A controlled same-task composition event checks the command boundary, not real IME behavior.
+  await source(page).evaluate(element => {
+    const action = [...document.querySelectorAll<HTMLButtonElement>('.error-banner button')].find(button => button.textContent === '打开预览章节源码')!;
+    element.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true })); action.click();
+  });
+  await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.css);
+  expect(await editor.evaluate(node => node.isConnected)).toBe(true); expect(await source(page).innerText()).toBe(originalCss);
+  await expect(openChapter).toBeDisabled();
+  await source(page).dispatchEvent('compositionend'); await page.clock.runFor(300);
+  await expect(openChapter).toBeEnabled(); await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.css);
+  await source(page).focus(); await page.keyboard.press('ControlOrMeta+End'); await page.keyboard.insertText('/* changed after the diagnostic */');
+  await expect(openChapter).toBeDisabled();
+  await openChapter.evaluate(button => (button as HTMLButtonElement).click());
+  await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.css); expect(await editor.evaluate(node => node.isConnected)).toBe(true);
+  await page.clock.runFor(300); await expect(openChapter).toBeEnabled();
+  await openChapter.focus(); await page.keyboard.press('Enter');
+  await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.one);
+  const otherControl = page.getByLabel('阅读缩放');
+  await otherControl.focus(); await page.clock.runFor(100);
+  await expect(otherControl).toBeFocused(); await expect(source(page)).not.toBeFocused();
 });

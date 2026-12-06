@@ -288,4 +288,10 @@ Chromium 基线的错误只有原因，缺少正在导入的文件名。初测�
 
 旧版 Chromium 对照确认从清单按 Esc 后仍停留在清单。生产构建通过，Chromium、Firefox、WebKit 各通过 12 项浏览器专项，共 36 项，用时 13.7 秒。覆盖桌面、390 像素窄屏、修饰键、源码焦点、同任务模拟组字、关闭和重开，以及源码和撤销记录。见 [浏览器用例](../tests/browser/changes.spec.ts)和[上一轮提交](https://github.com/TYC1211/epub-editor/commit/de90e56368f2c6faef00eff7e5c4af2045ba2f28)。
 
+## 第一百九十六轮 从 CSS 预览报错打开章节源码
+
+2026-12-07。CSS 模式下的章节预览报错提供“打开预览章节源码”，带到诊断对应的 XHTML。用键盘激活时，源码编辑器接续焦点。正在重新解析的旧诊断暂停打开操作，组字结束后可重新操作。CSS 原文、修改和会话选择状态随文件保留。
+
+旧版 Chromium 对照确认恢复到 CSS 草稿后只能看到报错章节路径。生产构建通过，Chromium、Firefox、WebKit 共 33 项浏览器专项通过，用时 17.6 秒。覆盖窄屏从阅读切到源码、输入焦点、XHTML 修复后恢复预览、切回 CSS 后的选区和重做、嵌套样式解码错误、过期诊断与模拟组字。见 [浏览器用例](../tests/browser/draftPreviewContext.spec.ts)和[上一轮提交](https://github.com/TYC1211/epub-editor/commit/ce0e3e48d23095df90787964f21e615700b5dd26)。
+
 上述各轮按改动范围验证。真实书籍、独立阅读器和真实中文输入法仍待人工验收。

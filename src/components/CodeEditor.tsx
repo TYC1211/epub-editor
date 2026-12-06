@@ -38,7 +38,7 @@ interface Props {
   lineWrapping?: boolean;
   showWhitespace?: boolean;
   fontZoom?: number;
-  focusRequest?: { trigger: HTMLButtonElement };
+  focusRequest?: { trigger: HTMLButtonElement; allowRemovedTrigger?: boolean };
   onState?: (state: EditorState) => void;
   handle: RefObject<EditorHandle | null>;
   onChange: (source: string) => void;
@@ -159,7 +159,9 @@ export default function CodeEditor(props: Props) {
     if (!request) return;
     const frame = requestAnimationFrame(() => {
       const view = props.handle.current?.view;
-      if (document.activeElement === request.trigger && view?.contentDOM.getClientRects().length &&
+      // Error actions disappear when opening their source; do not take focus from another control.
+      const removedTrigger = request.allowRemovedTrigger && !request.trigger.isConnected && document.activeElement === document.body;
+      if ((document.activeElement === request.trigger || removedTrigger) && view?.contentDOM.getClientRects().length &&
         !view.state.readOnly && !view.compositionStarted) view.focus();
     });
     return () => cancelAnimationFrame(frame);

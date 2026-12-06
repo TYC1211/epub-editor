@@ -41,3 +41,58 @@ test('mobile changes list navigates to modified chapters and removes reverted CS
   await expect(list.getByRole('button', { name: `打开修改文件 ${paths.css}`, exact: true })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+
+for (const layout of ['desktop', 'narrow'] as const) {
+  test(`keyboard opening a modified file focuses its source and preserves the session (${layout})`, async ({ page }) => {
+    const narrow = layout === 'narrow';
+    if (narrow) await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'change-keyboard.epub', mimeType: 'application/epub+zip', buffer: Buffer.from(await createFixture()) });
+    const file = page.locator('.breadcrumbs strong');
+    const code = page.locator('.cm-content');
+    const read = page.locator('.mobile-tabs').getByRole('button', { name: '阅读', exact: true });
+    const open = async (path: string) => {
+      if (narrow) await page.getByLabel('选择书内文件').selectOption(path);
+      else await page.locator(`.book-files button[title="${path}"]`).click();
+      await expect(file).toHaveText(path);
+    };
+    await expect(file).toHaveText(paths.one);
+    await open(paths.css);
+    if (narrow) await page.locator('.mobile-tabs').getByRole('button', { name: '代码', exact: true }).click();
+    await code.focus();
+    await page.keyboard.press('ControlOrMeta+a');
+    const css = '.accent { color: blue; }';
+    await page.keyboard.insertText(css);
+    await page.keyboard.press('Enter');
+    await page.keyboard.insertText('/* temporary */');
+    await page.getByRole('button', { name: '撤销', exact: true }).click();
+    const redo = page.getByRole('button', { name: '重做', exact: true });
+    await expect(redo).toBeEnabled();
+    await code.focus();
+    await page.keyboard.press('ControlOrMeta+Home');
+    await page.keyboard.press('Shift+ArrowRight');
+    const selection = page.getByLabel('源码选区统计', { exact: true });
+    await expect(selection).toContainText('1 UTF-16');
+    const savedSelection = await selection.textContent();
+    await open(paths.one);
+    if (narrow) await read.click();
+
+    await page.getByRole('button', { name: '修改清单', exact: true }).click();
+    const list = page.getByRole('region', { name: '修改清单', exact: true });
+    const row = list.getByRole('button', { name: `打开修改文件 ${paths.css}`, exact: true });
+    await row.press('Enter');
+    await expect(file).toHaveText(paths.css);
+    await expect(code).toBeFocused({ timeout: 3000 });
+    await expect(code).toContainText(css);
+    await expect(selection).toHaveText(savedSelection!);
+    await expect(redo).toBeEnabled();
+
+    const existing = (await code.elementHandle())!;
+    if (narrow) await read.click();
+    await row.press('Space');
+    await expect(code).toBeFocused();
+    expect(await existing.evaluate(node => node.isConnected)).toBe(true);
+    await expect(selection).toHaveText(savedSelection!);
+    await expect(redo).toBeEnabled();
+  });
+}

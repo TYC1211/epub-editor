@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
-import { chapterOne, createFixture, navigation, paths } from '../fixtures/book';
+import JSZip from 'jszip';
+import { chapterOne, chapterTwo, createFixture, navigation, paths } from '../fixtures/book';
+import { createVisibilityGroupsFixture, visibilityNote, visibilityPaths } from '../fixtures/filePathVisibility';
 
 test('narrows identical search text to one chapter and retains scope after navigation', async ({ page }) => {
   await page.goto('/');
@@ -72,4 +74,103 @@ test('reports unreadable XHTML in both search modes without hiding searchable in
   await expect(unreadable).toBeVisible();
   await expect(malformed).toHaveCount(0);
   await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.one);
+});
+
+const markedSecond = 'OPS/Text/\\u200Ftwo.xhtml';
+const markedNote = 'Ghost/\\uFEFFnote.xhtml';
+async function visibilityBook(overrides: Record<string, string | Uint8Array>, manifest = '') {
+  const zip = await JSZip.loadAsync(await createVisibilityGroupsFixture());
+  zip.file('mimetype', 'application/epub+zip', { compression: 'STORE', createFolders: false });
+  for (const [path, contents] of Object.entries(overrides)) zip.file(path, contents, { createFolders: false });
+  if (manifest) {
+    const opf = await zip.file('OPS/book.opf')!.async('string');
+    zip.file('OPS/book.opf', opf.replace('</manifest>', `${manifest}</manifest>`), { createFolders: false });
+  }
+  return Buffer.from(await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' }));
+}
+
+test('marks visually identical search paths without changing scope values or search targets', async ({ page }) => {
+  const plainText = '普通路径的原始文字。';
+  const book = await visibilityBook({ [paths.two]: chapterTwo.replace('第二章的原始文字。', plainText) },
+    '<item id="plain-two" href="Text/two.xhtml" media-type="application/xhtml+xml"/>');
+  await page.goto('/');
+  await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'search-paths.epub', mimeType: 'application/epub+zip', buffer: book });
+  const openFile = page.getByLabel('选择书内文件', { exact: true });
+  await expect(openFile).toHaveValue(paths.one);
+  await expect(page.locator('.sync-badge')).toHaveText('预览已同步');
+  await page.getByRole('button', { name: '全书搜索', exact: true }).click();
+  const panel = page.getByRole('region', { name: '全书搜索结果' });
+  const hits = panel.locator('.search-results button');
+  const scope = panel.getByLabel('搜索文件范围');
+  const frame = page.frameLocator('iframe[title="阅读预览"]');
+
+  await panel.getByLabel('搜索内容').fill('原始文字');
+  await expect(hits.locator('strong')).toHaveText([markedSecond, paths.two]);
+  await expect(hits.first().locator('bdi')).toHaveAttribute('dir', 'ltr');
+  for (const [label, path, text] of [[paths.two, paths.two, plainText], [markedSecond, visibilityPaths.second, '第二章的原始文字。']]) {
+    await scope.selectOption({ label });
+    await expect(scope).toHaveValue(path);
+    await expect(hits).toHaveCount(1);
+    await expect(hits.locator('strong')).toHaveText(label);
+    await hits.click();
+    await expect(openFile).toHaveValue(path);
+    await expect(frame.getByText(text, { exact: true })).toHaveAttribute('data-selected', 'true');
+    await expect(scope).toHaveValue(path);
+  }
+  await expect(page.getByRole('button', { name: '撤销', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: '重做', exact: true })).toBeDisabled();
+  await expect(page.locator('.modified')).toHaveCount(0);
+});
+
+test('marks unreadable and malformed EPUB search paths on narrow screens', async ({ page }) => {
+  const book = await visibilityBook({ [visibilityPaths.second]: new Uint8Array([0xff]), [visibilityPaths.note]: visibilityNote.replace('</html>', '') });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'search-path-warnings.epub', mimeType: 'application/epub+zip', buffer: book });
+  const openFile = page.getByLabel('选择书内文件', { exact: true });
+  await expect(openFile).toHaveValue(paths.one);
+  await expect(page.locator('.sync-badge')).toHaveText('预览已同步');
+  await page.getByRole('button', { name: '全书搜索', exact: true }).click();
+  const panel = page.getByRole('region', { name: '全书搜索结果' });
+  const hits = panel.locator('.search-results button');
+  const scope = panel.getByLabel('搜索文件范围');
+  const unreadable = panel.getByText(`跳过 1 个无法读取的文件：${markedSecond}`, { exact: true });
+  const malformed = panel.getByText(`跳过 1 个无法解析的文件，可切换源码模式：${markedNote}`, { exact: true });
+
+  await panel.getByLabel('搜索内容').fill('仅测试路径显示。');
+  await expect(panel.getByRole('status')).toHaveText('0 个匹配段落');
+  await expect(unreadable).toBeVisible();
+  await expect(malformed).toBeVisible();
+  await panel.getByLabel('源码模式').check();
+  await expect(panel.getByRole('status')).toHaveText('1 个匹配行');
+  await expect(hits.locator('strong')).toHaveText(markedNote);
+  await expect(unreadable).toBeVisible();
+  await expect(malformed).toHaveCount(0);
+
+  await scope.selectOption({ label: markedNote });
+  await expect(scope).toHaveValue(visibilityPaths.note);
+  await expect(hits.locator('strong')).toHaveText(markedNote);
+  await expect(panel.locator('.search-warning')).toHaveCount(0);
+  await scope.selectOption({ label: markedSecond });
+  await expect(scope).toHaveValue(visibilityPaths.second);
+  await expect(panel.getByRole('status')).toHaveText('0 个匹配行');
+  await expect(unreadable).toBeVisible();
+  await expect(openFile).toHaveValue(paths.one);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('standalone XHTML search keeps the original filename label', async ({ page }) => {
+  const name = '独立\u200F章节.xhtml';
+  await page.goto('/');
+  await page.getByLabel('选择 XHTML 文件').setInputFiles({ name, mimeType: 'application/xhtml+xml', buffer: Buffer.from(chapterOne) });
+  await expect(page.locator('.sync-badge')).toHaveText('预览已同步');
+  await expect(page.locator('.breadcrumbs strong')).toHaveText(name);
+  await page.getByRole('button', { name: '全书搜索', exact: true }).click();
+  const panel = page.getByRole('region', { name: '全书搜索结果' });
+  const scope = panel.getByLabel('搜索文件范围');
+  await expect(scope.locator('option').nth(1)).toHaveText(name);
+  await scope.selectOption({ value: name });
+  await expect(scope).toHaveValue(name);
+  await panel.getByLabel('搜索内容').fill('第一章的原始文字。');
+  await expect(panel.locator('.search-results strong')).toHaveText(name);
 });

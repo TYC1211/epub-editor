@@ -1288,7 +1288,7 @@ export default function App() {
           {importFailed && importCopyPhase === 'failed' && <textarea className="import-failure-details"
             aria-label="手动复制的错误详情" readOnly rows={3} value={importFailureText(notice)} />}
         </footer>
-        {searchOpen && <SearchPanel files={searchableFiles} focusKey={searchFocusKey} disabled={busy || composing || readingComposing || !!edit || modalOpen}
+        {searchOpen && <SearchPanel files={searchableFiles} isEpub={!!book} focusKey={searchFocusKey} disabled={busy || composing || readingComposing || !!edit || modalOpen}
           onComposition={updateSearchComposition} onLocate={locateSearchHit} onClose={closeSearch} />}
         <div className="document-bar">
           <div className="breadcrumbs" title={book ? documentPathLabel : undefined}>

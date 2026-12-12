@@ -1,12 +1,13 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { filePathDisplay } from '../core/filePathDisplay';
 import { sameSearchFiles, searchText, type SearchFile, type SearchHit, type SearchReport } from '../core/search';
 import { revealInScrollContainer } from './revealInScrollContainer';
 
-interface Props { files: SearchFile[]; focusKey: number; disabled: boolean; onComposition: (active: boolean) => void;
+interface Props { files: SearchFile[]; isEpub: boolean; focusKey: number; disabled: boolean; onComposition: (active: boolean) => void;
   onLocate: (hit: SearchHit) => boolean; onClose: () => void }
 interface Results { files: SearchFile[]; query: string; scope: string; caseSensitive: boolean; sourceMode: boolean; report: SearchReport }
 const emptyReport: SearchReport = { hits: [], skipped: [], unreadable: [], truncated: false };
-export default function SearchPanel({ files, focusKey, disabled, onComposition, onLocate, onClose }: Props) {
+export default function SearchPanel({ files, isEpub, focusKey, disabled, onComposition, onLocate, onClose }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const resultList = useRef<HTMLDivElement>(null);
   useEffect(() => { input.current?.focus(); }, [focusKey]);
@@ -20,6 +21,8 @@ export default function SearchPanel({ files, focusKey, disabled, onComposition, 
   // The parent callback is stable; retiring this panel must release its input gate.
   useEffect(() => () => onComposition(false), [onComposition]);
   const scopedFiles = useMemo(() => scope ? files.filter(file => file.path === scope) : files, [files, scope]);
+  const bookPathLabels = useMemo(() => isEpub
+    ? new Map(files.map(({ path }) => [path, filePathDisplay(path).path])) : null, [files, isEpub]);
   useEffect(() => { if (scope && !files.some(file => file.path === scope)) setScope(''); }, [files, scope]);
   const [results, setResults] = useState<Results | null>(null);
   const current = !!results && results.query === query && results.scope === scope && results.caseSensitive === caseSensitive &&
@@ -57,6 +60,11 @@ export default function SearchPanel({ files, focusKey, disabled, onComposition, 
     return !event.defaultPrevented && !event.nativeEvent.isComposing && !composingNow.current && !composing &&
       !event.repeat && !event.altKey && !event.ctrlKey && !event.metaKey && !event.nativeEvent.getModifierState('AltGraph');
   }
+  function pathLabel(path: string) { return bookPathLabels?.get(path) ?? path; }
+  function renderPath(path: string) { return isEpub ? <bdi dir="ltr">{pathLabel(path)}</bdi> : path; }
+  function renderPathList(paths: string[]) {
+    return paths.map((path, index) => <Fragment key={path}>{index > 0 && '、'}{renderPath(path)}</Fragment>);
+  }
   return <section id="book-search" className="search-panel" aria-label="全书搜索结果" data-has-query={hasQuery || undefined}
     onKeyDown={event => {
       if (event.key !== 'Escape' || event.shiftKey || !acceptsSearchKey(event) ||
@@ -71,7 +79,7 @@ export default function SearchPanel({ files, focusKey, disabled, onComposition, 
       }} />
       <select aria-label="搜索文件范围" value={scope} disabled={composing} onChange={event => { if (composingNow.current) return; setScope(event.target.value); setActive(null); }}>
         <option value="">全部 XHTML（{files.length} 个文件）</option>
-        {files.map(file => <option key={file.path} value={file.path}>{file.path}</option>)}
+        {files.map(({ path }) => <option key={path} value={path}>{pathLabel(path)}</option>)}
       </select>
       <label><input type="checkbox" checked={caseSensitive} disabled={composing} onChange={event => { if (composingNow.current) return; setCaseSensitive(event.target.checked); setActive(null); }} />区分大小写</label>
       <label><input type="checkbox" checked={sourceMode} disabled={composing} onChange={event => { if (composingNow.current) return; setSourceMode(event.target.checked); setActive(null); }} />源码模式</label>
@@ -80,9 +88,9 @@ export default function SearchPanel({ files, focusKey, disabled, onComposition, 
     <div className="search-navigation"><button disabled={blocked} onClick={() => step(-1)} title="搜索框内 Shift+Enter">上一结果</button>
       <span aria-live="polite">{activeIndex < 0 ? 0 : activeIndex + 1} / {report.hits.length}</span>
       <button disabled={blocked} onClick={() => step(1)} title="搜索框内 Enter">下一结果</button><small>搜索框内 Enter 下一处 · Shift+Enter 上一处</small></div>
-    {!!report.skipped.length && <p className="search-warning">跳过 {report.skipped.length} 个无法解析的文件，可切换源码模式：{report.skipped.join('、')}</p>}
-    {!!report.unreadable.length && <p className="search-warning">跳过 {report.unreadable.length} 个无法读取的文件：{report.unreadable.join('、')}</p>}
+    {!!report.skipped.length && <p className="search-warning">跳过 {report.skipped.length} 个无法解析的文件，可切换源码模式：{renderPathList(report.skipped)}</p>}
+    {!!report.unreadable.length && <p className="search-warning">跳过 {report.unreadable.length} 个无法读取的文件：{renderPathList(report.unreadable)}</p>}
     <div ref={resultList} className="search-results">{!pending && report.hits.map((hit, index) => <button key={`${hit.path}:${hit.from}:${index}`} disabled={disabled || composing} aria-current={activeIndex === index ? 'true' : undefined} onClick={() => locate(index)}>
-      <strong>{hit.path}</strong><span>{hit.text.length > 180 ? hit.text.slice(0, 180) + '…' : hit.text}</span></button>)}</div>
+      <strong>{renderPath(hit.path)}</strong><span>{hit.text.length > 180 ? hit.text.slice(0, 180) + '…' : hit.text}</span></button>)}</div>
   </section>;
 }

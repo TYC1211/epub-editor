@@ -107,6 +107,8 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [bookCheck, setBookCheck] = useState<BookCheck | null>(null);
   const bookCheckButton = useRef<HTMLButtonElement>(null);
+  const checkSummary = useRef<HTMLHeadingElement>(null);
+  const checkFocusRequest = useRef<{ issues: readonly BookIssue[]; trigger: HTMLButtonElement } | null>(null);
   const [fileSourceFocus, setFileSourceFocus] = useState<{ editorKey: number; trigger: HTMLButtonElement; allowRemovedTrigger?: boolean } | null>(null);
   const checkFilterInput = useRef<HTMLInputElement>(null);
   const checkFilterComposing = useRef(false);
@@ -468,7 +470,9 @@ export default function App() {
     setNotice(`已定位第 ${target.line} 行、第 ${target.column} 列，源码未改变。`);
   }
 
-  function setIssues(issues: readonly BookIssue[] | null) {
+  function setIssues(issues: readonly BookIssue[] | null, trigger?: HTMLButtonElement) {
+    checkFocusRequest.current = issues && trigger && document.activeElement === trigger &&
+      !modalOpen && !checkFilterComposing.current && dialogOpeningAllowed() ? { issues, trigger } : null;
     checkFilterComposing.current = false;
     setFileSourceFocus(null);
     setBookCheck(current => issues ? {
@@ -1191,6 +1195,13 @@ export default function App() {
 
   const importFailed = typeof notice !== 'string';
   const issues = bookCheck?.issues;
+  useLayoutEffect(() => {
+    const request = checkFocusRequest.current;
+    checkFocusRequest.current = null;
+    if (request && request.issues === issues && document.activeElement === request.trigger && !modalOpen && dialogOpeningAllowed()) {
+      checkSummary.current?.focus();
+    }
+  }, [issues]);
   const errorsOnly = bookCheck?.errorsOnly ?? false;
   const currentFileOnly = bookCheck?.currentFileOnly ?? false;
   const checkQuery = bookCheck?.query ?? '';
@@ -1282,7 +1293,8 @@ export default function App() {
           </select>
             <button aria-label="上一章" title="按 EPUB 阅读顺序打开上一章" disabled={busy || composing || readingComposing || !!edit || spineIndex <= 0} onClick={() => stepChapter(-1)}>上一章</button>
             <button aria-label="下一章" title="按 EPUB 阅读顺序打开下一章" disabled={busy || composing || readingComposing || !!edit || spineIndex < 0 || spineIndex >= book.spine.length - 1} onClick={() => stepChapter(1)}>下一章</button>
-            <button ref={bookCheckButton} disabled={busy} onClick={() => setIssues(checkBook(book))}>检查书籍</button></div>}
+            <button ref={bookCheckButton} disabled={busy} aria-expanded={!!issues} aria-controls={issues ? 'book-check' : undefined}
+              onClick={event => setIssues(checkBook(book), event.detail === 0 ? event.currentTarget : undefined)}>检查书籍</button></div>}
           <div className="document-view-actions">
             <span className={`sync-badge ${error ? 'error' : synced ? 'synced' : 'pending'}`} role="status">
               <i />{error ? '预览未同步' : synced ? '预览已同步' : composing ? '输入中' : '等待同步'}
@@ -1306,7 +1318,9 @@ export default function App() {
         {(storageError || externalUpdate) && <div className="draft-alert workspace-draft-alert" role="alert"><strong>{storageError || '另一个页面更新或删除了此草稿，当前界面仍是旧版本。继续修改时不会自动覆盖；请恢复最新草稿或另存副本。'}</strong>
           <small>草稿不是独立备份。未提交文字可复制或备份；无效源码也可下载备份，修正后再导出 EPUB。</small>
           <button disabled={dialogOpeningBlocked} onClick={() => openDialog('drafts')}>查看本地草稿</button></div>}
-        {issues && <section className="check-panel" aria-label="检查结果" onKeyDown={handleBookCheckEscape}><div className="check-title"><strong>{issues.length ? `基础检查：${issues.filter(issue => issue.level === 'error').length} 个错误，${issues.filter(issue => issue.level === 'warning').length} 个警告` : '基础检查通过（不代替 EPUBCheck）'}</strong><div className="check-actions">
+        {issues && <section id="book-check" className="check-panel" aria-label="检查结果" onKeyDown={handleBookCheckEscape}><div className="check-title">
+          <h2 ref={checkSummary} className="check-summary" tabIndex={-1}>{issues.length ? `基础检查：${issues.filter(issue => issue.level === 'error').length} 个错误，${issues.filter(issue => issue.level === 'warning').length} 个警告` : '基础检查通过（不代替 EPUBCheck）'}</h2>
+          <div className="check-actions">
           {!!issues.length && <>
             <label className="check-filter"><input type="checkbox" checked={errorsOnly} onChange={event => {
               const checked = event.currentTarget.checked;

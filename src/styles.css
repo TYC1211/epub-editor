@@ -61,6 +61,8 @@ button:disabled { cursor: not-allowed; opacity: .42; }
 .check-panel { flex: none; display: flex; flex-direction: column; margin: 0 20px 10px; border: 1px solid #d9e2d0; border-radius: 8px; padding: 10px 15px; background: #fafcf6; max-height: 180px; font-size: 11px; }
 .check-title { display: flex; justify-content: space-between; align-items: center; gap: 10px; }.check-title strong { font-weight: 500; }.check-title button { font-size: 10px; padding: 5px 8px; }
 .check-panel .check-title { flex: none; flex-wrap: wrap; }.check-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }.check-filter { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.check-summary { margin: 0; font: inherit; font-weight: 500; }
+.check-summary:focus-visible { outline: 2px solid #72976b; outline-offset: 2px; }
 .check-query { display: flex; flex: none; gap: 6px; margin-top: 6px; }.check-query input { flex: 1; min-width: 0; padding: 5px 7px; border: 1px solid #d5dfcd; border-radius: 5px; background: #fff; color: #53654c; font: inherit; }.check-query button { padding: 5px 8px; font-size: 10px; }
 .check-query input:focus-visible { outline: 2px solid #72976b; }
 @media (max-width: 650px) { .check-panel:has(.check-query) { max-height: 153px; } }

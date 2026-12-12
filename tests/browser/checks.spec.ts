@@ -628,6 +628,87 @@ for (const layout of ['desktop', 'narrow'] as const) {
   });
 }
 
+for (const layout of ['desktop', 'narrow'] as const) {
+  test(`keyboard check moves focus into the report and Escape returns it (${layout})`, async ({ page }) => {
+    if (layout === 'narrow') await page.setViewportSize({ width: 390, height: 844 });
+    const broken = chapterOne.replace('two.xhtml#second', 'two.xhtml#missing-check-focus');
+    await page.goto('/');
+    await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'check-focus.epub', mimeType: 'application/epub+zip',
+      buffer: Buffer.from(await createFixture({ [paths.one]: broken })) });
+    const check = page.getByRole('button', { name: '检查书籍', exact: true });
+    const report = page.getByRole('region', { name: '检查结果', exact: true });
+    const summary = report.getByText('基础检查：1 个错误，0 个警告', { exact: true });
+    const code = page.locator('.cm-content');
+    const selection = page.getByLabel('源码选区统计', { exact: true });
+    const redo = page.getByRole('button', { name: '重做', exact: true });
+    await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.one);
+    await expect(page.locator('.sync-badge')).toHaveText('预览已同步');
+    if (layout === 'narrow') await page.locator('.mobile-tabs').getByRole('button', { name: '代码', exact: true }).click();
+    await code.focus();
+    await page.keyboard.press('ControlOrMeta+End');
+    await page.keyboard.insertText(' ');
+    await page.getByRole('button', { name: '撤销', exact: true }).click();
+    await expect(redo).toBeEnabled();
+    await code.focus();
+    await page.keyboard.press('Shift+ArrowLeft');
+    const before = await code.innerText(), beforeSelection = await selection.textContent();
+    expect(beforeSelection).toContain('1 UTF-16');
+
+    await check.focus();
+    await page.keyboard.press('Enter');
+    await expect(summary).toBeFocused({ timeout: 3000 });
+    await expect(summary).toBeInViewport();
+    await expect(check).toHaveAttribute('aria-expanded', 'true');
+    await expect(check).toHaveAttribute('aria-controls', 'book-check');
+    await expect(report).toHaveAttribute('id', 'book-check');
+    await page.keyboard.press('Tab');
+    expect(await report.evaluate(element => element.contains(document.activeElement) &&
+      document.activeElement !== element.querySelector('h2'))).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(report).toHaveCount(0);
+    await expect(check).toBeFocused();
+    await expect(check).toHaveAttribute('aria-expanded', 'false');
+
+    await page.keyboard.press('Space');
+    await expect(summary).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(check).toBeFocused();
+    await check.click();
+    await expect(summary).toBeVisible();
+    await expect(summary).not.toBeFocused();
+    await report.getByRole('button', { name: '关闭检查', exact: true }).click();
+    await expect(code).toHaveText(before, { useInnerText: true });
+    await expect(selection).toHaveText(beforeSelection!);
+    await expect(redo).toBeEnabled();
+    await redo.click();
+    expect(await code.innerText()).toBe(`${before} `);
+  });
+}
+
+test('check reports get keyboard focus for zero issues but not for blocked export', async ({ page }) => {
+  await page.goto('/');
+  const picker = page.getByLabel('选择 EPUB 文件');
+  await picker.setInputFiles({ name: 'check-focus-clean.epub', mimeType: 'application/epub+zip', buffer: Buffer.from(await createFixture()) });
+  const check = page.getByRole('button', { name: '检查书籍', exact: true });
+  const report = page.getByRole('region', { name: '检查结果', exact: true });
+  await check.press('Space');
+  await expect(report.getByText('基础检查通过（不代替 EPUBCheck）', { exact: true })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(check).toBeFocused();
+
+  const broken = chapterOne.replace('two.xhtml#second', 'two.xhtml#missing-focus-export');
+  await picker.setInputFiles({ name: 'check-focus-export.epub', mimeType: 'application/epub+zip',
+    buffer: Buffer.from(await createFixture({ [paths.one]: broken })) });
+  const exportBook = page.getByRole('button', { name: '导出 EPUB', exact: true });
+  await expect(page.locator('.cm-content')).toContainText('missing-focus-export');
+  await expect(exportBook).toBeEnabled();
+  await exportBook.press('Enter');
+  const summary = report.getByText('基础检查：1 个错误，0 个警告', { exact: true });
+  await expect(summary).toBeVisible();
+  await expect(summary).not.toBeFocused();
+  await expect(report).toContainText('missing-focus-export');
+});
+
 test('identical check issues share a row while downloads retain each occurrence', async ({ page }) => {
   const repeated = '<img src="missing-shared.png" alt="" />';
   const distinct = '<img src="missing-other.png" alt="" />';

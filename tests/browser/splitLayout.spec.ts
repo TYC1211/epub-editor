@@ -104,6 +104,45 @@ test('composition disables resizing and narrow layout retains single-view switch
   await page.setViewportSize({ width: 1280, height: 720 }); await ratio(page, 70);
 });
 
+test('preview status stays beside the right-aligned chapter outline at different widths', async ({ page }) => {
+  await page.setViewportSize({ width: 1424, height: 850 });
+  await page.goto('/');
+  await page.getByLabel('选择 EPUB 文件').setInputFiles('public/latest-test.epub');
+
+  const bar = page.locator('.document-bar');
+  const status = bar.getByRole('status');
+  const outline = bar.getByRole('button', { name: '章节大纲', exact: true });
+  const bookCheck = bar.getByRole('button', { name: '检查书籍', exact: true });
+  async function checkAlignment() {
+    await expect(status).toHaveText('预览已同步');
+    await expect(status).toBeInViewport({ ratio: 0.95 });
+    await expect(outline).toBeInViewport({ ratio: 0.95 });
+    const badge = (await status.boundingBox())!;
+    const button = (await outline.boundingBox())!;
+    const gap = button.x - (badge.x + badge.width);
+    expect(gap).toBeGreaterThan(0);
+    expect(gap).toBeLessThanOrEqual(16);
+    expect(Math.abs(badge.y + badge.height / 2 - (button.y + button.height / 2))).toBeLessThan(1);
+    const rightEdge = await bar.evaluate(element => element.getBoundingClientRect().right - parseFloat(getComputedStyle(element).paddingRight));
+    expect(Math.abs(rightEdge - (button.x + button.width))).toBeLessThan(1);
+  }
+
+  await expect(bookCheck).toBeVisible();
+  for (const width of [1424, 901, 900, 651, 650, 390]) {
+    await page.setViewportSize({ width, height: 850 });
+    await checkAlignment();
+    await expect(bookCheck).toBeInViewport({ ratio: 0.95 });
+  }
+  const narrowOutline = (await outline.boundingBox())!;
+  expect((await bookCheck.boundingBox())!.y).toBeGreaterThan(narrowOutline.y + narrowOutline.height);
+
+  const name = `${'很长的独立章节名称'.repeat(7)}.xhtml`;
+  await page.getByLabel('选择 XHTML 文件').setInputFiles({ name, mimeType: 'application/xhtml+xml',
+    buffer: Buffer.from('<html xmlns="http://www.w3.org/1999/xhtml"><head><title>章</title></head><body><h1>章</h1></body></html>') });
+  await expect(bar.locator('.breadcrumbs strong')).toHaveText(name);
+  await checkAlignment();
+});
+
 test('same-task source composition blocks the separator keyboard command', async ({ page }) => {
   await page.goto('/'); await ratio(page, 50);
   const code = page.locator('.cm-content');

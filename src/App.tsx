@@ -1273,12 +1273,14 @@ export default function App() {
             <button aria-label="上一章" title="按 EPUB 阅读顺序打开上一章" disabled={busy || composing || readingComposing || !!edit || spineIndex <= 0} onClick={() => stepChapter(-1)}>上一章</button>
             <button aria-label="下一章" title="按 EPUB 阅读顺序打开下一章" disabled={busy || composing || readingComposing || !!edit || spineIndex < 0 || spineIndex >= book.spine.length - 1} onClick={() => stepChapter(1)}>下一章</button>
             <button ref={bookCheckButton} disabled={busy} onClick={() => setIssues(checkBook(book))}>检查书籍</button></div>}
-          <span className={`sync-badge ${error ? 'error' : synced ? 'synced' : 'pending'}`} role="status">
-            <i />{error ? '预览未同步' : synced ? '预览已同步' : composing ? '输入中' : '等待同步'}
-          </span>
-          <button ref={outlineToggle} disabled={busy || !!isCss || outlineComposing} aria-expanded={outlineOpen && !isCss}
-            aria-controls={outlineOpen && !isCss ? 'chapter-outline' : undefined}
-            onClick={() => { if (outlineOpen) closeChapterOutline(); else setOutlineOpen(true); }} onKeyDown={handleOutlineEscape}>章节大纲</button>
+          <div className="document-view-actions">
+            <span className={`sync-badge ${error ? 'error' : synced ? 'synced' : 'pending'}`} role="status">
+              <i />{error ? '预览未同步' : synced ? '预览已同步' : composing ? '输入中' : '等待同步'}
+            </span>
+            <button ref={outlineToggle} disabled={busy || !!isCss || outlineComposing} aria-expanded={outlineOpen && !isCss}
+              aria-controls={outlineOpen && !isCss ? 'chapter-outline' : undefined}
+              onClick={() => { if (outlineOpen) closeChapterOutline(); else setOutlineOpen(true); }} onKeyDown={handleOutlineEscape}>章节大纲</button>
+          </div>
         </div>
         {outlineOpen && !isCss && <ChapterOutline key={editorKey} outline={outline} selected={selected} disabled={!synced || busy || !!edit || readingComposing}
           inFilterComposition={outlineComposing} onFilterComposition={updateOutlineComposition}

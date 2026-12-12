@@ -30,6 +30,14 @@ head阶段探针已定位区间：大srcdoc属性发布后37–102ms head开始�
 
 随后实际**813项完整生产首轮通过**（10.8分钟），无skipped/失败，原5秒/90秒/并行/全部条件不改。这次七类**96完整EPUB（48新导出+48完整原输入）**独立全bytes与显式实际5.4.0四类全零/新报告/绝对路径/filename/版本一致通过；另15XHTML全bytes。408输出/报告/日志1,877,924,700bytes完整复制及逐文件SHA-256/bytes双重复核留本机`preview-generation-main-final`，passed状态保留。429/271/813/构建及30Python是本轮完整基线，不与专项累计；旧失败全部另留、不称所有自然根因闭环，Private发布须另核对。
 
+## 第一百九十九轮 修正正文初始化的测试断言
+
+2026-12-12，基于 `64f5840`。旧单测把 `window` 和 `document` 的监听器放进同一张表，要求事件名和注册顺序完全一致。书内键盘导航加入 `pointerdown`、`focusin` 和 `blur` 后，这条测试在更新依赖前后都失败。
+
+测试现在逐个事件目标检查必需的监听器。它核对正文只接入一次、保留原 body 和属性、加载完成后才恢复滚动和缩放并标记预览就绪，以及重复初始化时不重发位置报告。 [预览正文单测](../tests/previewBodyBatch.test.ts#L29)
+
+生产构建和全量单测 625 项通过。Chromium、WebKit 各通过 23 项正式包浏览器测试，覆盖正文接入、草稿恢复、导出、书内链接与键盘焦点。Firefox 启动检查报 `Could not find profile folder.`，默认临时目录和工作区内的临时目录均复现，尚未执行 Firefox 浏览器用例。 [正文浏览器用例](../tests/browser/previewBodyBatch.spec.ts) · [导航用例](../tests/browser/navigation.spec.ts)
+
 ## 复验方法
 
 主线可用已提交的正常生产配置重验，临时5193配置只用于上述隔离比较，不依赖或提交它：

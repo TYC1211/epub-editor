@@ -300,4 +300,10 @@ Chromium 基线的错误只有原因，缺少正在导入的文件名。初测�
 
 旧版单元和 Chromium 对照确认缺少属性和无效路径共用一条通用提示。生产构建、90 项相关单元通过。Chromium、Firefox、WebKit 各通过 10 项浏览器专项，共 30 项，用时 13.3 秒。覆盖窄屏原因显示、不同浏览器的 URI 错误措辞、书内根路径和缺属性诊断、既有目录分类、筛选及后续章节跳转。见 [单元用例](../tests/navigationInvalidHref.test.ts)、[浏览器用例](../tests/browser/epubInternalReference.spec.ts)和[上一轮提交](https://github.com/TYC1211/epub-editor/commit/2ae2700f8b7993a00fd92b64aed7ee8d7016062f)。
 
+## 第二百轮 在窄屏文件选择器中区分同名文件
+
+2026-12-12，基于 `bcfa045`。窄屏侧栏隐藏时，旧版文件下拉框将不同目录的 `OPS/Styles/shared.css` 和 `OPS/Styles/parts/shared.css` 都显示为 `shared.css`。同名的可编辑文件现在显示完整书内路径，其他选项仍显示短文件名。选择值、清单顺序与文件内容不变。
+
+旧版 Chromium 对照在选项文字断言处复现。生产构建通过；Chromium、WebKit 各通过 26 项正式包专项，共 52 项，用时 20.5 秒。核对了按选项名称分别打开两个样式表、切回章节后精确备份原文，以及既有文件筛选、切章、组字保护和窄屏布局。Firefox 本轮未执行。见 [浏览器用例](../tests/browser/fileFilter.spec.ts#L97)。
+
 上述各轮按改动范围验证。真实书籍、独立阅读器和真实中文输入法仍待人工验收。

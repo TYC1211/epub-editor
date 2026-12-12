@@ -94,6 +94,31 @@ test('literal full-path filtering preserves chapter numbers and distinguishes sa
   await history(page, 0, 0); await expect(page.locator('.modified')).toHaveCount(0);
 });
 
+test('the narrow file selector distinguishes same-name stylesheets without changing their paths', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page);
+  await expect(page.locator('.sidebar')).toBeHidden();
+  const selector = page.getByLabel('选择书内文件');
+  await expect(selector).toBeVisible();
+  const pathsToCheck = [filterPaths.shared, filterPaths.nestedShared];
+  const labels = await selector.locator('option').evaluateAll((options, paths) =>
+    (options as HTMLOptionElement[]).filter(option => paths.includes(option.value)).map(option => option.label), pathsToCheck);
+  expect(labels).toEqual(pathsToCheck);
+
+  for (const [path, color] of [[filterPaths.shared, 'rgb(80, 90, 100)'], [filterPaths.nestedShared, 'rgb(100, 90, 80)']]) {
+    await selector.selectOption({ label: path });
+    await expect(selector).toHaveValue(path);
+    await ready(page, path);
+    await page.getByRole('button', { name: '代码', exact: true }).click();
+    await expect(page.getByLabel('CSS 源码')).toContainText(color);
+    await history(page, 0, 0);
+  }
+  await selector.selectOption({ label: 'one.xhtml' });
+  await ready(page);
+  expect(await backup(page)).toBe(filterSource);
+  await expect(page.locator('.modified')).toHaveCount(0);
+});
+
 test('filtering does not restrict spine steps, TOC, search or non-spine XHTML and an empty list does not drop exported files', async ({ page }, info) => {
   const bytes = await open(page); await input(page).fill('two.xhtml');
   await page.getByRole('button', { name: '下一章', exact: true }).click(); await ready(page, paths.two);

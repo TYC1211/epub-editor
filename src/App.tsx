@@ -199,6 +199,16 @@ export default function App() {
   const fileInput = useRef<HTMLInputElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const isCss = book?.manifest.find(item => item.path === filename)?.mediaType === 'text/css';
+  const bookFileOptions = useMemo(() => {
+    const editable = (book?.manifest ?? []).filter(item => item.mediaType === 'application/xhtml+xml' || item.mediaType === 'text/css');
+    const names = new Map<string, number>();
+    const options = editable.map(({ id, path }) => {
+      const basename = path.split('/').at(-1)!;
+      names.set(basename, (names.get(basename) ?? 0) + 1);
+      return { id, path, basename };
+    });
+    return options.map(({ id, path, basename }) => ({ id, path, label: names.get(basename) === 1 ? basename : path }));
+  }, [book?.manifest]);
   const spineIndex = book?.spine.findIndex(item => item.path === (isCss ? lastChapter : filename)) ?? -1;
   const dirty = book ? book.changes.size > 0 : source !== baseline;
   const currentFileDirty = book ? book.changes.has(filename) : source !== baseline;
@@ -1268,7 +1278,7 @@ export default function App() {
         <div className="document-bar">
           <div className="breadcrumbs">{book ? book.title : '文档'} <span>/</span> <strong>{filename}</strong>{dirty && <span className="modified">{book ? `${book.changes.size} 个文件已修改` : '已修改'}</span>}</div>
           {book && <div className="book-controls"><select aria-label="选择书内文件" value={filename} disabled={busy} onChange={event => switchFile(event.target.value)}>
-            {book.manifest.filter(item => ['application/xhtml+xml', 'text/css'].includes(item.mediaType)).map(item => <option key={item.id} value={item.path}>{item.path.split('/').at(-1)}</option>)}
+            {bookFileOptions.map(({ id, path, label }) => <option key={id} value={path}>{label}</option>)}
           </select>
             <button aria-label="上一章" title="按 EPUB 阅读顺序打开上一章" disabled={busy || composing || readingComposing || !!edit || spineIndex <= 0} onClick={() => stepChapter(-1)}>上一章</button>
             <button aria-label="下一章" title="按 EPUB 阅读顺序打开下一章" disabled={busy || composing || readingComposing || !!edit || spineIndex < 0 || spineIndex >= book.spine.length - 1} onClick={() => stepChapter(1)}>下一章</button>

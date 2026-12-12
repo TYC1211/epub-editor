@@ -75,16 +75,25 @@ async function api() {
     contents: Object.fromEntries(Object.entries(contents).map(([name, value]) => [name, digest(value)])) };
 }
 async function sink(fail) {
+  const short = mode === 'short';
+  const chunks = [], data = Buffer.alloc(16384, 65);
   let release;
-  const out = new Writable({ highWaterMark: 1, write(_data, _encoding, callback) {
-    if (fail) callback(new Error('controlled writer failure'));
-    else if (!release) release = callback;
+  const out = new Writable({ highWaterMark: 1, write(chunk, _encoding, callback) {
+    if (fail) process.nextTick(callback, new Error('controlled writer failure'));
+    else if (short) {
+      chunks.push(chunk);
+      if (chunks.length <= 2) setTimeout(callback, 15);
+      else callback();
+    } else if (!release) release = callback;
     else callback();
   } });
   const zip = new yazl.ZipFile();
   const done = new Promise(resolve => { out.on('finish', () => resolve({ finished: true })); out.on('error', error => resolve({ error: error.message })); });
-  zip.outputStream.pipe(out); zip.addReadStream(Readable.from([Buffer.alloc(16384, 65)]), 'small.trace', { mtime }); zip.end();
-  if (!fail) {
+  zip.outputStream.pipe(out);
+  // The short fixture uses a stored entry so it does not depend on zlib's worker scheduling.
+  zip.addReadStream(Readable.from([data]), 'small.trace', { mtime, compress: !short });
+  zip.end();
+  if (!fail && !short) {
     const deadline = Date.now() + 2000;
     while (!fs.readFileSync(process.env.EPUB_TRACE_ZIP_LOG, 'utf8').includes('"phase":"progress"')) {
       if (Date.now() > deadline) throw new Error('No progress while sink is held');
@@ -92,8 +101,13 @@ async function sink(fail) {
     }
     release();
   }
-  const result = await done; zip.outputStream.destroy();
-  await new Promise(resolve => setImmediate(resolve)); return result;
+  const result = await done;
+  zip.outputStream.destroy();
+  await new Promise(resolve => setImmediate(resolve));
+  if (!short) return result;
+  const bytes = Buffer.concat(chunks), archive = await require('jszip').loadAsync(bytes, { checkCRC32: true });
+  if (!(await archive.file('small.trace').async('nodebuffer')).equals(data)) throw new Error('Payload changed');
+  return { ...result, outputHash: digest(bytes), outputBytes: bytes.length };
 }
 async function retentionProof() {
   const records = fs.readFileSync(process.env.EPUB_TRACE_ZIP_LOG, 'utf8').trim().split('\n').map(line => JSON.parse(line))
@@ -144,7 +158,8 @@ async function retainedFailure() {
 interface Event { phase: string; zipID: string | null; pid: number; inputBytes: number; outputBytes: number; observedAtEpochMs: number;
   wallElapsedMs: number; processCpuUserMicros: number; processCpuSystemMicros: number; targetPath?: string; name?: string; error?: string;
   sourcePath?: string; preservedPath?: string; code?: string; writerBytes?: number; outputEnded?: boolean; writerFinished?: boolean;
-  writerNeedDrain?: boolean; writerBufferedBytes?: number }
+  writerNeedDrain?: boolean; writerBufferedBytes?: number;
+  writerDrainWait?: { completedCount: number; completedMs: number; longestCompletedMs: number; activeMs: number | null; interruptedMs: number | null } }
 interface Report { loadedBefore: boolean; outputBytes: number; outputHash: string; inputBytes: number; contents: Record<string, string> }
 let baseline: Report;
 function entries(log: string): Event[] { return readFileSync(log, 'utf8').trim().split('\n').map(line => JSON.parse(line)); }
@@ -216,7 +231,26 @@ it('reports periodic progress while a real writable is held and then finishes no
   expect(progress.outputBytes).toBeGreaterThan(0);
   expect(progress.writerNeedDrain).toBe(true);
   expect(progress.writerBufferedBytes).toBeGreaterThan(0);
+  expect(progress.writerDrainWait).toMatchObject({ completedCount: 0, interruptedMs: null });
+  expect(progress.writerDrainWait?.activeMs).toBeGreaterThan(0);
+  const finish = events.find(e => e.phase === 'writer-finish');
+  expect(finish?.writerDrainWait?.completedCount).toBeGreaterThanOrEqual(1);
+  expect(finish?.writerDrainWait?.activeMs).toBeNull();
   expect(events.findIndex(e => e.phase === 'progress')).toBeLessThan(events.findIndex(e => e.phase === 'writer-finish'));
+});
+it('reports a writer drain wait entirely between samples without altering ZIP bytes', async () => {
+  const log = join(artifacts, 'short.jsonl');
+  const plain = await run('short-plain', 'short'), observed = await run('short-observed', 'short', log);
+  expect(observed.report).toEqual(plain.report);
+  expect(observed.report.finished).toBe(true);
+  const events = entries(log);
+  expect(events.some(e => e.phase === 'progress')).toBe(false);
+  const finish = events.find(e => e.phase === 'writer-finish');
+  expect(finish?.outputBytes).toBe(plain.report.outputBytes);
+  const wait = finish?.writerDrainWait;
+  expect(wait).toMatchObject({ completedCount: 2, activeMs: null, interruptedMs: null });
+  expect(wait!.longestCompletedMs).toBeGreaterThanOrEqual(10);
+  expect(wait!.completedMs - wait!.longestCompletedMs).toBeGreaterThanOrEqual(10);
 });
 it('reports progress after a file writer finishes until the file closes', async () => {
   const log = join(artifacts, 'slow-close.jsonl'), result = await run('slow-close', 'slow-close', log);
@@ -237,7 +271,14 @@ it('reports progress after a file writer finishes until the file closes', async 
 it('records writer errors while preserving the original operation failure', async () => {
   const log = join(artifacts, 'error.jsonl'), observed = await run('error-observed', 'error', log), plain = await run('error-plain', 'error');
   expect(observed.report).toEqual(plain.report); expect(plain.report).toEqual({ error: 'controlled writer failure' });
-  expect(entries(log).find(e => e.phase === 'writer-error')?.error).toBe('controlled writer failure');
+  const events = entries(log);
+  const error = events.find(e => e.phase === 'writer-error');
+  expect(error?.error).toBe('controlled writer failure');
+  expect(error?.writerDrainWait).toMatchObject({
+    completedCount: 0, completedMs: 0, longestCompletedMs: 0, activeMs: null,
+  });
+  expect(error?.writerDrainWait?.interruptedMs).toBeGreaterThanOrEqual(0);
+  expect(events.find(e => e.phase === 'writer-close')?.writerDrainWait).toEqual(error?.writerDrainWait);
 });
 it('leaves ZIP work intact when logging cannot start or the private API is unsupported', async () => {
   const failed = await run('bad-log', 'api', artifacts);

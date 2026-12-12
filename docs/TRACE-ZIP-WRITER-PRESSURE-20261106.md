@@ -25,3 +25,29 @@
 旧版反证、首次 9／1、单项复验、独立对照、Chromium 报告、原始日志及小型产物保存在忽略的 `local-evidence/trace-writer-pressure-round46-20261106/`。显式启用方式见 [观察器说明](TRACE-ZIP-PROGRESS-20261031.md)。
 
 归档含 109 个载荷文件，共 1,646,612 字节。逐文件读回复核及 52 份小型 ZIP 的成员 CRC 通过，清单 SHA-256 为 `628ad48fb9ca51ba6b4eb20dcc3d17650f01c1559a9753a737e45e0e7a860c54`。
+
+## 第一百九十八轮 捕获采样间的写入等待
+
+2026-12-12。本轮从第六十轮的 459 次采样均未读到 `writerNeedDrain=true` 出发，补测两次采样之间可能发生的写入等待。使用原有的显式 preload 启用观察器。[第六十轮结果](RESOURCE-TRACE-SIX-WORKERS-20261109.md#实测) · [启用方式](TRACE-ZIP-PROGRESS-20261031.md#启用与读取)
+
+在 Playwright 使用的单目的地 `pipe` 中，当 ZIP 输出发出 `pause` 且目的流的 `writableNeedDrain` 为 `true` 时记下起点。目的流发出 `drain` 时累计一次完整等待。若输出 `end`、写入流 `finish`、解除绑定、任一流出错或关闭时仍未收到 `drain`，则单独记录截至该事件的等待时长。`resume` 可能在 `drain` 之前出现。
+
+`progress` 及输出、写入流的结束事件沿用原日志行，按需附带 `writerDrainWait`。在同一 `pid` 和 `zipID` 内读取最后一条可用记录。若进程在写入期间停止，统计以最后一条记录的时刻为准。时长单位为毫秒，按事件在 Node 内被观察到的时刻计算，包含事件循环调度时间。磁盘持久化、ZIP 创建前的准备和写入关闭后的输入清理仍需单独取证。
+
+| 字段 | 口径 |
+| --- | --- |
+| `completedCount`、`completedMs`、`longestCompletedMs` | 从 `pause` 等到 `drain` 的次数、累计时长及单次最长时长 |
+| `activeMs` | 采样时尚未结束的等待已持续多久，无活跃等待时为 `null` |
+| `interruptedMs` | 终止时未等到 `drain` 的区间已持续多久，无此类区间时为 `null` |
+
+旧日志和无法读取 `writableNeedDrain` 状态的写入流省略 `writerDrainWait`。
+
+### 验证结果
+
+执行基线为 `fd6b7d8` 加本机工作区改动。Node 26.15.0、Playwright 1.63.0、Chromium 153.0.8010.12、macOS arm64。
+
+- `npm test -- tests/traceZipProgress.test.ts` 通过 11 项自检。首版短时用例在旧观察器下因缺少等待统计而失败。最终用例的两次等待合计 32.085 毫秒，最长 16.081 毫秒，期间没有定时采样。启用与未启用观察器生成的 ZIP 大小和 SHA-256 一致，成员原文和 CRC 均通过。另核对了仍在等待、正常 `drain` 和原写入错误时的日志。[自检代码](../tests/traceZipProgress.test.ts)
+- `npm run build` 通过。按上述方式启用观察器后，使用 `playwright test --config=playwright.production.config.ts tests/browser/resourceLimits.spec.ts:180 --project=chromium --workers=1 --trace=on` 运行正式包用例。1 项通过，零失败、跳过和重试，整条命令耗时 45.7 秒。最终 ZIP 从绑定到关闭为 13.187 秒。52 次定时采样中 `writerNeedDrain=true` 为 0。关闭日志记录到 17 次完整等待，合计 8.878 毫秒，最长 1.553 毫秒，无截记区间。[资源用例](../tests/browser/resourceLimits.spec.ts#L180)
+- 最终 ZIP 为 382,401,488 字节，139 个成员的 CRC 全部通过。解码总量 536,648,132 字节，与观察器的输入计数相同。原始报告、日志和轨迹在忽略目录 `local-evidence/trace-drain-wait-round198-4g4UsF/`。
+
+本轮浏览器检查覆盖一个原超时配对。历史并发超时的根因，以及自然 React 警告的栈和触发步骤，仍待定位。[P0 记录](PROJECT-STATUS.md#p0下一轮先解决)

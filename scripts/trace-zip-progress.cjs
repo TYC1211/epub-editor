@@ -92,12 +92,47 @@ function install(logFile) {
       outputEnded: false, observeFileClose: false };
     const stop = () => { if (state.timer) clearInterval(state.timer); state.timer = null; };
     const output = zip.outputStream, add = zip.addReadStream, pipe = output && output.pipe;
+    let drainWait;
+    function endDrainWait(drained) {
+      if (!drainWait) return;
+      if (!drained) drainWait.stopped = true;
+      if (drainWait.startedAt === null) return;
+      const duration = performance.now() - drainWait.startedAt;
+      drainWait.startedAt = null;
+      if (drained) {
+        drainWait.completedCount++;
+        drainWait.completedMs += duration;
+        drainWait.longestCompletedMs = Math.max(drainWait.longestCompletedMs, duration);
+      } else {
+        // At a terminal event, a wait without drain is only partially observed.
+        drainWait.interruptedMs = duration;
+      }
+    }
+    function drainWaitDetails() {
+      if (!drainWait) return {};
+      const ms = duration => Number(duration.toFixed(3));
+      return { writerDrainWait: {
+        completedCount: drainWait.completedCount,
+        completedMs: ms(drainWait.completedMs),
+        longestCompletedMs: ms(drainWait.longestCompletedMs),
+        activeMs: drainWait.startedAt === null ? null : ms(performance.now() - drainWait.startedAt),
+        interruptedMs: drainWait.interruptedMs === null ? null : ms(drainWait.interruptedMs),
+      } };
+    }
     if (typeof pipe !== 'function' || !watch(output, (event, value) => {
       if (event === 'data') state.outputBytes += Buffer.isBuffer(value) ? value.length : Buffer.byteLength(value);
-      if (event === 'end') { state.outputEnded = true; record('output-end', state); }
-      if (event === 'error' || event === 'close') {
+      else if (event === 'pause' && drainWait && !drainWait.stopped && drainWait.startedAt === null &&
+          drainWait.destination.writableNeedDrain === true) {
+        // The initial resume event can fire while the writer still needs drain.
+        drainWait.startedAt = performance.now();
+      } else if (event === 'end') {
+        state.outputEnded = true;
+        endDrainWait(false);
+        record('output-end', state, drainWaitDetails());
+      } else if (event === 'error' || event === 'close') {
+        endDrainWait(false);
         if (event === 'error' || !state.outputEnded || !state.observeFileClose) stop();
-        record(`output-${event}`, state, event === 'error' ? { error: errorText(value) } : {});
+        record(`output-${event}`, state, { ...drainWaitDetails(), ...(event === 'error' ? { error: errorText(value) } : {}) });
       }
     })) { record('unsupported', state, { reason: 'ZIP output stream is not observable.' }); return; }
     record('zip-created', state);
@@ -136,19 +171,26 @@ function install(logFile) {
         const targetPath = typeof destination.path === 'string' ? destination.path.slice(0, 2048) : null;
         record('output-bind', state, { targetPath });
         const observed = watch(destination, (event, value) => {
-          if (event === 'finish' || event === 'close' || event === 'error') {
+          if (event === 'drain') endDrainWait(true);
+          else if (event === 'unpipe' && value === output) endDrainWait(false);
+          else if (event === 'finish' || event === 'close' || event === 'error') {
+            endDrainWait(false);
             if (event !== 'finish' || !state.observeFileClose || !destination.autoClose) stop();
-            record(`writer-${event}`, state, { targetPath,
+            record(`writer-${event}`, state, { targetPath, ...drainWaitDetails(),
               ...(event === 'error' ? { error: errorText(value) } : {}) });
           }
         });
         if (observed) {
+          if (typeof destination.writableNeedDrain === 'boolean') {
+            drainWait = { destination, stopped: false, startedAt: null, completedCount: 0,
+              completedMs: 0, longestCompletedMs: 0, interruptedMs: null };
+          }
           state.timer = setInterval(() => {
             try {
               if (!usable || destination.closed) { stop(); return; }
               const { writableNeedDrain, writableLength, writableObjectMode } = destination;
               record('progress', state, { targetPath, outputEnded: state.outputEnded, writerFinished: destination.writableFinished === true,
-                ...(typeof writableNeedDrain === 'boolean' ? { writerNeedDrain: writableNeedDrain } : {}),
+                ...drainWaitDetails(), ...(typeof writableNeedDrain === 'boolean' ? { writerNeedDrain: writableNeedDrain } : {}),
                 ...(writableObjectMode === false && Number.isSafeInteger(writableLength) && writableLength >= 0
                   ? { writerBufferedBytes: writableLength } : {}),
                 ...(typeof destination.bytesWritten === 'number' ? { writerBytes: destination.bytesWritten } : {}) });

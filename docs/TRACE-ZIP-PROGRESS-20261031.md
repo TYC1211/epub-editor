@@ -32,6 +32,8 @@ npx playwright test --config=playwright.production.config.ts tests/browser/edito
 
 2026-11-06 第四十六轮补充：进度行按需记录 writerNeedDrain 和字节模式的 writerBufferedBytes。采样只反映当前流状态，字段口径及受控检查见 [写入待写状态](TRACE-ZIP-WRITER-PRESSURE-20261106.md)。
 
+2026-12-12 第一百九十八轮补充。`writerDrainWait` 汇总 ZIP 输出暂停到写入端 `drain` 的次数与时长，在原采样和结束事件中输出。[字段口径与验证](TRACE-ZIP-WRITER-PRESSURE-20261106.md#第一百九十八轮-捕获采样间的写入等待)
+
 ## 实际验证
 
 | 阶段 | 实际结果与边界 |

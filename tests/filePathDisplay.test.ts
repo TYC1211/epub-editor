@@ -46,9 +46,9 @@ it('leaves existing literal filtering and original metadata objects keyed only b
   expect(book.manifest[1]).toBe(marked); expect(marked.path).toBe('\uFEFFnames.css'); expect(marked.id).toBe('marked');
 });
 
-it('constructs a complete group-only book with escaped real spine/non-spine/asset references and no base-check issues', async () => {
+it('constructs a complete book with marked paths for chapters, styles and assets and no base-check issues', async () => {
   const book = await importEpub(await createVisibilityGroupsFixture(), 'path-groups.epub');
-  expect(book.originalEntries.size).toBe(13); expect(book.manifest).toHaveLength(10); expect(book.spine).toHaveLength(2);
+  expect(book.originalEntries.size).toBe(14); expect(book.manifest).toHaveLength(11); expect(book.spine).toHaveLength(2);
   expect(book.spine[1].path).toBe(visibilityPaths.second); expect(checkBook(book)).toEqual([]);
   for (const path of Object.values(visibilityPaths)) expect(book.originalEntries.has(path)).toBe(true);
   expect(filterBookFiles(book, visibilityPaths.second).spine.map(row => row.item.path)).toEqual([visibilityPaths.second]);

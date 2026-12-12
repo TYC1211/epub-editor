@@ -17,6 +17,7 @@ import SearchPanel from './components/SearchPanel';
 import { searchFiles, type SearchHit } from './core/search';
 import BookContents, { ContentsDialog } from './components/BookContents';
 import BookFileList from './components/BookFileList';
+import { filePathDisplay } from './core/filePathDisplay';
 import { readNavigation } from './core/navigation';
 import type { BookReference } from './core/paths';
 import ChapterOutline from './components/ChapterOutline';
@@ -205,11 +206,13 @@ export default function App() {
     const editable = (book?.manifest ?? []).filter(item => item.mediaType === 'application/xhtml+xml' || item.mediaType === 'text/css');
     const names = new Map<string, number>();
     const options = editable.map(({ id, path }) => {
-      const basename = path.split('/').at(-1)!;
-      names.set(basename, (names.get(basename) ?? 0) + 1);
-      return { id, path, basename };
+      const display = filePathDisplay(path);
+      names.set(display.basename, (names.get(display.basename) ?? 0) + 1);
+      return { id, path, display };
     });
-    return options.map(({ id, path, basename }) => ({ id, path, label: names.get(basename) === 1 ? basename : path }));
+    return options.map(({ id, path, display }) => ({
+      id, path, label: display.markedCharacters === 0 && names.get(display.basename) === 1 ? display.basename : display.path,
+    }));
   }, [book?.manifest]);
   const spineIndex = book?.spine.findIndex(item => item.path === (isCss ? lastChapter : filename)) ?? -1;
   const dirty = book ? book.changes.size > 0 : source !== baseline;

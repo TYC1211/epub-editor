@@ -4,7 +4,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import JSZip from 'jszip';
 import type { DraftOrigin, DraftRecord, DraftSummary } from '../../src/core/drafts';
 import { createZipNameBookFixture, nameSource, plainCss, plainCssPath, prefixCss, prefixCssEdited, prefixCssPath } from '../fixtures/zipNameIdentity';
-import { createVisibilityGroupsFixture, visibilityNote, visibilityPaths } from '../fixtures/filePathVisibility';
+import { createVisibilityGroupsFixture, visibilityDirCss, visibilityNote, visibilityPaths } from '../fixtures/filePathVisibility';
 import { chapterTwo, paths } from '../fixtures/book';
 
 const file = (page: Page, path: string) => page.locator(`.book-files button.file-item[title="${path}"]`);
@@ -141,6 +141,39 @@ test('spine numbering, non-spine XHTML and assets flag full-path characters even
   await input(page).fill(''); await expect(file(page, visibilityPaths.second).locator('.file-icon')).toHaveText('02');
   await expect(page.getByRole('button', { name: '上一章', exact: true })).toBeDisabled(); await expect(page.getByRole('button', { name: '下一章', exact: true })).toBeDisabled();
   await page.getByRole('button', { name: '检查书籍', exact: true }).click(); await expect(page.locator('.check-title')).toContainText('基础检查通过（不代替 EPUBCheck）');
+});
+
+test('the narrow file selector displays marked paths but opens their unmodified file identities', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const bytes = await createVisibilityGroupsFixture();
+  await page.goto('/');
+  await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'path-groups.epub', mimeType: 'application/epub+zip', buffer: Buffer.from(bytes) });
+  await ready(page);
+  await expect(page.locator('.sidebar')).toBeHidden();
+  const selector = page.getByLabel('选择书内文件');
+  await expect(selector).toBeVisible();
+  const targets = [
+    [plainCssPath, 'names.css', plainCss],
+    [prefixCssPath, '\\uFEFFnames.css', prefixCss],
+    [visibilityPaths.second, 'OPS/Text/\\u200Ftwo.xhtml', chapterTwo],
+    [visibilityPaths.note, 'Ghost/\\uFEFFnote.xhtml', visibilityNote],
+    [visibilityPaths.dirCss, 'Ghost/\\u200Bdir/dir.css', visibilityDirCss],
+  ];
+  const options = Object.fromEntries(await selector.locator('option').evaluateAll(items =>
+    (items as HTMLOptionElement[]).map(option => [option.value, option.label])));
+  expect(targets.map(([path]) => options[path])).toEqual(targets.map(([, label]) => label));
+  expect(options[paths.one]).toBe('one.xhtml');
+  expect(options[visibilityPaths.image]).toBeUndefined();
+
+  for (const [path, label, source] of targets) {
+    await selector.selectOption({ label });
+    await expect(selector).toHaveValue(path);
+    await ready(page, path);
+    await page.locator('.mobile-tabs').getByRole('button', { name: '代码', exact: true }).click();
+    expect(await backup(page)).toBe(source);
+    await history(page, 0, 0);
+  }
+  await expect(page.locator('.modified')).toHaveCount(0);
 });
 
 test('display hints never bypass paused filtering or row guards and a controlled failed replacement preserves the actual source redo branch', async ({ page }, info) => {

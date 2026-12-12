@@ -61,8 +61,9 @@ async function settle(page: Page, index: number, denied = false) {
     return new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
   }, { index, denied });
 }
-async function ready(page: Page, path = paths.one) {
-  await expect(page.locator('.breadcrumbs strong')).toHaveText(path);
+async function ready(page: Page, path = paths.one, standalone = false) {
+  if (standalone) await expect(page.locator('.breadcrumbs strong')).toHaveText(path);
+  else await expect(page.getByLabel('选择书内文件', { exact: true })).toHaveValue(path);
   await expect(page.locator('.sync-badge')).toHaveText('预览已同步');
   await expect(reading(page).locator('html')).toHaveAttribute('data-preview-ready', 'true');
   await expect(page.locator('.reading-frame')).toHaveAttribute('aria-busy', 'false');
@@ -196,7 +197,7 @@ test('late rejections are retired across a same-path new project and late succes
   await settle(page, 1); await expect(status(page)).toContainText('已复制实际路径'); expect(await calls(page)).toEqual([paths.one, paths.one]);
   await copy(page).click(); await expect(status(page)).toHaveText('正在请求复制实际路径…');
   await page.getByLabel('选择 XHTML 文件').setInputFiles({ name: 'copy-standalone.xhtml', mimeType: 'application/xhtml+xml', buffer: Buffer.from(chapterTwo) });
-  await ready(page, 'copy-standalone.xhtml'); await expect(copy(page)).toHaveCount(0); await settle(page, 2); await expect(status(page)).toHaveCount(0);
+  await ready(page, 'copy-standalone.xhtml', true); await expect(copy(page)).toHaveCount(0); await settle(page, 2); await expect(status(page)).toHaveCount(0);
   expect(await backup(page)).toBe(chapterTwo); await history(page, 0, 0);
 });
 
@@ -230,7 +231,7 @@ test('busy and failed replacement retire the copy request without changing the r
     const requested = page.waitForRequest(request => request.url().endsWith('/latest-test.epub'));
     await page.getByRole('button', { name: '载入综合测试 EPUB ↗', exact: true }).click(); await requested;
     await expect(copy(page)).toBeDisabled(); await copy(page).dispatchEvent('click'); await expect(status(page)).toHaveText(''); await settle(page, 0, true); await expect(status(page)).toHaveText('');
-    await expect(page.locator('.breadcrumbs strong')).toHaveText(prefixCssPath); await expect(input(page)).toHaveValue('names.css'); expect(await calls(page)).toEqual([prefixCssPath]);
+    await expect(page.getByLabel('选择书内文件', { exact: true })).toHaveValue(prefixCssPath); await expect(input(page)).toHaveValue('names.css'); expect(await calls(page)).toEqual([prefixCssPath]);
   } finally { release(); }
   await expect(copy(page)).toBeEnabled(); await expect(status(page)).toHaveText(''); await expect(page.locator('.workspace-footer [role="status"]')).toContainText('无法读取示例 EPUB');
   expect(await backup(page)).toBe(prefixCss); await history(page, 0, 1); await action(page, '重做').click(); await ready(page, prefixCssPath); expect(await backup(page)).toBe(prefixCssEdited); await history(page, 1, 0);

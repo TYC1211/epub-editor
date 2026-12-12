@@ -214,6 +214,7 @@ export default function App() {
       id, path, label: display.markedCharacters === 0 && names.get(display.basename) === 1 ? display.basename : display.path,
     }));
   }, [book?.manifest]);
+  const documentPathLabel = book ? filePathDisplay(filename).path : filename;
   const spineIndex = book?.spine.findIndex(item => item.path === (isCss ? lastChapter : filename)) ?? -1;
   const dirty = book ? book.changes.size > 0 : source !== baseline;
   const currentFileDirty = book ? book.changes.has(filename) : source !== baseline;
@@ -1290,7 +1291,10 @@ export default function App() {
         {searchOpen && <SearchPanel files={searchableFiles} focusKey={searchFocusKey} disabled={busy || composing || readingComposing || !!edit || modalOpen}
           onComposition={updateSearchComposition} onLocate={locateSearchHit} onClose={closeSearch} />}
         <div className="document-bar">
-          <div className="breadcrumbs">{book ? book.title : '文档'} <span>/</span> <strong>{filename}</strong>{dirty && <span className="modified">{book ? `${book.changes.size} 个文件已修改` : '已修改'}</span>}</div>
+          <div className="breadcrumbs" title={book ? documentPathLabel : undefined}>
+            {book ? book.title : '文档'} <span>/</span> <strong>{book ? <bdi dir="ltr">{documentPathLabel}</bdi> : filename}</strong>
+            {dirty && <span className="modified">{book ? `${book.changes.size} 个文件已修改` : '已修改'}</span>}
+          </div>
           {book && <div className="book-controls"><select aria-label="选择书内文件" value={filename} disabled={busy} onChange={event => switchFile(event.target.value)}>
             {bookFileOptions.map(({ id, path, label }) => <option key={id} value={path}>{label}</option>)}
           </select>

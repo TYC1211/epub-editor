@@ -21,7 +21,7 @@ test.beforeEach(({ page }) => {
 test.afterEach(({ page }) => { expect(failures.get(page)).toEqual([]); });
 
 async function ready(page: Page, path = paths.one) {
-  await expect(page.locator('.breadcrumbs strong')).toHaveText(path);
+  await expect(page.getByLabel('选择书内文件', { exact: true })).toHaveValue(path);
   await expect(page.locator('.sync-badge')).toHaveText('预览已同步');
   await expect(reading(page).locator('html')).toHaveAttribute('data-preview-ready', 'true');
   await expect(page.locator('.reading-frame')).toHaveAttribute('aria-busy', 'false');
@@ -173,6 +173,40 @@ test('the narrow file selector displays marked paths but opens their unmodified 
     expect(await backup(page)).toBe(source);
     await history(page, 0, 0);
   }
+  await expect(page.locator('.modified')).toHaveCount(0);
+});
+
+test('the document bar distinguishes marked EPUB paths on desktop and narrow screens without changing the open file identity', async ({ page }) => {
+  const bytes = await createVisibilityGroupsFixture();
+  await page.goto('/');
+  await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'path-groups.epub', mimeType: 'application/epub+zip', buffer: Buffer.from(bytes) });
+  await ready(page);
+  const bar = page.locator('.breadcrumbs'), current = bar.locator('strong');
+  const selector = page.getByLabel('选择书内文件', { exact: true });
+
+  await file(page, plainCssPath).click(); await expect(current).toHaveText('names.css');
+  await file(page, prefixCssPath).click(); await expect(current).toHaveText('\\uFEFFnames.css');
+  await expect(current.locator('bdi')).toHaveAttribute('dir', 'ltr');
+  await expect(bar).toHaveAttribute('title', '\\uFEFFnames.css');
+  await ready(page, prefixCssPath); expect(await backup(page)).toBe(prefixCss);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator('.sidebar')).toBeHidden();
+  await expect(current).toHaveText('\\uFEFFnames.css');
+  await expect(bar).toHaveAttribute('title', '\\uFEFFnames.css');
+  await selector.selectOption({ value: visibilityPaths.dirCss });
+  await ready(page, visibilityPaths.dirCss);
+  await expect(current).toHaveText('Ghost/\\u200Bdir/dir.css');
+  await expect(bar).toHaveAttribute('title', 'Ghost/\\u200Bdir/dir.css');
+  await page.locator('.mobile-tabs').getByRole('button', { name: '代码', exact: true }).click();
+  expect(await backup(page)).toBe(visibilityDirCss);
+
+  await selector.selectOption({ value: visibilityPaths.second }); await ready(page, visibilityPaths.second);
+  await expect(current).toHaveText('OPS/Text/\\u200Ftwo.xhtml');
+  await selector.selectOption({ value: paths.one }); await ready(page);
+  await expect(current).toHaveText(paths.one);
+  await expect(bar).toHaveAttribute('title', paths.one);
+  await history(page, 0, 0);
   await expect(page.locator('.modified')).toHaveCount(0);
 });
 

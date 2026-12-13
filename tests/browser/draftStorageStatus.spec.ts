@@ -82,6 +82,26 @@ test('only one persistence request runs at a time; denial and failure allow retr
   await expect(page.getByRole('button', { name: '撤销', exact: true })).toBeDisabled();
 });
 
+test('keyboard focus stays on the persistence request through denial so Enter can retry', async ({ page }) => {
+  await openPanel(page); await capacity(page, 0);
+  const button = requestButton(page);
+  await button.focus();
+  await page.keyboard.press('Enter');
+  await expect(button).toBeDisabled();
+  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  await expect(button).toBeFocused();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Space');
+  expect(await count(page, 'requests')).toBe(1);
+  await settle(page, 'requests', 0, false);
+  await expect(button).toBeEnabled();
+  await expect(button).toBeFocused();
+  await page.keyboard.press('Enter');
+  await settle(page, 'requests', 1, true);
+  await expect(capacityLine(page)).toHaveText(/已允许持久存储/);
+  await expect(button).toBeFocused();
+});
+
 for (const oldResult of [true, 'error'] as const) {
   test(`a previous opening's ${oldResult === true ? 'grant' : 'failure'} cannot replace the reopened panel's result`, async ({ page }) => {
     await openPanel(page); await capacity(page, 0, 90);

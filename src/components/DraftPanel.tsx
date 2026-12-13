@@ -121,7 +121,8 @@ export default function DraftPanel({ open, drafts, currentId, busy, error, resto
       <p>{storage ? `本源站点已使用 ${formatBytes(storage.usage)} / 估算配额 ${formatBytes(storage.quota)}` : storageLoading ? '正在读取容量估算…' : '浏览器未提供有效容量估算。'}{persistent === true && ' · 已允许持久存储'}</p>
       {storage && storage.quota > 0 && storage.usage / storage.quota >= .8 && <p className="storage-warning" role="alert">本地存储接近配额上限，请导出并清理不需要的草稿。</p>}
       <div><small aria-live="polite">{[capacityMessage, persistenceMessage].filter(Boolean).join(' ') || '清理网站数据、隐私模式或浏览器回收存储可能删除草稿，导出文件才是独立备份。'}</small>
-        <button disabled={typeof navigator.storage?.persist !== 'function' || busy || requesting} aria-busy={requesting} onClick={() => void requestPersistence()}>申请持久存储</button></div>
+        {/* Keep keyboard focus during the request; requestPersistence guards against repeated activation. */}
+        <button disabled={typeof navigator.storage?.persist !== 'function' || busy} aria-disabled={requesting} aria-busy={requesting} onClick={() => void requestPersistence()}>申请持久存储</button></div>
     </div>
   </dialog>;
 }

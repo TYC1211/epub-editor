@@ -1,6 +1,6 @@
 import { useEffect, useRef, type RefObject } from 'react';
 import { basicSetup } from 'codemirror';
-import { Compartment, EditorState, Transaction } from '@codemirror/state';
+import { Compartment, EditorSelection, EditorState, Transaction } from '@codemirror/state';
 import { EditorView, highlightWhitespace } from '@codemirror/view';
 import { isolateHistory } from '@codemirror/commands';
 import { xml } from '@codemirror/lang-xml';
@@ -16,6 +16,21 @@ const wrappingConfig = new Compartment();
 const whitespaceConfig = new Compartment();
 const fontConfig = new Compartment();
 const sourceFont = (zoom = 100) => EditorView.theme({ '&': { fontSize: `${13 * zoom / 100}px` } });
+
+function visibleSelectionHead(view: EditorView) {
+  const { scrollDOM, state } = view;
+  if (!scrollDOM.clientWidth || !scrollDOM.clientHeight) return;
+  const { main } = state.selection;
+  const side = main.assoc || (main.head > main.anchor ? -1 : 1);
+  const caret = view.coordsAtPos(main.head, side);
+  if (!caret) return;
+  const pane = scrollDOM.getBoundingClientRect();
+  const left = view.dom.querySelector('.cm-gutters')?.getBoundingClientRect().right ?? pane.left;
+  if (caret.left >= left && caret.right <= pane.left + scrollDOM.clientWidth &&
+      caret.bottom > pane.top && caret.top < pane.top + scrollDOM.clientHeight) {
+    return EditorSelection.cursor(main.head, side);
+  }
+}
 
 export interface EditorHandle {
   view: EditorView;
@@ -49,6 +64,8 @@ interface Props {
 export default function CodeEditor(props: Props) {
   const host = useRef<HTMLDivElement>(null);
   const callbacks = useRef(props);
+  const { lineWrapping, fontZoom } = props;
+  const lastLayout = useRef({ lineWrapping, fontZoom });
   callbacks.current = props;
   useEffect(() => {
     const listeners = [
@@ -145,15 +162,23 @@ export default function CodeEditor(props: Props) {
     props.handle.current?.view.dispatch({ effects: readOnlyConfig.reconfigure(EditorState.readOnly.of(!!props.disabled)) });
   }, [props.disabled]);
   useEffect(() => {
-    // Reconfigure restored file states too, without replacing document, selection or history.
-    props.handle.current?.view.dispatch({ effects: wrappingConfig.reconfigure(props.lineWrapping === false ? [] : EditorView.lineWrapping) });
-  }, [props.lineWrapping]);
+    const view = props.handle.current?.view;
+    if (!view) return;
+    const previous = lastLayout.current;
+    lastLayout.current = { lineWrapping, fontZoom };
+    const effects = [wrappingConfig.reconfigure(lineWrapping === false ? [] : EditorView.lineWrapping),
+      fontConfig.reconfigure(sourceFont(fontZoom))];
+    // Anchor visible carets through reflow. A caret already off-screen should not interrupt manual scrolling.
+    if (previous.lineWrapping !== lineWrapping || previous.fontZoom !== fontZoom) {
+      const cursor = visibleSelectionHead(view);
+      if (cursor) effects.push(EditorView.scrollIntoView(cursor));
+    }
+    // Reconfigure restored file states too, while retaining document, selection and history.
+    view.dispatch({ effects });
+  }, [props.handle, lineWrapping, fontZoom]);
   useEffect(() => {
     props.handle.current?.view.dispatch({ effects: whitespaceConfig.reconfigure(props.showWhitespace ? highlightWhitespace() : []) });
   }, [props.showWhitespace]);
-  useEffect(() => {
-    props.handle.current?.view.dispatch({ effects: fontConfig.reconfigure(sourceFont(props.fontZoom)) });
-  }, [props.fontZoom]);
   useEffect(() => {
     const request = props.focusRequest;
     if (!request) return;

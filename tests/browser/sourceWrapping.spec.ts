@@ -55,6 +55,47 @@ test('display toggle preserves a nonempty source selection', async ({ page }) =>
   expect(await backup(page)).toBe(source);
 });
 
+test('wrapping and font changes keep the current visible source position in the viewport', async ({ page }) => {
+  const longLine = `<body><p>${'word '.repeat(145)}viewportAnchor</p></body>`;
+  const original = source.replace(`<body><p>${text}</p></body>`, longLine);
+  const position = `3:${longLine.indexOf('viewportAnchor') + 1}`;
+  await page.goto('/');
+  await page.getByLabel('选择 XHTML 文件').setInputFiles({ name: 'viewport.xhtml', mimeType: 'application/xhtml+xml', buffer: Buffer.from(original) });
+  await page.getByRole('button', { name: '跳转行', exact: true }).click();
+  await page.getByLabel('行号或行号:列号').fill(position);
+  await page.getByRole('button', { name: '跳转', exact: true }).click();
+
+  const anchorVisible = () => page.locator('.cm-scroller').evaluate(scroller => {
+    const walker = document.createTreeWalker(scroller.querySelector('.cm-content')!, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const index = node.textContent?.indexOf('viewportAnchor') ?? -1;
+      if (index < 0) continue;
+      const range = document.createRange();
+      range.setStart(node, index);
+      range.setEnd(node, index + 1);
+      const glyph = range.getBoundingClientRect();
+      const pane = scroller.getBoundingClientRect();
+      const contentLeft = scroller.querySelector('.cm-gutters')!.getBoundingClientRect().right;
+      return glyph.left >= contentLeft && glyph.right <= pane.left + scroller.clientWidth &&
+        glyph.top >= pane.top && glyph.bottom <= pane.top + scroller.clientHeight;
+    }
+    return false;
+  });
+  await expect.poll(anchorVisible).toBe(true);
+  const footer = page.getByRole('button', { name: '源码光标位置' });
+  await expect(footer).toHaveText(`第 3 行 · 第 ${position.split(':')[1]} 列`);
+  await toggle(page).press('Space'); await wrapping(page, false);
+  await expect.poll(anchorVisible).toBe(true);
+  await expect(toggle(page)).toBeFocused();
+  await page.getByLabel('源码字号').selectOption('150');
+  await expect.poll(anchorVisible).toBe(true);
+  await toggle(page).click(); await wrapping(page, true);
+  await expect.poll(anchorVisible).toBe(true);
+  await expect(footer).toHaveText(`第 3 行 · 第 ${position.split(':')[1]} 列`);
+  await expect(page.locator('.modified')).toHaveCount(0);
+  expect(await backup(page)).toBe(original);
+});
+
 test('session wrapping applies to CSS and previously cached chapters and resets on reload', async ({ page }) => {
   await page.goto('/');
   await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'wrap.epub', mimeType: 'application/epub+zip', buffer: Buffer.from(await createFixture()) });

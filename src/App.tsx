@@ -79,6 +79,17 @@ function sourceBlockAtOffset(chapter: Chapter, offset: number) {
     .sort((a, b) => (a.to - a.from) - (b.to - b.from))[0];
 }
 
+function refocusSourceEditor(view: EditorHandle['view']) {
+  const { anchor, head } = view.state.selection.main;
+  view.focus();
+  // Chromium can restore a stale DOM caret when focus returns from a dialog input.
+  const isRendered = (offset: number) => view.visibleRanges.some(range => range.from <= offset && offset <= range.to);
+  if (!view.hasFocus || anchor === head || !isRendered(anchor) || !isRendered(head)) return;
+  const domAnchor = view.domAtPos(anchor, anchor < head ? 1 : -1);
+  const domHead = view.domAtPos(head, anchor < head ? -1 : 1);
+  view.contentDOM.ownerDocument.getSelection()?.setBaseAndExtent(domAnchor.node, domAnchor.offset, domHead.node, domHead.offset);
+}
+
 export default function App() {
   const [source, setSource] = useState(sample);
   const [revision, setRevision] = useState(0);
@@ -379,7 +390,7 @@ export default function App() {
 
   useEffect(() => { if (edit) textarea.current?.focus(); }, [!!edit]);
   useEffect(() => {
-    if (sourceJumpWasOpen.current && !sourceJump) editor.current?.view.focus();
+    if (sourceJumpWasOpen.current && !sourceJump && editor.current) refocusSourceEditor(editor.current.view);
     sourceJumpWasOpen.current = !!sourceJump;
   }, [!!sourceJump]);
   useEffect(() => {
@@ -387,22 +398,7 @@ export default function App() {
     sourceRestoreWasOpen.current = !!sourceRestore;
   }, [!!sourceRestore]);
   useEffect(() => {
-    if (sourceReplaceWasOpen.current && !sourceReplace) {
-      const view = editor.current?.view;
-      if (view) {
-        const { anchor, head } = view.state.selection.main;
-        view.focus();
-        // Chromium can restore a stale DOM caret when focus returns from the search input.
-        // Reapply the editor's selection only when both endpoints are rendered.
-        const isRendered = (offset: number) => view.visibleRanges.some(range => range.from <= offset && offset <= range.to);
-        if (view.hasFocus && anchor !== head && isRendered(anchor) && isRendered(head)) {
-          const direction = anchor < head ? 1 : -1;
-          const domAnchor = view.domAtPos(anchor, direction);
-          const domHead = view.domAtPos(head, direction === 1 ? -1 : 1);
-          view.contentDOM.ownerDocument.getSelection()?.setBaseAndExtent(domAnchor.node, domAnchor.offset, domHead.node, domHead.offset);
-        }
-      }
-    }
+    if (sourceReplaceWasOpen.current && !sourceReplace && editor.current) refocusSourceEditor(editor.current.view);
     sourceReplaceWasOpen.current = !!sourceReplace;
   }, [!!sourceReplace]);
 

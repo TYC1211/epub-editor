@@ -79,7 +79,9 @@ function runPreviewBridge(resolveAnchor: typeof resolveReadingAnchor, channel: s
   let keyboardLink: { key: number; element: HTMLAnchorElement } | null = null;
   const send = (event: PreviewPayload | { type: 'captured-position'; request: string; position: CapturedPreviewPosition | null }) =>
     window.parent.postMessage({ ...event, channel }, parentOrigin);
-  const blocks = () => [...document.querySelectorAll<HTMLElement>('[data-locatable]')]
+  // Plain list items can hold the reading position without becoming editable
+  // blocks. Skip containers that would overlap a more precise nested anchor.
+  const blocks = () => [...document.querySelectorAll<HTMLElement>('[data-locatable], li:not(:has(li, [data-locatable]))')]
     .filter(element => element.getClientRects().length && element.getBoundingClientRect().height > 0);
   function capture() {
     const elements = blocks();

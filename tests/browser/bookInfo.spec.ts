@@ -22,6 +22,7 @@ test('read-only book information shows metadata and counts, and Escape returns t
   await expect(dialog.locator('input, textarea')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(dialog).not.toBeVisible();
+  await expect(page.getByRole('button', { name: '书籍信息', exact: true })).toBeFocused();
   await expect(page.locator('.modified')).toHaveCount(0);
 });
 
@@ -35,4 +36,5 @@ test('book information fits a mobile screen and closes via its button', async ({
   expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
   await dialog.getByRole('button', { name: '关闭信息', exact: true }).click();
   await expect(dialog).not.toBeVisible();
+  await expect(page.getByRole('button', { name: '书籍信息', exact: true })).toBeFocused();
 });

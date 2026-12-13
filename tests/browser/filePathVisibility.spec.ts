@@ -210,6 +210,56 @@ test('the document bar distinguishes marked EPUB paths on desktop and narrow scr
   await expect(page.locator('.modified')).toHaveCount(0);
 });
 
+for (const layout of ['desktop', 'narrow'] as const) {
+  test(`source dialogs identify the original EPUB file (${layout})`, async ({ page }) => {
+    if (layout === 'narrow') await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    const bytes = await createZipNameBookFixture();
+    await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'source-dialogs.epub', mimeType: 'application/epub+zip', buffer: Buffer.from(bytes) });
+    await ready(page);
+    const select = page.getByLabel('选择书内文件', { exact: true });
+    const openFile = async (path: string) => {
+      if (layout === 'narrow') {
+        await select.selectOption({ value: path });
+        await page.locator('.mobile-tabs').getByRole('button', { name: '代码', exact: true }).click();
+      } else await file(page, path).click();
+      await ready(page, path);
+    };
+    const openDialog = async (button: string, title: string, label: string, suffix = '') => {
+      await action(page, button).click();
+      const dialog = page.getByRole('dialog', { name: title, exact: true });
+      await expect(dialog).toBeVisible();
+      const header = dialog.locator('.draft-header p');
+      expect.soft(await header.textContent()).toBe(label + suffix);
+      expect.soft(await header.locator('bdi[dir="ltr"]').allTextContents()).toEqual([label]);
+      return dialog;
+    };
+    const close = async (dialog: ReturnType<Page['getByRole']>) => {
+      await page.keyboard.press('Escape');
+      await expect(dialog).not.toBeVisible();
+    };
+
+    await openFile(plainCssPath);
+    await close(await openDialog('原文对照', '原文对照', 'names.css', ' · 内容与原始文件一致'));
+    await openFile(prefixCssPath);
+    const marked = '\\uFEFFnames.css';
+    await close(await openDialog('原文对照', '原文对照', marked, ' · 内容与原始文件一致'));
+    await close(await openDialog('源码替换', '当前文件源码替换', marked));
+    await close(await openDialog('跳转行', '跳转到源码行', marked));
+    await editCss(page);
+    expect(await backup(page)).toBe(prefixCssEdited);
+    const restore = await openDialog('恢复原文', '恢复当前文件原文', marked);
+    await restore.getByRole('button', { name: '确认恢复此文件', exact: true }).click();
+    await expect(restore).not.toBeVisible();
+    await ready(page, prefixCssPath);
+    expect(await backup(page)).toBe(prefixCss);
+    await action(page, '撤销').click();
+    expect(await backup(page)).toBe(prefixCssEdited);
+    await openFile(plainCssPath);
+    expect(await backup(page)).toBe(plainCss);
+  });
+}
+
 test('display hints never bypass paused filtering or row guards and a controlled failed replacement preserves the actual source redo branch', async ({ page }, info) => {
   await open(page, info); await file(page, prefixCssPath).click(); await ready(page, prefixCssPath); await editCss(page);
   await action(page, '撤销').click(); await ready(page, prefixCssPath); await history(page, 0, 1);

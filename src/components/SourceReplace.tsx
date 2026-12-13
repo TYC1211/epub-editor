@@ -1,15 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Text } from '@codemirror/state';
 import { sourceLocation } from '../core/sourcePosition';
 import { MAX_SOURCE_QUERY_LENGTH, MAX_SOURCE_REPLACEMENT_LENGTH, sourceReplacementMatches, sourceReplacementPatch, type SourceMatch, type SourceReplacement } from '../core/sourceReplace';
 
 interface Props {
-  filename: string; source: string; initialQuery: string; initialOffset: number; disabled: boolean; stale: boolean;
+  pathLabel: ReactNode; source: string; initialQuery: string; initialOffset: number; disabled: boolean; stale: boolean;
   selection?: SourceMatch;
   onReplace: (request: SourceReplacement) => void; onLocate: (from: number, to: number) => void; onClose: () => void;
 }
 
-export default function SourceReplace({ filename, source, initialQuery, initialOffset, selection, disabled, stale, onReplace, onLocate, onClose }: Props) {
+export default function SourceReplace({ pathLabel, source, initialQuery, initialOffset, selection, disabled, stale, onReplace, onLocate, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null), input = useRef<HTMLInputElement>(null), cancelConfirmation = useRef<HTMLButtonElement>(null);
   const [query, setQuery] = useState(initialQuery), [replacement, setReplacement] = useState('');
   const [navigation, setNavigation] = useState({ query: '', index: 0 });
@@ -41,7 +41,7 @@ export default function SourceReplace({ filename, source, initialQuery, initialO
   return <dialog ref={dialog} className="draft-dialog source-replace-dialog" aria-labelledby="source-replace-title" aria-describedby="source-replace-help"
     onCompositionStart={() => { composingNow.current = true; setComposing(true); }} onCompositionEnd={() => { composingNow.current = false; setComposing(false); }}
     onCancel={event => { if (disabled || composing || composingNow.current) event.preventDefault(); else onClose(); }} onClose={onClose}>
-    <div className="draft-header"><div><h2 id="source-replace-title">当前文件源码替换</h2><p>{filename}</p></div>
+    <div className="draft-header"><div><h2 id="source-replace-title">当前文件源码替换</h2><p>{pathLabel}</p></div>
       <button disabled={disabled || composing} onClick={() => { if (!disabled && !composing && !composingNow.current) onClose(); }}>取消替换</button></div>
     <div className="source-replace-body"><p id="source-replace-help">仅当前文件、区分大小写、单行字面匹配；可能匹配标签、属性或实体。不会转义、修复语法或修改其他文件，不支持正则或替换全部。</p>
       {stale && <p className="source-replace-error" role="alert">当前文件或源码版本已变化，请取消后重新打开；旧替换不会执行。</p>}

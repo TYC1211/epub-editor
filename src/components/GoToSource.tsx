@@ -1,12 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { SourceLocation } from '../core/sourcePosition';
 
 interface Props {
-  filename: string; initial: SourceLocation; lines: number; disabled: boolean;
+  pathLabel: ReactNode; initial: SourceLocation; lines: number; disabled: boolean;
   onJump: (input: string) => void; onClose: () => void;
 }
 
-export default function GoToSource({ filename, initial, lines, disabled, onJump, onClose }: Props) {
+export default function GoToSource({ pathLabel, initial, lines, disabled, onJump, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [value, setValue] = useState(`${initial.line}:${initial.column}`);
@@ -16,7 +16,7 @@ export default function GoToSource({ filename, initial, lines, disabled, onJump,
   useEffect(() => { dialog.current?.showModal(); input.current?.focus(); input.current?.select(); }, []);
   return <dialog ref={dialog} className="draft-dialog source-jump-dialog" aria-labelledby="source-jump-title"
     onCancel={event => { if (disabled || composing || composingNow.current) event.preventDefault(); else onClose(); }} onClose={onClose}>
-    <div className="draft-header"><div><h2 id="source-jump-title">跳转到源码行</h2><p>{filename}</p></div>
+    <div className="draft-header"><div><h2 id="source-jump-title">跳转到源码行</h2><p>{pathLabel}</p></div>
       <button disabled={disabled || composing} onClick={() => { if (!disabled && !composing && !composingNow.current) onClose(); }}>取消跳转</button></div>
     <form onSubmit={event => {
       event.preventDefault();

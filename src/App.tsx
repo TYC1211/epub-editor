@@ -215,6 +215,7 @@ export default function App() {
     }));
   }, [book?.manifest]);
   const documentPathLabel = book ? filePathDisplay(filename).path : filename;
+  const sourceDialogPath = (path: string) => book ? <bdi dir="ltr">{filePathDisplay(path).path}</bdi> : path;
   const spineIndex = book?.spine.findIndex(item => item.path === (isCss ? lastChapter : filename)) ?? -1;
   const dirty = book ? book.changes.size > 0 : source !== baseline;
   const currentFileDirty = book ? book.changes.has(filename) : source !== baseline;
@@ -1511,13 +1512,13 @@ export default function App() {
       report={contents} activePath={filename} disabled={busy || composing || readingComposing || !!edit}
       canLocate={dialogOpeningAllowed} onFilterComposition={updateContentsComposition} onNavigate={navigateContents} />}
     {book && <BookInfo book={book} open={bookInfoOpen} onClose={() => setBookInfoOpen(false)} />}
-    {comparisonOpen && <SourceComparison filename={filename} original={originalSource} current={source} pending={!!edit} onClose={() => setComparisonOpen(false)} />}
-    {sourceRestore && <RestoreSource filename={sourceRestore.filename} originalLength={sourceRestore.original.length} currentLength={sourceRestore.current.length}
+    {comparisonOpen && <SourceComparison pathLabel={sourceDialogPath(filename)} original={originalSource} current={source} pending={!!edit} onClose={() => setComparisonOpen(false)} />}
+    {sourceRestore && <RestoreSource pathLabel={sourceDialogPath(sourceRestore.filename)} originalLength={sourceRestore.original.length} currentLength={sourceRestore.current.length}
       disabled={busy || composing || readingComposing || !!edit} onRestore={restoreCurrentSource} onClose={() => setSourceRestore(null)} />}
-    {sourceReplace && <SourceReplace filename={sourceReplace.filename} source={sourceReplace.source} initialQuery={sourceReplace.initialQuery} initialOffset={sourceReplace.initialOffset} selection={sourceReplace.selection}
+    {sourceReplace && <SourceReplace pathLabel={sourceDialogPath(sourceReplace.filename)} source={sourceReplace.source} initialQuery={sourceReplace.initialQuery} initialOffset={sourceReplace.initialOffset} selection={sourceReplace.selection}
       stale={!sourceReplaceCurrent} disabled={busy || composing || readingComposing || !!edit} onReplace={replaceCurrentSourceMatch}
       onLocate={locateSourceReplacement} onClose={() => setSourceReplace(null)} />}
-    {sourceJump && <GoToSource filename={sourceJump.filename} initial={sourceJump.initial} lines={sourceJump.lines}
+    {sourceJump && <GoToSource pathLabel={sourceDialogPath(sourceJump.filename)} initial={sourceJump.initial} lines={sourceJump.lines}
       disabled={busy || composing || readingComposing || !!edit} onJump={jumpToSource} onClose={() => setSourceJump(null)} />}
     <DraftPanel open={draftPanelOpen} drafts={localDrafts.drafts} currentId={draftSession?.id} busy={busy} error={localDrafts.error || draftActionError || (draftPanelOpen ? persistence.message : '')}
       restoreError={draftRestoreError} onClose={() => { setDraftPanelOpen(false); setDraftActionError(''); setDraftRestoreError(null); }}

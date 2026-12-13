@@ -154,6 +154,8 @@ export default function App() {
     setContentsComposing(contentsComposingNow.current.size > 0);
   }, []);
   const [contentsOpen, setContentsOpen] = useState(false);
+  const contentsButton = useRef<HTMLButtonElement>(null);
+  const restoreContentsFocus = useRef(false);
   const [bookInfoOpen, setBookInfoOpen] = useState(false);
   const bookInfoButton = useRef<HTMLButtonElement>(null);
   const restoreBookInfoFocus = useRef(false);
@@ -400,6 +402,11 @@ export default function App() {
   }, [dirty, edit, originCandidate, draftSession, composing, readingComposing, draftStatus]);
 
   useEffect(() => { if (edit) textarea.current?.focus(); }, [!!edit]);
+  useEffect(() => {
+    if (contentsOpen || !restoreContentsFocus.current) return;
+    restoreContentsFocus.current = false;
+    if (!modalOpen) contentsButton.current?.focus({ preventScroll: true });
+  }, [contentsOpen, modalOpen]);
   useEffect(() => {
     if (bookInfoOpen || !restoreBookInfoFocus.current) return;
     restoreBookInfoFocus.current = false;
@@ -1273,7 +1280,7 @@ export default function App() {
         <button ref={searchToggle} disabled={dialogOpeningBlocked} title="全书搜索（Ctrl / ⌘ + Shift + F）"
           aria-keyshortcuts="Control+Shift+F Meta+Shift+F" aria-expanded={searchOpen} aria-controls={searchOpen ? 'book-search' : undefined}
           onClick={toggleSearch}>全书搜索</button>
-        {book && <button disabled={dialogOpeningBlocked} onClick={() => openDialog('contents')}>书籍目录</button>}
+        {book && <button ref={contentsButton} disabled={dialogOpeningBlocked} onClick={() => openDialog('contents')}>书籍目录</button>}
         {book && <button ref={bookInfoButton} disabled={dialogOpeningBlocked} onClick={() => openDialog('info')}>书籍信息</button>}
         <button disabled={dialogOpeningBlocked} onClick={() => openDialog('drafts')}>本地草稿</button>
         <button ref={epubOpenButton} disabled={dialogOpeningBlocked} onClick={() => openFilePicker(epubInput.current)}>打开 EPUB</button>
@@ -1545,7 +1552,10 @@ export default function App() {
         </ResizableSplit>
       </main>
     </div>
-    {contents && <ContentsDialog key={bookFileListKey} open={contentsOpen} onClose={() => setContentsOpen(false)} canClose={() => !contentsComposingNow.current.size}
+    {contents && <ContentsDialog key={bookFileListKey} open={contentsOpen} onClose={() => {
+      restoreContentsFocus.current = true;
+      setContentsOpen(false);
+    }} canClose={() => !contentsComposingNow.current.size}
       report={contents} activePath={filename} disabled={busy || composing || readingComposing || !!edit}
       canLocate={dialogOpeningAllowed} onFilterComposition={updateContentsComposition} onNavigate={navigateContents} />}
     {book && <BookInfo book={book} open={bookInfoOpen} onClose={() => {

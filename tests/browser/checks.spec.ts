@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import JSZip from 'jszip';
 import { chapterOne, chapterTwo, createFixture, paths } from '../fixtures/book';
+import { createVisibilityGroupsFixture, visibilityPaths } from '../fixtures/filePathVisibility';
 import { captureRenderWarnings } from './renderWarnings';
 
 test('opens the chapter causing a missing reference and clears stale checks after correction', async ({ page }) => {
@@ -624,6 +625,71 @@ for (const layout of ['desktop', 'narrow'] as const) {
     await expect(onlyCurrent).not.toBeChecked();
     await expect(onlyErrors).not.toBeChecked();
     await expect(report.locator('.issue-error, .issue-warning')).toHaveCount(3);
+    if (layout === 'narrow') expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+}
+
+for (const layout of ['desktop', 'narrow'] as const) {
+  test(`marks invisible paths in check findings and opens the original files (${layout})`, async ({ page }) => {
+    if (layout === 'narrow') await page.setViewportSize({ width: 390, height: 844 });
+    const zip = await JSZip.loadAsync(await createVisibilityGroupsFixture());
+    zip.file('mimetype', 'application/epub+zip', { compression: 'STORE', createFolders: false });
+    const broken = chapterTwo.replace('</body>', '<img src="missing-check-image.png" alt="" /></body>');
+    const plainText = '普通路径的章节源码。';
+    zip.file(paths.two, broken.replace('第二章的原始文字。', plainText), { createFolders: false });
+    zip.file(visibilityPaths.second, broken, { createFolders: false });
+    zip.remove(visibilityPaths.image);
+    const opf = await zip.file('OPS/book.opf')!.async('string');
+    zip.file('OPS/book.opf', opf.replace('</manifest>',
+      '<item id="check-plain-two" href="Text/two.xhtml" media-type="application/xhtml+xml"/></manifest>'), { createFolders: false });
+    const buffer = Buffer.from(await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' }));
+    await page.goto('/');
+    await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'check-paths.epub', mimeType: 'application/epub+zip', buffer });
+    const openFile = page.getByLabel('选择书内文件', { exact: true });
+    await expect(openFile).toHaveValue(paths.one);
+    await page.getByRole('button', { name: '检查书籍', exact: true }).click();
+
+    const report = page.getByRole('region', { name: '检查结果' });
+    const list = report.getByRole('region', { name: '检查条目' });
+    const targets = list.locator('.issue-file');
+    const markedSecond = 'OPS/Text/\\u200Ftwo.xhtml';
+    const markedImage = 'Ghost/\\u200Bdir/pixel.png';
+    const marked = list.getByRole('button', { name: `打开检查文件 ${markedSecond}`, exact: true });
+    const plain = list.getByRole('button', { name: `打开检查文件 ${paths.two}`, exact: true });
+    const query = report.getByRole('textbox', { name: '筛选检查条目' });
+    await expect(report.getByRole('heading')).toHaveText('基础检查：3 个错误，0 个警告');
+    await expect(targets).toHaveText([markedSecond, paths.two]);
+    await expect(marked.locator('bdi')).toHaveAttribute('dir', 'ltr');
+    await expect(list.locator('.issue-error strong')).toHaveText(`${markedImage}（当前不可编辑）`);
+    await expect(list.getByRole('button', { name: `打开检查文件 ${markedImage}`, exact: true })).toHaveCount(0);
+
+    for (const value of [visibilityPaths.second, markedSecond.toUpperCase()]) {
+      await query.fill(value);
+      await expect(targets).toHaveText([markedSecond]);
+    }
+    await marked.press('Enter');
+    await expect(openFile).toHaveValue(visibilityPaths.second);
+    const source = page.locator('.cm-content');
+    await expect(source).toBeFocused();
+    await expect(source).toContainText('第二章的原始文字。');
+
+    await query.fill(paths.two);
+    await expect(targets).toHaveText([paths.two]);
+    await plain.click();
+    await expect(openFile).toHaveValue(paths.two);
+    await expect(source).toBeVisible();
+    await expect(source).toContainText(plainText);
+    await query.fill('missing-check-image.png');
+    await expect(targets).toHaveText([markedSecond, paths.two]);
+    await report.getByRole('checkbox', { name: '仅看本文件', exact: true }).check();
+    await expect(targets).toHaveText([paths.two]);
+
+    const [download] = await Promise.all([page.waitForEvent('download'), report.getByRole('button', { name: '下载检查报告' }).click()]);
+    const text = await readFile((await download.path())!, 'utf8');
+    for (const path of [visibilityPaths.second, paths.two, visibilityPaths.image]) expect(text).toContain(`[错误] ${path}\n`);
+    await expect(page.getByRole('button', { name: '撤销', exact: true })).toBeDisabled();
+    await expect(page.getByRole('button', { name: '重做', exact: true })).toBeDisabled();
+    await expect(page.locator('.modified')).toHaveCount(0);
     if (layout === 'narrow') expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 }

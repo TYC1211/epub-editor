@@ -1210,18 +1210,19 @@ export default function App() {
   const currentFileOnly = bookCheck?.currentFileOnly ?? false;
   const checkQuery = bookCheck?.query ?? '';
   const issueGroups = useMemo(() => {
-    const groups = new Map<string, { issue: BookIssue; count: number }>();
+    const groups = new Map<string, { issue: BookIssue; count: number; pathLabel: string }>();
     for (const issue of issues ?? []) {
       const key = JSON.stringify([issue.level, issue.path, issue.message]);
       const group = groups.get(key);
       if (group) group.count += 1;
-      else groups.set(key, { issue, count: 1 });
+      else groups.set(key, { issue, count: 1, pathLabel: filePathDisplay(issue.path).path });
     }
     return [...groups];
   }, [issues]);
-  const visibleIssues = useMemo(() => issueGroups.filter(([, { issue }]) =>
+  const visibleIssues = useMemo(() => issueGroups.filter(([, { issue, pathLabel }]) =>
     (!errorsOnly || issue.level === 'error') && (!currentFileOnly || issue.path === filename) &&
-    (!checkQuery || issue.path.toLowerCase().includes(checkQuery) || issue.message.toLowerCase().includes(checkQuery))),
+    (!checkQuery || issue.path.toLowerCase().includes(checkQuery) || pathLabel.toLowerCase().includes(checkQuery) ||
+      issue.message.toLowerCase().includes(checkQuery))),
   [issueGroups, errorsOnly, currentFileOnly, filename, checkQuery]);
   const importCopyPhase = importCopy?.failure === notice ? importCopy.phase : undefined;
   return <div className="app">
@@ -1355,9 +1356,13 @@ export default function App() {
             {!!visibleIssues.length && <p className="check-help">点击文件路径打开源码，手动修复后重新检查；不自动修改，也不定位到具体错误字符。</p>}
             {!visibleIssues.length && <p className="check-help" role="status">{currentFileOnly
               ? '当前文件没有符合筛选条件的检查条目。' : checkQuery ? '没有匹配的检查条目。' : '当前没有错误，取消“仅看错误”可查看警告。'}</p>}
-            {visibleIssues.map(([key, { issue, count }]) => <p key={key} className={`issue-${issue.level}`}><span>{issue.level === 'error' ? '错误' : '警告'}</span>
-              {canOpenBookSource(issue.path) ? <button className="issue-file" aria-label={`打开检查文件 ${issue.path}`} disabled={busy || composing || readingComposing || !!edit}
-                title="打开相关文件源码" onClick={event => openCheckedIssue(issue, event.detail === 0 ? event.currentTarget : undefined)}>{issue.path}</button> : <strong>{issue.path}<small>（当前不可编辑）</small></strong>} — {issue.message}{count > 1 && <small>（出现 {count} 次）</small>}</p>)}
+            {visibleIssues.map(([key, { issue, count, pathLabel }]) => <p key={key} className={`issue-${issue.level}`}>
+              <span>{issue.level === 'error' ? '错误' : '警告'}</span>
+              {canOpenBookSource(issue.path) ? <button className="issue-file" aria-label={`打开检查文件 ${pathLabel}`} disabled={busy || composing || readingComposing || !!edit}
+                title="打开相关文件源码" onClick={event => openCheckedIssue(issue, event.detail === 0 ? event.currentTarget : undefined)}><bdi dir="ltr">{pathLabel}</bdi></button>
+                : <strong><bdi dir="ltr">{pathLabel}</bdi><small>（当前不可编辑）</small></strong>}
+              {' — '}{issue.message}{count > 1 && <small>（出现 {count} 次）</small>}
+            </p>)}
           </div>}
         </section>}
         <div className="mobile-tabs" aria-label="切换编辑视图">

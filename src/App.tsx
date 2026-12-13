@@ -84,10 +84,17 @@ function refocusSourceEditor(view: EditorHandle['view']) {
   view.focus();
   // Chromium can restore a stale DOM caret when focus returns from a dialog input.
   const isRendered = (offset: number) => view.visibleRanges.some(range => range.from <= offset && offset <= range.to);
-  if (!view.hasFocus || anchor === head || !isRendered(anchor) || !isRendered(head)) return;
+  if (!view.hasFocus || !isRendered(anchor) || !isRendered(head)) return;
+  const selection = view.contentDOM.ownerDocument.getSelection();
+  if (!selection) return;
+  if (anchor === head) {
+    const caret = view.domAtPos(head);
+    selection.collapse(caret.node, caret.offset);
+    return;
+  }
   const domAnchor = view.domAtPos(anchor, anchor < head ? 1 : -1);
   const domHead = view.domAtPos(head, anchor < head ? -1 : 1);
-  view.contentDOM.ownerDocument.getSelection()?.setBaseAndExtent(domAnchor.node, domAnchor.offset, domHead.node, domHead.offset);
+  selection.setBaseAndExtent(domAnchor.node, domAnchor.offset, domHead.node, domHead.offset);
 }
 
 export default function App() {

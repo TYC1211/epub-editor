@@ -89,26 +89,30 @@ test('CSS line jump and its cursor survive local draft recovery without modifyin
   expect(await readFile((await (await download).path())!, 'utf8')).toBe(css.replace('  color: blue;', '  /*光标*/color: blue;'));
 });
 
-test('canceling a reopened CSS line jump preserves the editor selection', async ({ page }) => {
-  const css = '.a {\r\n  color: red;\r\n}\r\n.b {\r\n  color: blue;\r\n}';
-  await page.goto('/');
-  await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'position.epub', mimeType: 'application/epub+zip', buffer: Buffer.from(await createFixture({ [paths.css]: css })) });
-  await page.locator(`.book-files button[title="${paths.css}"]`).click();
-  await jump(page, '5:14');
-  for (let index = 0; index < 4; index++) await page.keyboard.press('Shift+ArrowLeft');
-  const selectedText = () => page.evaluate(() => getSelection()?.toString());
-  await expect.poll(selectedText).toBe('blue');
-  const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: '源码备份', exact: true }).click();
-  expect(await readFile((await (await download).path())!, 'utf8')).toBe(css);
-  await page.getByRole('button', { name: '跳转行', exact: true }).click();
-  await expect(dialog(page).getByLabel('行号或行号:列号')).toHaveValue('5:10');
-  await page.keyboard.press('Escape');
-  await expect(page.locator('.cm-content')).toBeFocused();
-  await expect.poll(selectedText).toBe('blue');
-  await page.keyboard.insertText('teal');
-  await expect(page.locator('.cm-line').filter({ hasText: 'color: teal;' })).toBeVisible();
-});
+for (const mode of ['selection', 'caret'] as const) {
+  test(`canceling a reopened CSS line jump preserves the editor ${mode}`, async ({ page }) => {
+    const css = '.a {\r\n  color: red;\r\n}\r\n.b {\r\n  color: blue;\r\n}';
+    await page.goto('/');
+    await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'position.epub', mimeType: 'application/epub+zip', buffer: Buffer.from(await createFixture({ [paths.css]: css })) });
+    await page.locator(`.book-files button[title="${paths.css}"]`).click();
+    await jump(page, mode === 'selection' ? '5:14' : '5:10');
+    if (mode === 'selection') {
+      for (let index = 0; index < 4; index++) await page.keyboard.press('Shift+ArrowLeft');
+    }
+    const selectedText = () => page.evaluate(() => getSelection()?.toString());
+    await expect.poll(selectedText).toBe(mode === 'selection' ? 'blue' : '');
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: '源码备份', exact: true }).click();
+    expect(await readFile((await (await download).path())!, 'utf8')).toBe(css);
+    await page.getByRole('button', { name: '跳转行', exact: true }).click();
+    await expect(dialog(page).getByLabel('行号或行号:列号')).toHaveValue('5:10');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.cm-content')).toBeFocused();
+    await expect.poll(selectedText).toBe(mode === 'selection' ? 'blue' : '');
+    await page.keyboard.insertText('teal');
+    await expect(page.locator('.cm-line').filter({ hasText: mode === 'selection' ? 'color: teal;' : 'color: tealblue;' })).toBeVisible();
+  });
+}
 
 test('source jump shortcut respects dialogs, pending reading edits and composition', async ({ page }) => {
   await importSource(page);

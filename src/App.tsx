@@ -158,6 +158,8 @@ export default function App() {
   const [changesOpen, setChangesOpen] = useState(false);
   const changesToggle = useRef<HTMLButtonElement>(null);
   const [comparisonOpen, setComparisonOpen] = useState(false);
+  const comparisonButton = useRef<HTMLButtonElement>(null);
+  const restoreComparisonFocus = useRef(false);
   const [sourceRestore, setSourceRestore] = useState<SourceRestore | null>(null);
   const sourceRestoreWasOpen = useRef(false);
   const [sourceReplace, setSourceReplace] = useState<SourceReplaceSession | null>(null);
@@ -397,6 +399,11 @@ export default function App() {
 
   useEffect(() => { if (edit) textarea.current?.focus(); }, [!!edit]);
   useEffect(() => {
+    if (comparisonOpen || !restoreComparisonFocus.current) return;
+    restoreComparisonFocus.current = false;
+    if (!modalOpen) comparisonButton.current?.focus({ preventScroll: true });
+  }, [comparisonOpen, modalOpen]);
+  useEffect(() => {
     if (sourceJumpWasOpen.current && !sourceJump && editor.current) refocusSourceEditor(editor.current.view);
     sourceJumpWasOpen.current = !!sourceJump;
   }, [!!sourceJump]);
@@ -476,6 +483,11 @@ export default function App() {
     else if (target === 'info') setBookInfoOpen(true);
     else if (target === 'drafts') { offeredRecovery.current = true; setDraftRestoreError(null); setDraftPanelOpen(true); }
     else setComparisonOpen(true);
+  }
+
+  function closeComparison() {
+    restoreComparisonFocus.current = true;
+    setComparisonOpen(false);
   }
 
   function openSourceJump() {
@@ -1399,7 +1411,7 @@ export default function App() {
                   title="只从单一空光标选择所在源码行，包含已有换行；不按视觉换行，不修改源码">选中当前行</button>
                 <button disabled={busy || composing || readingComposing || !!edit || modalOpen || !sourceFolds} onClick={unfoldCurrentSource}
                   title="仅展开当前文件已有的源码折叠，不改源码、选区或修改历史">展开源码折叠<span className="history-count" aria-hidden="true">{sourceFolds}</span></button>
-                <button disabled={dialogOpeningBlocked} onClick={() => openDialog('comparison')}>原文对照</button>
+                <button ref={comparisonButton} disabled={dialogOpeningBlocked} onClick={() => openDialog('comparison')}>原文对照</button>
                 <button disabled={busy || composing || readingComposing || !!edit || !currentFileDirty} onClick={openSourceRestore} title="确认后只恢复当前文件的导入原文，可一次撤销">恢复原文</button>
                 <button disabled={busy || composing} onClick={() => { if (!editor.current?.view.compositionStarted) downloadTextBackup(source, filename.split('/').at(-1)!, originalSourceBytes); }} title="下载当前文件源码（允许语法错误）">源码备份</button>
                 <button aria-label="撤销" aria-describedby="source-history-help" disabled={busy || composing || readingComposing || !history.undo}
@@ -1530,7 +1542,7 @@ export default function App() {
       report={contents} activePath={filename} disabled={busy || composing || readingComposing || !!edit}
       canLocate={dialogOpeningAllowed} onFilterComposition={updateContentsComposition} onNavigate={navigateContents} />}
     {book && <BookInfo book={book} open={bookInfoOpen} onClose={() => setBookInfoOpen(false)} />}
-    {comparisonOpen && <SourceComparison pathLabel={sourceDialogPath(filename)} original={originalSource} current={source} pending={!!edit} onClose={() => setComparisonOpen(false)} />}
+    {comparisonOpen && <SourceComparison pathLabel={sourceDialogPath(filename)} original={originalSource} current={source} pending={!!edit} onClose={closeComparison} />}
     {sourceRestore && <RestoreSource pathLabel={sourceDialogPath(sourceRestore.filename)} originalLength={sourceRestore.original.length} currentLength={sourceRestore.current.length}
       disabled={busy || composing || readingComposing || !!edit} onRestore={restoreCurrentSource} onClose={() => setSourceRestore(null)} />}
     {sourceReplace && <SourceReplace pathLabel={sourceDialogPath(sourceReplace.filename)} source={sourceReplace.source} initialQuery={sourceReplace.initialQuery} initialOffset={sourceReplace.initialOffset} selection={sourceReplace.selection}

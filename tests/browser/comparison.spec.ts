@@ -44,3 +44,24 @@ test('mobile EPUB comparison uses the active CSS original and current version', 
   await page.getByRole('button', { name: '原文对照', exact: true }).click();
   await expect(dialog).toContainText('内容与原始文件一致');
 });
+
+for (const dismissal of ['Escape', 'close button'] as const) {
+  test(`closing source comparison with ${dismissal} returns focus to its opener`, async ({ page }) => {
+    await page.goto('/');
+    const opener = page.getByRole('button', { name: '原文对照', exact: true });
+    await opener.focus();
+    await page.keyboard.press('Enter');
+    const dialog = page.getByRole('dialog', { name: '原文对照', exact: true });
+    const source = dialog.getByLabel('当前源码');
+    await source.focus();
+    await expect(source).toBeFocused();
+
+    if (dismissal === 'Escape') await page.keyboard.press('Escape');
+    else await dialog.getByRole('button', { name: '关闭对照', exact: true }).click();
+
+    await expect(dialog).not.toBeVisible();
+    await expect(opener).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(dialog).toBeVisible();
+  });
+}

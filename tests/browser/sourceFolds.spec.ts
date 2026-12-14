@@ -118,6 +118,23 @@ test('unfolding two real gutter folds preserves CRLF/emoji source, nonempty sele
   await expect(reading(page).locator('#first')).toHaveText('甲😀乙原文。');
 });
 
+test('locating a multiline reading paragraph reveals the selected source and preserves unrelated folds', async ({ page }) => {
+  const chapter = source.replace('<p id="first">甲😀乙原文。</p>', '<p id="first">\r\n    甲😀乙原文。\r\n  </p>');
+  await importChapter(page, chapter);
+  await jump(page, '16:17'); await page.keyboard.insertText('新增');
+  await action(page, '撤销').click(); await ready(page); await history(page, 0, 1);
+
+  await foldLine(page, '<p id="first">'); await foldLine(page, '<section id="b">'); await count(page, 2);
+  await expect(page.locator('.cm-content')).not.toContainText('甲😀乙原文。');
+  await reading(page).locator('#first').click();
+  await page.getByRole('button', { name: '定位源码', exact: true }).click();
+  await expect(page.locator('.cm-content')).toBeFocused();
+  await expect(page.locator('.cm-line').filter({ hasText: '甲😀乙原文。' })).toBeInViewport();
+  await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toContain('甲😀乙原文。');
+  await count(page, 1); await expect(page.locator('.cm-content')).not.toContainText('乙😀丙原文。');
+  await history(page, 0, 1); expect(await backup(page)).toBe(chapter);
+});
+
 test('unfold is current-file only across cached XHTML/CSS states, layout preferences and byte-identical full EPUB export', async ({ page }, info) => {
   const bytes = await importBook(page, info); await foldSections(page);
   await page.getByRole('button', { name: '自动换行', exact: true }).click(); await page.getByRole('button', { name: '显示空白', exact: true }).click();

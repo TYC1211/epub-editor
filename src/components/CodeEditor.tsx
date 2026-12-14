@@ -3,6 +3,7 @@ import { basicSetup } from 'codemirror';
 import { Compartment, EditorSelection, EditorState, Transaction } from '@codemirror/state';
 import { EditorView, highlightWhitespace } from '@codemirror/view';
 import { isolateHistory } from '@codemirror/commands';
+import { foldedRanges, unfoldEffect } from '@codemirror/language';
 import { xml } from '@codemirror/lang-xml';
 import { css } from '@codemirror/lang-css';
 import { sourceOffsetTarget, sourceTarget, type SourceLocation } from '../core/sourcePosition';
@@ -109,15 +110,25 @@ export default function CodeEditor(props: Props) {
       }),
     });
     view.dispatch({ effects: callbackConfig.reconfigure(listeners) });
+    const revealLocation = (anchor: number, head: number) => {
+      const effects = [EditorView.scrollIntoView(anchor, { y: 'center' })];
+      // CodeMirror reveals folds containing the selection head, but can leave
+      // folded text inside a located range hidden when its head is outside.
+      const from = Math.min(anchor, head), to = Math.max(anchor, head);
+      if (from < to) foldedRanges(view.state).between(from, to, (start, end) => {
+        if (start < to && end > from) effects.push(unfoldEffect.of({ from: start, to: end }));
+      });
+      return effects;
+    };
     const goto = (target: SourceLocation & { offset: number }, to = target.offset) => {
-      view.dispatch({ selection: { anchor: target.offset, head: to }, effects: EditorView.scrollIntoView(target.offset, { y: 'center' }),
+      view.dispatch({ selection: { anchor: target.offset, head: to }, effects: revealLocation(target.offset, to),
         annotations: [Transaction.userEvent.of('select.goto'), Transaction.addToHistory.of(false)] });
       return target;
     };
     props.handle.current = {
       view,
       locate: (from, to) => {
-        view.dispatch({ selection: { anchor: from, head: to }, effects: EditorView.scrollIntoView(from, { y: 'center' }),
+        view.dispatch({ selection: { anchor: from, head: to }, effects: revealLocation(from, to),
           annotations: Transaction.userEvent.of('select.preview') });
       },
       gotoLine: input => goto(sourceTarget(view.state.doc, input)),

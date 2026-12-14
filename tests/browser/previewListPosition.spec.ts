@@ -20,3 +20,26 @@ test('reading zoom keeps the same list item in view in a chapter without paragra
   await expect(frame.locator('html')).toHaveCSS('zoom', '1.25');
   await expect(item).toBeInViewport();
 });
+
+test('reading zoom keeps the same table row in view in a chapter without paragraphs', async ({ page }) => {
+  const rows = Array.from({ length: 170 }, (_, index) => `<tr id="row-${index}"><th scope="row">行 ${index}</th><td>表格内容 ${index}</td></tr>`).join('');
+  const chapter = chapterOne.replace(/<body>.*<\/body>/, `<body><table><tbody>${rows}</tbody></table></body>`);
+  await page.goto('/');
+  await page.getByLabel('选择 EPUB 文件').setInputFiles({
+    name: 'table-reading-position.epub', mimeType: 'application/epub+zip',
+    buffer: Buffer.from(await createFixture({ [paths.one]: chapter })),
+  });
+  const iframe = page.locator('iframe[title="阅读预览"]');
+  const frame = iframe.contentFrame();
+  const row = frame.locator('#row-110');
+  await expect(iframe).toHaveAttribute('aria-busy', 'false');
+  await row.evaluate(element => element.scrollIntoView({ block: 'center' }));
+  await expect(row).toBeInViewport();
+  const zoom = page.getByRole('combobox', { name: '阅读缩放' });
+  await zoom.selectOption({ label: '150%' });
+  await expect(frame.locator('html')).toHaveCSS('zoom', '1.5');
+  await expect(row).toBeInViewport();
+  await zoom.selectOption({ label: '100%' });
+  await expect(frame.locator('html')).toHaveCSS('zoom', '1');
+  await expect(row).toBeInViewport();
+});

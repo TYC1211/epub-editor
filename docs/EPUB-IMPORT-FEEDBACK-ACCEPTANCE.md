@@ -396,4 +396,8 @@ Chromium 和 WebKit 的 36 项源码显示开发回归通过，相关生产回�
 
 生产构建通过，Chromium 和 WebKit 的阅读缩放、导航和草稿预览专项共 22 项通过。新增用例验证缩放后仍能看到原来的列表项。见[浏览器用例](../tests/browser/previewListPosition.spec.ts#L4)。
 
+## 第二百一十六轮 缩放阅读预览时保留表格位置
+
+Chromium 和 WebKit 均复现了纯表格章节放大到 150% 后原表格行移出视口的问题。预览现在可以用普通表格行记录阅读位置。生产构建和两款浏览器共 16 项专项通过，新增用例覆盖放大与缩回。见[浏览器用例](../tests/browser/previewListPosition.spec.ts#L24)。
+
 上述各轮按改动范围验证。真实书籍、独立阅读器和真实中文输入法仍待人工验收。

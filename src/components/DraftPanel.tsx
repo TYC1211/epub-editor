@@ -22,6 +22,9 @@ export default function DraftPanel({ open, drafts, currentId, busy, error, resto
     ? `${restoreError.context} ${restoreError.message}` : '';
   const listError = error || missingRestoreError;
   const dialog = useRef<HTMLDialogElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const restoreButtons = useRef(new Map<string, HTMLButtonElement>());
+  const focusedRow = useRef<{ id: string; index: number } | null>(null);
   const storageSession = useRef<StorageSession | null>(null);
   const [storage, setStorage] = useState<{ usage: number; quota: number } | null>(null);
   const [storageLoading, setStorageLoading] = useState(false);
@@ -41,6 +44,22 @@ export default function DraftPanel({ open, drafts, currentId, busy, error, resto
     if (open && !dialog.current?.open) dialog.current?.showModal();
     if (!open && dialog.current?.open) dialog.current?.close();
   }, [open]);
+  useLayoutEffect(() => {
+    if (!open) { focusedRow.current = null; return; }
+    const row = focusedRow.current;
+    if (!row) return;
+    const index = drafts.findIndex(draft => draft.id === row.id);
+    if (index >= 0) { row.index = index; return; }
+    if (busy || !dialog.current?.open) return;
+    focusedRow.current = null;
+    // Disabling or removing a focused button can leave focus on the dialog or body.
+    // If focus has already moved to another control, leave it there.
+    const document = dialog.current.ownerDocument;
+    if (document.activeElement !== document.body && document.activeElement !== dialog.current) return;
+    const adjacent = drafts[Math.min(row.index, drafts.length - 1)];
+    const target = adjacent ? restoreButtons.current.get(adjacent.id) : closeButton.current;
+    target?.focus();
+  }, [open, busy, drafts]);
   useEffect(() => {
     const session = storageSession.current;
     if (!open || !session) return;
@@ -93,6 +112,7 @@ export default function DraftPanel({ open, drafts, currentId, busy, error, resto
   }
 
   return <dialog ref={dialog} className="draft-dialog" aria-labelledby="draft-title"
+    onFocusCapture={event => { if (event.target !== event.currentTarget) focusedRow.current = null; }}
     onCancel={event => { if (busy) event.preventDefault(); }}
     onClose={event => {
       // close() queues a native event. Parent-driven closes need no second update,
@@ -100,11 +120,12 @@ export default function DraftPanel({ open, drafts, currentId, busy, error, resto
       if (open && !event.currentTarget.open) onClose();
     }}>
     <div className="draft-header"><div><h2 id="draft-title">本地草稿</h2><p>仅保存在当前浏览器，不上传，也不等于已导出文件。</p></div>
-      <button disabled={busy} onClick={() => { if (!busy) onClose(); }}>关闭草稿</button></div>
+      <button ref={closeButton} disabled={busy} onClick={() => { if (!busy) onClose(); }}>关闭草稿</button></div>
     {listError && <div className="draft-alert" role="alert">{listError}<button disabled={busy} onClick={onRetry}>重试读取</button></div>}
     <div className="draft-list">
       {!drafts.length && !listError && <p className="draft-empty">还没有草稿。打开文件或修改示例后会自动保存。</p>}
-      {drafts.map(draft => <article key={draft.id} className="draft-row" data-draft-id={draft.id}>
+      {drafts.map((draft, index) => <article key={draft.id} className="draft-row" data-draft-id={draft.id}
+        onFocus={() => { focusedRow.current = { id: draft.id, index }; }}>
         <div className="draft-info"><h3>{draft.title} {draft.id === currentId && <span>当前</span>}</h3>
           <p>{draft.filename} · {draft.kind.toUpperCase()} · {draft.changedFiles} 个文件已修改{draft.hasPending && ' · 含未提交文字'}</p>
           {draft.hasPending && <p className={draft.pendingStale ? 'storage-warning' : undefined}>{draft.pendingStale === undefined
@@ -113,7 +134,10 @@ export default function DraftPanel({ open, drafts, currentId, busy, error, resto
               : '文字基准与已存源码版本一致；恢复后仍需通过格式和 XML 校验。'}</p>}
           <time dateTime={new Date(draft.updatedAt).toISOString()}>{new Date(draft.updatedAt).toLocaleString('zh-CN')} · v{draft.version} · {draft.originId.split(':').at(-1)?.slice(0, 8)}</time>
           {restoreError?.draftId === draft.id && <div className="draft-alert" role="alert" aria-label={restoreError.context}>{restoreError.message}</div>}</div>
-        <div className="draft-row-actions"><button disabled={busy} onClick={() => onRestore(draft)}>{restoreError?.draftId === draft.id ? '重试恢复' : '恢复草稿'}</button>
+        <div className="draft-row-actions"><button ref={button => {
+          if (button) restoreButtons.current.set(draft.id, button);
+          else restoreButtons.current.delete(draft.id);
+        }} disabled={busy} onClick={() => onRestore(draft)}>{restoreError?.draftId === draft.id ? '重试恢复' : '恢复草稿'}</button>
           <button className="danger-button" disabled={busy} onClick={() => onDelete(draft)}>删除草稿</button></div>
       </article>)}
     </div>

@@ -126,6 +126,29 @@ test('deleting the active draft closes it and does not resurrect it', async ({ p
   await page.reload(); await expect(panel(page)).not.toBeVisible();
 });
 
+test('keyboard deletion moves focus to the remaining draft or to Close when the list becomes empty', async ({ page }) => {
+  await page.goto('/');
+  for (const name of ['first.xhtml', 'second.xhtml']) {
+    await page.getByLabel('选择 XHTML 文件').setInputFiles({ name, mimeType: 'application/xhtml+xml', buffer: Buffer.from(sample.replace('一个词', name)) });
+    await expect(source(page)).toContainText(name);
+    await save(page);
+  }
+  await page.getByRole('button', { name: '本地草稿', exact: true }).click();
+  const first = panel(page).getByRole('article').filter({ has: page.getByRole('heading', { name: 'first.xhtml', exact: true }) });
+  const second = panel(page).getByRole('article').filter({ has: page.getByRole('heading', { name: /^second\.xhtml/ }) });
+  page.on('dialog', prompt => prompt.accept());
+  await first.getByRole('button', { name: '删除草稿', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect(first).toHaveCount(0);
+  await expect(second.getByRole('button', { name: '恢复草稿', exact: true })).toBeFocused();
+  await second.getByRole('button', { name: '删除草稿', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect(second).toHaveCount(0);
+  await expect(panel(page).getByRole('button', { name: '关闭草稿', exact: true })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(panel(page)).not.toBeVisible();
+});
+
 test('quota failures are visible and retry preserves the latest in-memory text', async ({ page }) => {
   await page.addInitScript(() => {
     (window as Window & { quotaBlocked?: boolean }).quotaBlocked = true;

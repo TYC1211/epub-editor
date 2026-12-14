@@ -4,8 +4,36 @@ import { createFixture, navigation, paths } from '../fixtures/book';
 const common = '<li><a href="Text/one.xhtml#start">共同标题</a></li>'.repeat(505);
 const late = '<li><a href="Text/two.xhtml#second">独有 <em>Index</em> &amp; 校读</a></li>';
 const toc = navigation.replace(/<ol>.*<\/ol>/, `<ol><li><a href="Text/one.xhtml#start">原目录分组</a><ol>${common}${late}</ol></li></ol>`);
+const decomposedTitle = 'Cafe\u0301 校读';
+const unicodeToc = navigation.replace('第二章</a>', `${decomposedTitle}</a>`).replace('第一章</a>', 'Cafe 校读</a>');
 
 for (const layout of ['desktop sidebar', 'narrow dialog']) {
+  test(`directory filtering matches equivalent Unicode titles (${layout})`, async ({ page }) => {
+    const narrow = layout === 'narrow dialog';
+    if (narrow) await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    await page.getByLabel('选择 EPUB 文件').setInputFiles({
+      name: 'unicode-toc.epub', mimeType: 'application/epub+zip', buffer: Buffer.from(await createFixture({ [paths.nav]: unicodeToc })),
+    });
+    const chapter = page.locator('.breadcrumbs strong');
+    await expect(chapter).toHaveText(paths.one);
+    const dialog = page.getByRole('dialog', { name: '书籍目录', exact: true });
+    if (narrow) await page.getByRole('button', { name: '书籍目录', exact: true }).click();
+    const contents = (narrow ? dialog : page.locator('.sidebar')).getByRole('navigation', { name: '书籍目录', exact: true });
+    const filter = contents.getByRole('textbox', { name: '筛选书籍目录标题', exact: true });
+    const match = contents.getByRole('button', { name: decomposedTitle, exact: true });
+    for (const query of ['  CAFÉ  ', 'Cafe\u0301']) {
+      await filter.fill(query);
+      await expect(contents.getByText('1 / 2 个目录项', { exact: true })).toBeVisible();
+      await expect(match).toBeVisible();
+      expect(await match.textContent()).toBe(decomposedTitle);
+      await expect(filter).toHaveValue(query);
+    }
+    await match.click();
+    await expect(chapter).toHaveText(paths.two);
+    await expect(page.frameLocator('iframe[title="阅读预览"]').locator('#second')).toHaveAttribute('data-selected', 'true');
+  });
+
   test(`directory title filtering finds entries beyond the first 500 (${layout})`, async ({ page }) => {
     const narrow = layout === 'narrow dialog';
     if (narrow) await page.setViewportSize({ width: 390, height: 844 });

@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactElement } from 'react';
-import { filterNavigation, TOC_PAGE_SIZE, type TocEntry, type TocReport } from '../core/navigation';
+import { filterNavigation, navigationFilterKey, TOC_PAGE_SIZE, type TocEntry, type TocReport } from '../core/navigation';
 import type { BookReference } from '../core/paths';
 import { isUnmodifiedEscape, isUnmodifiedKey } from '../core/shortcuts';
 import { revealInScrollContainer } from './revealInScrollContainer';
@@ -90,7 +90,7 @@ export default function BookContents({ report: originalReport, activePath, disab
 
   function updateQuery(value: string) {
     pendingReveal.current = null;
-    const nextNeedle = value.trim().toLowerCase();
+    const nextNeedle = navigationFilterKey(value);
     setView(current => current.needle === nextNeedle ? current : { needle: nextNeedle, page: 0 });
   }
 

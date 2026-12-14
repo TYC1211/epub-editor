@@ -38,14 +38,20 @@ export function tocLinkElements(root: XmlElement): Set<XmlElement> {
   return links;
 }
 
+/** Compare canonically equivalent spellings without changing the displayed text. */
+export function navigationFilterKey(value: string): string {
+  return value.trim().normalize('NFC').toLowerCase().normalize('NFC');
+}
+
 /** Give matching entries consecutive positions, with nonmatching ancestors as context. */
-export function filterNavigation(report: TocReport, needle: string): TocReport {
+export function filterNavigation(report: TocReport, query: string): TocReport {
+  const needle = navigationFilterKey(query);
   if (!needle) return report;
   let count = 0;
   const firstIndexByPath = new Map<string, number>();
   function match(entry: TocEntry): TocEntry[] {
     const index = count;
-    const matches = entry.label.toLowerCase().includes(needle);
+    const matches = navigationFilterKey(entry.label).includes(needle);
     if (matches) {
       count++;
       if (entry.target && !firstIndexByPath.has(entry.target.path)) firstIndexByPath.set(entry.target.path, index);

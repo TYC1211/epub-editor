@@ -412,4 +412,8 @@ Chromium 和 WebKit 均复现了键盘删除草稿后焦点丢失的问题。现
 
 目录标题中的重音字符可以由多个 Unicode 字符组成。现在输入 `CAFÉ` 可以匹配使用组合重音的 `Café` 标题。Chromium 和 WebKit 的目录筛选及键盘操作生产回归共 36 项通过，覆盖桌面和窄屏。见[浏览器用例](../tests/browser/bookContentsFilter.spec.ts)。
 
+## 第二百二十轮 支持 URL 编码的 OPF 路径
+
+导入现在能识别 `container.xml` 的 `rootfile full-path` 中经过 URL 编码的空格和中文。新增两种编码形式的测试，均能完成导入、导出和重开，且重开后的 ZIP 条目内容一致。EPUB 导入导出与压缩相关的 82 项测试串行通过。见[测试用例](../tests/epubRequiredSections.test.ts)。
+
 上述各轮按改动范围验证。真实书籍、独立阅读器和真实中文输入法仍待人工验收。

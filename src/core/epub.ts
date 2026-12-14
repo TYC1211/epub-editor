@@ -47,21 +47,27 @@ export async function importEpub(bytes: Uint8Array, filename: string): Promise<B
   if (!rootfiles.length) throw new Error(`EPUB 容器 ${containerPath} 缺少 rootfile 节点。`);
   if (rootfiles.length > 1) throw new Error(`EPUB 容器 ${containerPath} 声明了多个 rootfile。仅支持单一 rendition 的 EPUB。`);
   const rootfile = `EPUB 容器 ${containerPath} 的 rootfile`;
-  const { 'media-type': packageType, 'full-path': packagePath } = rootfiles[0].attributes;
+  const { 'media-type': packageType, 'full-path': packageHref } = rootfiles[0].attributes;
   if (!packageType) throw new Error(`${rootfile} 缺少 media-type。`);
   if (packageType !== 'application/oebps-package+xml') {
     throw new Error(`${rootfile} 的 media-type 必须为 application/oebps-package+xml。`);
   }
-  if (!packagePath) throw new Error(`${rootfile} 缺少 full-path。`);
+  if (!packageHref) throw new Error(`${rootfile} 缺少 full-path。`);
   let packageRef: BookReference | null;
-  try { packageRef = resolveBookReference('container.xml', packagePath); }
-  catch (cause) {
+  let decodedHref: string | undefined;
+  try {
+    packageRef = resolveBookReference('container.xml', packageHref);
+    if (packageRef) decodedHref = decodeURIComponent(packageHref);
+  } catch (cause) {
     const detail = cause instanceof Error ? cause.message : '';
     throw new Error(`${rootfile} 的 full-path 路径或编码无效。${detail}`, { cause });
   }
-  if (!packageRef || packageRef.fragment || packageRef.path !== packagePath) {
+  // full-path is a URL relative to the ZIP root. Escapes can encode filename
+  // characters, but must not change path boundaries or require normalization.
+  if (!packageRef || packageRef.fragment !== undefined || packageRef.path !== decodedHref || /%2f/i.test(packageHref)) {
     throw new Error(`${rootfile} 的 full-path 必须是 EPUB 内的规范 OPF 路径。`);
   }
+  const packagePath = packageRef.path;
   if (!originalEntries.has(packagePath)) throw new Error(`${rootfile} 指向的 OPF 文件 ${packagePath} 在 EPUB 中不存在。`);
   const opf = readXml(packagePath);
   if (opf.name !== 'package' || opf.namespace !== OPF) {

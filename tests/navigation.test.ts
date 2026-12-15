@@ -85,7 +85,33 @@ it('updates from edited navigation and reports malformed or missing toc', async 
   expect(readNavigation(updateBookText(book, paths.nav, '<broken')).error).not.toBe('');
   expect(readNavigation(updateBookText(book, paths.nav, navigation.replace('epub:type="toc"', 'epub:type="landmarks"'))).error).toContain('toc');
   expect(readNavigation(updateBookText(book, paths.nav, navigation.replace('<body>', '<body xml:base="elsewhere/">'))).error).toContain('xml:base');
+  expect(readNavigation(updateBookText(book, paths.nav, navigation.replace('<ol>', '<ol xml:base="">'))).error).toContain('xml:base');
 });
+
+it('keeps unaffected TOC targets openable when other elements declare xml:base', async () => {
+  const source = navigation.replace(/<ol>.*<\/ol>/, '<ol>' +
+    '<li xml:base="Elsewhere/"><a href="Text/one.xhtml#start">继承基准</a><ol>' +
+    '<li><a href="Text/two.xhtml#second">嵌套基准</a></li></ol></li>' +
+    '<li><a xml:base="" href="Text/one.xhtml#start">链接基准</a><ol>' +
+    '<li><a href="Text/one.xhtml#start"><strong xml:base="Elsewhere/">可用后代</strong></a></li></ol></li>' +
+    '<li><a href="Text/two.xhtml#second">可用标题</a><ol xml:base="Elsewhere/">' +
+    '<li><a href="Text/two.xhtml#second">列表基准</a></li></ol></li></ol>')
+    .replace('</nav>', '</nav><nav epub:type="landmarks" xml:base="Elsewhere/"></nav>');
+  const book = await importEpub(await createFixture({ [paths.nav]: source }), 'mixed-base.epub');
+  const report = readNavigation(book);
+  expect(report.error).toBe('');
+  expect(report.count).toBe(6);
+  const [basedItem, basedLink, basedChildList] = report.entries;
+  for (const entry of [basedItem, basedItem.children[0], basedLink, basedChildList.children[0]]) {
+    expect(entry).toMatchObject({ target: null, targetStatus: 'xml-base' });
+    expect(entry.issue).toContain('xml:base');
+  }
+  expect(basedLink.children[0].target).toEqual({ path: paths.one, fragment: 'start' });
+  expect(basedChildList.target).toEqual({ path: paths.two, fragment: 'second' });
+  expect([...report.firstIndexByPath]).toEqual([[paths.one, 3], [paths.two, 4]]);
+  expect(filterNavigation(report, '基准').firstIndexByPath.size).toBe(0);
+});
+
 it('retains late entries with preorder subtree bounds and exact anchor targets', async () => {
   const repeated = '<li><a href="Text/one.xhtml">重复</a></li>'.repeat(510);
   const text = navigation.replace('<ol>', `<ol><li><span>组</span><ol>${repeated}</ol></li>`);

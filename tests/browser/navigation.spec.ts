@@ -29,6 +29,38 @@ test('sidebar directory uses an image label to open the target chapter and ancho
   await expect(page.frameLocator('iframe').locator('[data-selected]')).toHaveText('第二章 · 保留原文');
 });
 
+test('book contents isolate a branch with xml:base and keep other chapter links openable', async ({ page }) => {
+  const source = navigation.replace(/<ol>.*<\/ol>/, '<ol><li xml:base="Elsewhere/"><span>另有基准</span><ol>' +
+    '<li><a href="Text/two.xhtml#second">第二章备用</a></li></ol></li>' +
+    '<li><a href="Text/two.xhtml#second">第二章正文</a></li></ol>');
+  await page.goto('/');
+  await page.getByLabel('选择 EPUB 文件').setInputFiles({
+    name: 'toc-branch-base.epub', mimeType: 'application/epub+zip', buffer: Buffer.from(await createFixture({ [paths.nav]: source })),
+  });
+  const chapter = page.locator('.breadcrumbs strong');
+  await expect(chapter).toHaveText(paths.one);
+  const sidebar = page.locator('.sidebar').getByRole('navigation', { name: '书籍目录', exact: true });
+  const blockedLabel = '第二章备用（使用 xml:base）';
+  await expect(sidebar.getByText(blockedLabel, { exact: true })).toBeVisible();
+  await expect(sidebar.getByRole('button', { name: '第二章正文', exact: true })).toBeEnabled();
+
+  await page.getByRole('button', { name: '书籍目录', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '书籍目录', exact: true });
+  const filter = dialog.getByRole('textbox', { name: '筛选书籍目录标题', exact: true });
+  await filter.fill('第二章');
+  await expect(dialog.getByText(blockedLabel, { exact: true })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: /第二章备用/ })).toHaveCount(0);
+  await filter.press('ArrowDown');
+  await expect(dialog.getByRole('button', { name: '第二章正文', exact: true })).toBeFocused();
+  await expect(chapter).toHaveText(paths.one);
+
+  await page.keyboard.press('Enter');
+  await expect(dialog).toBeHidden();
+  await expect(chapter).toHaveText(paths.two);
+  await expect(page.frameLocator('iframe[title="阅读预览"]').locator('#second')).toHaveAttribute('data-selected', 'true');
+  await expect(page.locator('.modified')).toHaveCount(0);
+});
+
 test('an unreadable contents target keeps the dialog query, focus and current project until successful navigation', async ({ page }) => {
   await page.goto('/');
   await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'toc-read-failure.epub', mimeType: 'application/epub+zip',

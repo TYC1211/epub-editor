@@ -16,7 +16,7 @@ type ContentsReveal = {
 };
 const contentsKeyboardControls = 'button:enabled, details > summary';
 const targetStatusLabels = { unregistered: '未在 manifest 登记', missing: '目标文件不存在',
-  'missing-href': '缺少 href', 'invalid-reference': '路径或编码无效' };
+  'missing-href': '缺少 href', 'invalid-reference': '路径或编码无效', 'xml-base': '使用 xml:base' };
 
 function revealContentsControl(control: HTMLElement | null): boolean {
   const tree = control?.closest('nav');

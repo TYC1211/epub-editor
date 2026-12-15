@@ -21,6 +21,17 @@ it('supports empty source and a final empty line without accepting a nonexistent
   expect(sourceTarget(document('A\r\n'), '2:1').offset).toBe(3);
   expect(() => sourceTarget(document(''), '1:2')).toThrow('列号范围');
 });
+it('accepts fullwidth digits and colon in coordinates typed with a Chinese input method', () => {
+  const doc = document('甲😀乙\r\nAB');
+  expect(sourceTarget(doc, '　２：１　').offset).toBe(6);
+  expect(sourceTarget(doc, '１:４').offset).toBe(3);
+  expect(sourceTarget(doc, '2：２').offset).toBe(7);
+  expect(sourceTarget(doc, '２').offset).toBe(6);
+  expect(() => sourceTarget(doc, '１：３')).toThrow('Unicode 字符内部');
+  expect(() => sourceTarget(doc, '３')).toThrow('行号范围');
+  expect(() => sourceTarget(doc, '①：１')).toThrow('请输入行号');
+  expect(() => sourceTarget(doc, '１'.repeat(65))).toThrow('请输入行号');
+});
 it('refuses a column inside a surrogate pair while accepting both actual character boundaries', () => {
   const doc = document('甲😀乙');
   expect(() => sourceTarget(doc, '1:3')).toThrow('Unicode 字符内部');

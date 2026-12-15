@@ -29,7 +29,7 @@ export default function GoToSource({ pathLabel, initial, lines, disabled, onJump
         onChange={event => { setValue(event.target.value); setError(''); }}
         onCompositionStart={() => { composingNow.current = true; setComposing(true); }} onCompositionEnd={() => { composingNow.current = false; setComposing(false); }}
         onKeyDown={event => { if (event.key === 'Enter' && (event.nativeEvent.isComposing || composing || composingNow.current)) event.preventDefault(); }} />
-      <p id="source-jump-help">当前共 {lines.toLocaleString()} 行。行、列从 1 开始，列按 UTF-16 计数；只输入行号将定位行首。仅移动光标，不修改源码。</p>
+      <p id="source-jump-help">当前共 {lines.toLocaleString()} 行。行、列从 1 开始，列按 UTF-16 计数。只输入行号将定位行首。支持全角数字和冒号。仅移动光标，不修改源码。</p>
       {error && <p id="source-jump-error" role="alert">{error}</p>}
       <div className="source-jump-actions"><span>Enter 跳转 · Esc 取消</span><button className="primary" disabled={disabled || composing} type="submit">跳转</button></div>
     </form>

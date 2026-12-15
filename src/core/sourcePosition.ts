@@ -25,7 +25,9 @@ export function sourceOffsetTarget(doc: Text, offset: number): SourceLocation & 
 
 /** Resolve a display-only, 1-based line[:UTF-16 column] against the current editor document. */
 export function sourceTarget(doc: Text, input: string): SourceLocation & { offset: number } {
-  const match = input.length <= 64 ? /^(\d+)\s*(?::\s*(\d+))?$/.exec(input.trim()) : null;
+  const coordinates = input.length <= 64 ? input.trim().replace(/[０-９：]/g, character =>
+    character === '：' ? ':' : String(character.charCodeAt(0) - '０'.charCodeAt(0))) : '';
+  const match = /^(\d+)\s*(?::\s*(\d+))?$/.exec(coordinates);
   if (!match) throw new Error('请输入行号或“行号:列号”，例如 12 或 12:5。');
   const line = Number(match[1]), column = match[2] ? Number(match[2]) : 1;
   if (!Number.isSafeInteger(line) || line < 1 || line > doc.lines) throw new Error(`行号范围是 1–${doc.lines}。`);

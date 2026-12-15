@@ -67,6 +67,16 @@ test('invalid source can be located while invalid line, column and surrogate tar
   expect(await readFile((await (await download).path())!, 'utf8')).toBe(invalid);
 });
 
+test('line jump accepts fullwidth coordinates and restores focus without modifying source', async ({ page }) => {
+  await importSource(page);
+  await jump(page, '　４：１９　');
+  await expect(page.getByRole('button', { name: '源码光标位置' })).toHaveText('第 4 行 · 第 19 列');
+  await expect(page.frameLocator('iframe').locator('#target')).toHaveAttribute('data-selected', 'true');
+  await expect(page.locator('.pane-footer')).toContainText('v0');
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '源码备份', exact: true }).click()]);
+  expect(await readFile((await download.path())!, 'utf8')).toBe(source);
+});
+
 test('CSS line jump and its cursor survive local draft recovery without modifying the original file', async ({ page }) => {
   const css = '.a {\r\n  color: red;\r\n}\r\n.b {\r\n  color: blue;\r\n}';
   await page.goto('/');

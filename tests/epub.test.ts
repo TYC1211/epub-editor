@@ -16,6 +16,19 @@ describe('EPUB project and round trip', () => {
     expect(checkBook(book)).toEqual([]);
   });
 
+  it('collapses ASCII whitespace in the primary display title and preserves the OPF source', async () => {
+    const packagePath = 'OPS/book.opf';
+    const fixture = await JSZip.loadAsync(await createFixture());
+    const opf = (await fixture.file(packagePath)!.async('string')).replace(
+      '<dc:title>页间示例</dc:title>',
+      '<dc:title>\n  &#160;The\t  Illustrated\r\n Atlas&#160;  \n</dc:title><dc:title>Other title</dc:title>',
+    );
+    const book = await importEpub(await createFixture({ [packagePath]: opf }), 'test.epub');
+    expect(book.title).toBe('\u00a0The Illustrated Atlas\u00a0');
+    const exported = await JSZip.loadAsync(await exportEpub(book));
+    expect(await exported.file(packagePath)!.async('uint8array')).toEqual(new TextEncoder().encode(opf));
+  });
+
   it('preserves every unchanged decompressed entry and writes mimetype first/uncompressed', async () => {
     const book = await importEpub(await createFixture(), 'test.epub');
     const bytes = await exportEpub(book);

@@ -139,7 +139,9 @@ export async function importEpub(bytes: Uint8Array, filename: string): Promise<B
   if (!originalEntries.has(navigation.path)) {
     throw new Error(`EPUB 包文件 ${packagePath} 声明的导航文件 ${navigation.path} 在 EPUB 中不存在。`);
   }
-  const title = metadata.children.find(node => node.name === 'title' && node.namespace === 'http://purl.org/dc/elements/1.1/')?.text.trim() || filename;
+  const primaryTitle = metadata.children.find(node => node.name === 'title' && node.namespace === 'http://purl.org/dc/elements/1.1/');
+  // EPUB metadata processing strips and collapses only ASCII whitespace.
+  const title = primaryTitle?.text.replace(/[\t\n\f\r ]+/g, ' ').replace(/^ | $/g, '') || filename;
   return { filename, title, originalEntries, changes: new Map(), manifest, spine, packagePath, navigationPath: navigation.path };
 }
 

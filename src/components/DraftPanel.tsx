@@ -16,6 +16,7 @@ interface Props {
 
 const formatBytes = (value: number) => `${(value / 1024 / 1024).toFixed(1)} MiB`;
 interface StorageSession { permissionVersion: number; requesting: boolean }
+interface FocusedDraftRow { id: string; index: number; button: HTMLButtonElement; wasBusy: boolean }
 
 export default function DraftPanel({ open, drafts, currentId, busy, error, restoreError, onClose, onRestore, onDelete, onRetry }: Props) {
   const missingRestoreError = restoreError && !drafts.some(draft => draft.id === restoreError.draftId)
@@ -24,7 +25,7 @@ export default function DraftPanel({ open, drafts, currentId, busy, error, resto
   const dialog = useRef<HTMLDialogElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const restoreButtons = useRef(new Map<string, HTMLButtonElement>());
-  const focusedRow = useRef<{ id: string; index: number } | null>(null);
+  const focusedRow = useRef<FocusedDraftRow | null>(null);
   const storageSession = useRef<StorageSession | null>(null);
   const [storage, setStorage] = useState<{ usage: number; quota: number } | null>(null);
   const [storageLoading, setStorageLoading] = useState(false);
@@ -49,13 +50,16 @@ export default function DraftPanel({ open, drafts, currentId, busy, error, resto
     const row = focusedRow.current;
     if (!row) return;
     const index = drafts.findIndex(draft => draft.id === row.id);
-    if (index >= 0) { row.index = index; return; }
-    if (busy || !dialog.current?.open) return;
-    focusedRow.current = null;
+    if (index >= 0) row.index = index;
+    if (busy) { row.wasBusy = true; return; }
+    if (!dialog.current?.open || (index >= 0 && !row.wasBusy)) return;
+    row.wasBusy = false;
+    if (index < 0) focusedRow.current = null;
     // Disabling or removing a focused button can leave focus on the dialog or body.
     // If focus has already moved to another control, leave it there.
     const document = dialog.current.ownerDocument;
     if (document.activeElement !== document.body && document.activeElement !== dialog.current) return;
+    if (index >= 0) { row.button.focus(); return; }
     const adjacent = drafts[Math.min(row.index, drafts.length - 1)];
     const target = adjacent ? restoreButtons.current.get(adjacent.id) : closeButton.current;
     target?.focus();
@@ -125,7 +129,9 @@ export default function DraftPanel({ open, drafts, currentId, busy, error, resto
     <div className="draft-list">
       {!drafts.length && !listError && <p className="draft-empty">还没有草稿。打开文件或修改示例后会自动保存。</p>}
       {drafts.map((draft, index) => <article key={draft.id} className="draft-row" data-draft-id={draft.id}
-        onFocus={() => { focusedRow.current = { id: draft.id, index }; }}>
+        onFocus={event => {
+          if (event.target instanceof HTMLButtonElement) focusedRow.current = { id: draft.id, index, button: event.target, wasBusy: false };
+        }}>
         <div className="draft-info"><h3>{draft.title} {draft.id === currentId && <span>当前</span>}</h3>
           <p>{draft.filename} · {draft.kind.toUpperCase()} · {draft.changedFiles} 个文件已修改{draft.hasPending && ' · 含未提交文字'}</p>
           {draft.hasPending && <p className={draft.pendingStale ? 'storage-warning' : undefined}>{draft.pendingStale === undefined

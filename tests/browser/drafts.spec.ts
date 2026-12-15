@@ -231,7 +231,7 @@ test('corrupted saved data cannot overwrite the current project', async ({ page 
   await expect(source(page)).toContainText('当前内存内容');
 });
 
-test('retries recovery on the failed draft row when two drafts have the same name', async ({ page }) => {
+test('retries recovery by keyboard on the failed draft row when two drafts have the same name', async ({ page }) => {
   const name = '同名草稿.xhtml';
   await page.goto('/');
   await page.getByLabel('选择 XHTML 文件').setInputFiles({ name, mimeType: 'application/xhtml+xml', buffer: Buffer.from(sample) });
@@ -273,7 +273,8 @@ test('retries recovery on the failed draft row when two drafts have the same nam
   await expect(otherRow).toContainText(name);
   let proceed = true;
   page.on('dialog', dialog => proceed ? dialog.accept() : dialog.dismiss());
-  await failedRow.getByRole('button', { name: '恢复草稿', exact: true }).click();
+  await failedRow.getByRole('button', { name: '恢复草稿', exact: true }).focus();
+  await page.keyboard.press('Enter');
   const failure = failedRow.getByRole('alert');
   await expect(failure).toContainText('恢复失败：不支持此草稿格式版本', { timeout: 3000 });
   await expect(dialog.getByRole('button', { name: '重试读取', exact: true })).toHaveCount(0);
@@ -282,15 +283,17 @@ test('retries recovery on the failed draft row when two drafts have the same nam
   await expect(source(page)).toContainText('当前使用的草稿');
 
   const retry = failedRow.getByRole('button', { name: '重试恢复', exact: true });
+  await expect(retry).toBeFocused();
   proceed = false;
-  await retry.click();
+  await page.keyboard.press('Enter');
   await expect(retry).toBeEnabled();
+  await expect(retry).toBeFocused();
   await expect(failure).toContainText('不支持此草稿格式版本');
   await expect(source(page)).toContainText('当前使用的草稿');
 
   await setSchema(1);
   proceed = true;
-  await retry.click();
+  await page.keyboard.press('Enter');
   await expect(dialog).toBeHidden();
   await expect(source(page)).toContainText('待恢复的草稿');
   expect((await stored(page)).records.find(record => record.id === other.id)?.snapshot.source).toBe(other.snapshot.source);

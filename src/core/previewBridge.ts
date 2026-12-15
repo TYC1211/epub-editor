@@ -79,10 +79,10 @@ function runPreviewBridge(resolveAnchor: typeof resolveReadingAnchor, channel: s
   let keyboardLink: { key: number; element: HTMLAnchorElement } | null = null;
   const send = (event: PreviewPayload | { type: 'captured-position'; request: string; position: CapturedPreviewPosition | null }) =>
     window.parent.postMessage({ ...event, channel }, parentOrigin);
-  // Plain list items and table rows can anchor reading without becoming editable.
+  // Plain list items, glossary entries and table rows can anchor reading.
   // Skip containers that overlap a more precise nested anchor.
   const blocks = () => [...document.querySelectorAll<HTMLElement>(
-    '[data-locatable], li:not(:has(li, tr, [data-locatable])), tr:not(:has(tr, li, [data-locatable]))',
+    '[data-locatable], :is(li, dt, dd, tr):not(:has(li, dt, dd, tr, [data-locatable]))',
   )]
     .filter(element => element.getClientRects().length && element.getBoundingClientRect().height > 0);
   function capture() {

@@ -416,4 +416,8 @@ Chromium 和 WebKit 均复现了键盘删除草稿后焦点丢失的问题。现
 
 导入现在能识别 `container.xml` 的 `rootfile full-path` 中经过 URL 编码的空格和中文。新增两种编码形式的测试，均能完成导入、导出和重开，且重开后的 ZIP 条目内容一致。EPUB 导入导出与压缩相关的 82 项测试串行通过。见[测试用例](../tests/epubRequiredSections.test.ts)。
 
+## 第二百二十一轮 缩放阅读预览时保留术语表位置
+
+Chromium 和 WebKit 均复现了纯术语表章节放大到 150% 后原释义移出视口的问题。预览现在可用术语和释义记录阅读位置。双浏览器共 18 项生产回归通过，覆盖缩放、导航和草稿预览。见[浏览器用例](../tests/browser/previewListPosition.spec.ts#L47)。
+
 上述各轮按改动范围验证。真实书籍、独立阅读器和真实中文输入法仍待人工验收。

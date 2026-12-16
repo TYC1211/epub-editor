@@ -212,6 +212,7 @@ export default function App() {
   const [identityError, setIdentityError] = useState('');
   const [manualSaveRequested, setManualSaveRequested] = useState(false);
   const [draftPanelOpen, setDraftPanelOpen] = useState(false);
+  const draftPanelOpener = useRef<HTMLButtonElement | null>(null);
   const [draftActionError, setDraftActionError] = useState('');
   const [draftRestoreError, setDraftRestoreError] = useState<(DraftRestoreNotice & { draftId: string }) | null>(null);
   const offeredRecovery = useRef(false);
@@ -513,17 +514,27 @@ export default function App() {
     if (dialogOpeningAllowed()) input?.click();
   }
 
-  function openDialog(target: 'contents' | 'info' | 'drafts' | 'comparison') {
+  function openDialog(target: 'contents' | 'info' | 'drafts' | 'comparison', trigger?: HTMLButtonElement) {
     if (!dialogOpeningAllowed()) return;
     if (target === 'contents') setContentsOpen(true);
     else if (target === 'info') setBookInfoOpen(true);
-    else if (target === 'drafts') { offeredRecovery.current = true; setDraftRestoreError(null); setDraftPanelOpen(true); }
+    else if (target === 'drafts') {
+      draftPanelOpener.current = trigger ?? null;
+      offeredRecovery.current = true; setDraftRestoreError(null); setDraftPanelOpen(true);
+    }
     else setComparisonOpen(true);
   }
 
   function closeComparison() {
     restoreComparisonFocus.current = true;
     setComparisonOpen(false);
+  }
+
+  function dismissDraftPanel() {
+    const trigger = draftPanelOpener.current;
+    draftPanelOpener.current = null;
+    setDraftPanelOpen(false); setDraftActionError(''); setDraftRestoreError(null);
+    if (trigger?.isConnected && !trigger.disabled) trigger.focus();
   }
 
   function openSourceJump() {
@@ -918,6 +929,7 @@ export default function App() {
     setEdit(saved.pending && pendingChapter ? { id: saved.pending.id, chapter: pendingChapter, text: saved.pending.text } : null);
     setComposing(false); readingComposingNow.current = false; setReadingComposing(false); setIssues(null); setEditorKey(key => key + 1);
     setDraftSession({ id: record.id, activation, origin, version: record.version, saved });
+    draftPanelOpener.current = null;
     setOriginCandidate(null); setIdentityError(''); setManualSaveRequested(false); setDraftPanelOpen(false); setDraftRestoreError(null);
     setNotice('已恢复本机草稿，预览会重新生成。撤销历史仅保留在当前页面会话中。');
   }
@@ -1313,7 +1325,7 @@ export default function App() {
           onClick={toggleSearch}>{t('全书搜索')}</button>
         {book && <button ref={contentsButton} disabled={dialogOpeningBlocked} onClick={() => openDialog('contents')}>{t('书籍目录')}</button>}
         {book && <button ref={bookInfoButton} disabled={dialogOpeningBlocked} onClick={() => openDialog('info')}>{t('书籍信息')}</button>}
-        <button disabled={dialogOpeningBlocked} onClick={() => openDialog('drafts')}>{t('本地草稿')}</button>
+        <button disabled={dialogOpeningBlocked} onClick={event => openDialog('drafts', event.currentTarget)}>{t('本地草稿')}</button>
         <button ref={epubOpenButton} disabled={dialogOpeningBlocked} onClick={() => openFilePicker(epubInput.current)}>{t('打开 EPUB')}</button>
         <button ref={xhtmlOpenButton} disabled={dialogOpeningBlocked} onClick={() => openFilePicker(fileInput.current)}>{t('打开 XHTML')}</button>
         <LanguageSelect disabled={!dialogOpeningAllowed() || modalOpen} />
@@ -1402,7 +1414,7 @@ export default function App() {
           onClose={closeBookChanges} onKeyDown={handleBookChangesEscape} />}
         {(storageError || externalUpdate) && <div className="draft-alert workspace-draft-alert" role="alert"><strong>{diagnostic(storageError) || t('另一个页面更新或删除了此草稿，当前界面仍是旧版本。继续修改时不会自动覆盖；请恢复最新草稿或另存副本。')}</strong>
           <small>{t('草稿不是独立备份。未提交文字可复制或备份；无效源码也可下载备份，修正后再导出 EPUB。')}</small>
-          <button disabled={dialogOpeningBlocked} onClick={() => openDialog('drafts')}>{t('查看本地草稿')}</button></div>}
+          <button disabled={dialogOpeningBlocked} onClick={event => openDialog('drafts', event.currentTarget)}>{t('查看本地草稿')}</button></div>}
         {issues && <section id="book-check" className="check-panel" aria-label={t('检查结果')} onKeyDown={handleBookCheckEscape}><div className="check-title">
           <h2 ref={checkSummary} className="check-summary" tabIndex={-1}>{issues.length ? t('基础检查：{0} 个错误，{1} 个警告', issues.filter(issue => issue.level === 'error').length, issues.filter(issue => issue.level === 'warning').length) : t('基础检查通过（不代替 EPUBCheck）')}</h2>
           <div className="check-actions">
@@ -1603,7 +1615,7 @@ export default function App() {
     {sourceJump && <GoToSource pathLabel={sourceDialogPath(sourceJump.filename)} initial={sourceJump.initial} lines={sourceJump.lines}
       disabled={busy || composing || readingComposing || !!edit} onJump={jumpToSource} onClose={() => setSourceJump(null)} />}
     <DraftPanel open={draftPanelOpen} drafts={localDrafts.drafts} currentId={draftSession?.id} busy={busy} error={diagnostic(localDrafts.error) || (draftActionError ? formatDeleteError(draftActionError) : draftPanelOpen ? diagnostic(persistence.message) : '')}
-      restoreError={draftRestoreError && { ...draftRestoreError, message: formatRestoreError(draftRestoreError.reason) }} onClose={() => { setDraftPanelOpen(false); setDraftActionError(''); setDraftRestoreError(null); }}
+      restoreError={draftRestoreError && { ...draftRestoreError, message: formatRestoreError(draftRestoreError.reason) }} onClose={dismissDraftPanel}
       onRestore={draft => void restoreDraft(draft)} onDelete={draft => void deleteDraft(draft)} onRetry={retryDraftList} />
   </div>;
 }

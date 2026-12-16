@@ -126,7 +126,7 @@ export default function DraftPanel({ open, drafts, currentId, busy, error, resto
       if (open && !event.currentTarget.open) onClose();
     }}>
     <div className="draft-header"><div><h2 id="draft-title">{t('本地草稿')}</h2><p>{t('仅保存在当前浏览器，不上传，也不等于已导出文件。')}</p></div>
-      <button ref={closeButton} disabled={busy} onClick={() => { if (!busy) onClose(); }}>{t('关闭草稿')}</button></div>
+      <button ref={closeButton} disabled={busy} onClick={() => { if (!busy) dialog.current?.close(); }}>{t('关闭草稿')}</button></div>
     {listError && <div className="draft-alert" role="alert">{listError}<button disabled={busy} onClick={onRetry}>{t('重试读取')}</button></div>}
     <div className="draft-list">
       {!drafts.length && !listError && <p className="draft-empty">{t('还没有草稿。打开文件或修改示例后会自动保存。')}</p>}

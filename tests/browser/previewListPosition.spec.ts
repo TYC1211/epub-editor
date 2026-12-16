@@ -69,3 +69,28 @@ test('reading zoom keeps the same glossary definition in view', async ({ page })
   await expect(frame.locator('html')).toHaveCSS('zoom', '1');
   await expect(definition).toBeInViewport();
 });
+
+test('reading zoom keeps the same preformatted block in view', async ({ page }) => {
+  const blocks = Array.from({ length: 120 }, (_, index) =>
+    `<pre id="example-${index}">Example ${index}\n  indented text</pre>`,
+  ).join('');
+  const chapter = chapterOne.replace(/<body>.*<\/body>/, `<body>${blocks}</body>`);
+  await page.goto('/');
+  await page.getByLabel('选择 EPUB 文件').setInputFiles({
+    name: 'preformatted-reading-position.epub', mimeType: 'application/epub+zip',
+    buffer: Buffer.from(await createFixture({ [paths.one]: chapter })),
+  });
+  const iframe = page.locator('iframe[title="阅读预览"]');
+  const frame = iframe.contentFrame();
+  const example = frame.locator('#example-90');
+  await expect(iframe).toHaveAttribute('aria-busy', 'false');
+  await example.evaluate(element => element.scrollIntoView({ block: 'center' }));
+  await expect(example).toBeInViewport();
+  const zoom = page.getByRole('combobox', { name: '阅读缩放' });
+  await zoom.selectOption({ label: '150%' });
+  await expect(frame.locator('html')).toHaveCSS('zoom', '1.5');
+  await expect(example).toBeInViewport();
+  await zoom.selectOption({ label: '100%' });
+  await expect(frame.locator('html')).toHaveCSS('zoom', '1');
+  await expect(example).toBeInViewport();
+});

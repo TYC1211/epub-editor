@@ -1,0 +1,28 @@
+name: Bug report / 问题反馈
+description: Report unexpected behavior in the editor / 报告编辑器异常
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please use a bundled sample or a synthetic example. Do not share private books, drafts, credentials, or unredacted logs.
+        请使用内置样本或合成文件。不要上传私人书籍、草稿、凭据或未脱敏日志。
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected and actual behavior / 预期和实际结果
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / 复现步骤
+      description: Name the bundled sample or describe a minimal example.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment / 运行环境
+      description: Browser version, operating system, editor version or commit, and interface language.
+    validations:
+      required: true

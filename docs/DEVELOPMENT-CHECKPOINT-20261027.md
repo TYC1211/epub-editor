@@ -4,7 +4,7 @@
 
 按用户要求，六轮新开发内容已通过原生 Git 推送到私有仓库 `main`，执行提交为 **[5156fc385ff2f9fc3b9cada30ea1bbc1be2344c4](https://github.com/TYC1211/epub-editor/commit/5156fc385ff2f9fc3b9cada30ea1bbc1be2344c4)**，父提交为 `a3752dd199f6238406aca1bf47be99692657a020`。共 31 文件、889 行新增／60 行删除；包版本保持 0.3.0，保留完整回归失败与人工验收边界。
 
-推送后 GitHub REST 已独立核对 main 完整 SHA、父提交、31 文件和 author／committer 均为 `yingcheng tong <tyc1211@qq.com>`；本地 HEAD 与 origin/main 一致且工作区干净。其后的发布说明只更新文档，执行代码保持上述提交。推送日志留本机 `/private/tmp/epub-development-push-20261027.log`。各轮旧 HEAD、未提交状态和 blob 为执行当时的记录；代码推送不改变临时测试证据尚未长期归档和完整验收未通过的事实。
+推送后 GitHub REST 已独立核对 main 完整 SHA、父提交、31 文件和 author／committer 均为 `yingcheng tong（邮箱已省略）`；本地 HEAD 与 origin/main 一致且工作区干净。其后的发布说明只更新文档，执行代码保持上述提交。推送日志留本机 `/private/tmp/epub-development-push-20261027.log`。各轮旧 HEAD、未提交状态和 blob 为执行当时的记录；代码推送不改变临时测试证据尚未长期归档和完整验收未通过的事实。
 
 ## 本次改动
 

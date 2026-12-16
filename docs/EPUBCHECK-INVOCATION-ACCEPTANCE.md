@@ -2,7 +2,7 @@
 
 日期：2026-10-05，基于`4ebfcbb`，只修可选标准库验收执行器，不改产品/EPUB内容/ZIP压缩或预算/依赖/数据库。
 
-本轮完整生产792过3败仍阻塞交付。后置独立工具首轮body-batch的6导出+6完整原输入全bytes已核对，实际5.4.0生成报告却把`/home/tyc/epub-editor-local-evidence/...`写成`./.-local-evidence/...`；cwd是`/home/tyc/epub-editor`。严格路径检查拒绝，后续场景未执行，不因Java exit=0/诊断全零/filename正确而算通过。6新错误报告+失败日志7文件41,295bytes另完整复制/散列核对保留，原报告不改写来伪造身份。
+本轮完整生产792过3败仍阻塞交付。后置独立工具首轮body-batch的6导出+6完整原输入全bytes已核对，实际5.4.0生成报告却把`/home/developer/epub-editor-local-evidence/...`写成`./.-local-evidence/...`；cwd是`/home/developer/epub-editor`。严格路径检查拒绝，后续场景未执行，不因Java exit=0/诊断全零/filename正确而算通过。6新错误报告+失败日志7文件41,295bytes另完整复制/散列核对保留，原报告不改写来伪造身份。
 
 同一完整合成EPUB、同一显式JAR的3种实际调用对照：原cwd+绝对sibling路径再次生成错误路径（身份失败）；共同祖先cwd+绝对路径和书籍目录cwd+精确basename均生成能解析为同一真实输入的报告、5.4.0四类计数全零。只有后两次是身份一致的调用，3个报告/日志/观察仅本机`epubcheck-path-invocation-probe`；不是3新增书籍或一切Java环境故障根因。
 

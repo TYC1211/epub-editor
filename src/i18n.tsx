@@ -65,7 +65,7 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
   });
   useEffect(() => {
     document.documentElement.lang = locale;
-    document.title = locale === 'en' ? 'Page Between — EPUB Editor' : '页间 · EPUB 编辑器';
+    document.title = locale === 'en' ? 'Page Between — EPUB Editor Prototype' : '页间 · EPUB 编辑器原型';
     try { localStorage.setItem(preferenceKey, locale); } catch { /* The current language still works without storage. */ }
   }, [locale]);
   const value = useMemo(() => ({ ...translator(locale), setLocale }), [locale]);

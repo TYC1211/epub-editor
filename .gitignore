@@ -11,3 +11,9 @@ local-evidence/
 .env
 .env.*
 !.env.example
+
+# Keep personal books and exported copies out of Git.
+*.epub
+!public/demo.epub
+!public/latest-test.epub
+*.pending.txt

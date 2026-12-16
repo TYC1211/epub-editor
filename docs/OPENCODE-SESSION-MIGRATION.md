@@ -14,7 +14,7 @@
 在当前电脑检查代码状态：
 
 ```bash
-cd /home/tyc/epub-editor
+cd /path/to/epub-editor
 git status --short --branch
 git log -1 --oneline
 ```
@@ -88,8 +88,6 @@ mkdir -p "$HOME/code"
 git clone https://github.com/TYC1211/epub-editor.git "$HOME/code/epub-editor"
 cd "$HOME/code/epub-editor"
 
-git config user.name "yingcheng tong"
-git config user.email "tyc1211@qq.com"
 npm ci
 ```
 
@@ -111,7 +109,7 @@ opencode "$HOME/code/epub-editor"
 在 OpenCode 中输入 `/sessions`，找到导入的会话并打开，检查历史消息是否存在。然后发送：
 
 ```text
-我已迁移到 Mac，请以当前会话的项目目录为准。历史消息中的 /home/tyc/epub-editor 是旧电脑路径。先检查 Git 状态和 README，再继续开发；不要照搬旧机器的 Linux 工具路径。
+我已迁移到 Mac，请以当前会话的项目目录为准。先检查 Git 状态和 README，再继续开发；不要照搬旧机器的 Linux 工具路径。
 ```
 
 导入后核对代码版本，并检查构建：

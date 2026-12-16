@@ -42,7 +42,7 @@ body对照的canonical修正版随后实际**171三引擎专项及构建全部�
 
 八类本轮新**108完整EPUB（54导出+54完整原输入）**独立全bytes/PNG/CRC/完整DEFLATE EOF/OPF/CRLF/唯一补丁及实际显式5.4.0四类全零/新JSON/绝对路径/filename/版本一致实际全部通过，另15XHTML全bytes；不借旧输出、不算108导出/新增真实书籍。438完整生产输出/报告/核心及生产工具日志/原网络失败和只读预检记录**1,878,064,905bytes**完整复制及逐文件SHA-256/bytes双重复核归档`preview-root-rendering-main-final/manifest.json`，passed状态保留，111完整开发625,767,071bytes另归档。完整442/278/834/构建/31Python和工具实际通过后，仅6份进展/设计/README/契约/人工文档署名提交并原生Private推送，发布后还要真实核对远端完整SHA、Private和author/committer，当前尚未叫新交付；原失败与人工待验收限制不改写。
 
-实际验收记录 **7893335e4060f99b22e64d9600d52de8ea8980a0已原生Git推送**；发布后原生远端完整SHA、REST的Private和远端commit author/committer均`yingcheng tong <tyc1211@qq.com>`独立复核成功，本机发布log/JSON留证。原GraphQL TLS失败不改写，未关闭TLS校验/改认证/用API写对象发布，也没有上传任何WIP/probe/复制候选/临时配置/依赖链接/书籍/导出/证据/会话。发布确认只更新文档后还需再次实际推送与复核最新远端；全部旧失败/专项不累计与真实字体/阅读器/IME/Mac、低配/长期存储待验收保持。
+实际验收记录 **7893335e4060f99b22e64d9600d52de8ea8980a0已原生Git推送**；发布后原生远端完整SHA、REST的Private和远端commit author/committer均`yingcheng tong（邮箱已省略）`独立复核成功，本机发布log/JSON留证。原GraphQL TLS失败不改写，未关闭TLS校验/改认证/用API写对象发布，也没有上传任何WIP/probe/复制候选/临时配置/依赖链接/书籍/导出/证据/会话。发布确认只更新文档后还需再次实际推送与复核最新远端；全部旧失败/专项不累计与真实字体/阅读器/IME/Mac、低配/长期存储待验收保持。
 
 ## 复验
 

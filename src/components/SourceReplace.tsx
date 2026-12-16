@@ -23,8 +23,10 @@ export default function SourceReplace({ pathLabel, source, initialQuery, initial
     try { return { ...sourceReplacementMatches(source, query, scope), error: '' }; }
     catch (failure) { return { matches: [], truncated: false, error: failure instanceof Error ? failure.message : '无法查找。' }; }
   }, [source, query, scope]);
-  const firstAfterCursor = report.matches.findIndex(match => match.from >= (scope?.from ?? initialOffset));
-  const index = navigation.query === query ? Math.min(navigation.index, report.matches.length - 1) : Math.max(0, firstAfterCursor);
+  const searchStart = scope?.from ?? initialOffset;
+  // Keep a match containing the caret, but advance at its exclusive end.
+  const firstAtOrAfterCursor = report.matches.findIndex(match => match.to > searchStart);
+  const index = navigation.query === query ? Math.min(navigation.index, report.matches.length - 1) : Math.max(0, firstAtOrAfterCursor);
   const match = report.matches[index], location = match ? sourceLocation(doc, match.from) : null;
   const locked = disabled || composing || stale;
   const describeScope = (range?: SourceMatch) => {

@@ -97,6 +97,22 @@ test('matching starts at the current cursor and wraps in both directions without
   expect(await backup(page)).toBe(source); await expect(history(page, '撤销')).toHaveText('0');
 });
 
+test('a caret inside a duplicate starts at that match, but a caret at its end advances', async ({ page }) => {
+  await importSource(page);
+  const column = source.split('\r\n')[3].indexOf(marker) + 1;
+  await jump(page, `4:${column + marker.length}`);
+  await open(page).click(); await query(page).fill(marker);
+  await expect(dialog(page).getByRole('status')).toContainText('第 2 / 2 处 · 第 5 行');
+  await page.keyboard.press('Escape');
+
+  await jump(page, `4:${column + 1}`);
+  await open(page).click(); await query(page).fill(marker); await value(page).fill(replacement);
+  await expect(dialog(page).getByRole('status')).toHaveText(`第 1 / 2 处 · 第 4 行 · 第 ${column} 列（UTF-16）`);
+  await preview(page).click(); await confirm(page).click();
+  expect(await backup(page)).toBe(source.replace(`<p id="one">${marker}`, `<p id="one">${replacement}`));
+  await expect(history(page, '撤销')).toHaveText('1');
+});
+
 test('raw literal source replacement does not interpret regex or XML escapes and can produce invalid source', async ({ page }) => {
   await importSource(page); await expect(page.frameLocator('iframe').locator('#one')).toBeVisible();
   const find = ' .*$&amp;', text = "$& $` $' <bad>&";

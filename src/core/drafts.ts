@@ -232,7 +232,16 @@ export class DraftRepository {
     this.assertStorageAvailable();
     await this.db.transaction('rw', this.db.origins, this.db.drafts, this.db.heads, async () => {
       const record = await this.db.drafts.get(id);
-      if (!record) return;
+      if (!record) {
+        // An orphaned summary is still visible in the list. Remove only the
+        // summary: without its snapshot record we don't trust its origin reference.
+        const head = await this.db.heads.get(id);
+        if (head) {
+          if (head.version !== expectedVersion) throw new DraftConflictError();
+          await this.db.heads.delete(id);
+        }
+        return;
+      }
       if (record.version !== expectedVersion) throw new DraftConflictError();
       await this.db.drafts.delete(id);
       await this.db.heads.delete(id);

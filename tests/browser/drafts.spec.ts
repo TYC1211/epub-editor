@@ -126,6 +126,39 @@ test('deleting the active draft closes it and does not resurrect it', async ({ p
   await page.reload(); await expect(panel(page)).not.toBeVisible();
 });
 
+test('deleting a draft with a missing snapshot clears its recovery row across reloads', async ({ page }) => {
+  await page.goto('/');
+  await setSource(page, sample.replace('一个词', '缺少的草稿内容'));
+  await save(page);
+  const [{ id }] = (await stored(page)).records;
+  await page.evaluate(async id => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('page-between-drafts');
+      request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error);
+    });
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const transaction = db.transaction('drafts', 'readwrite');
+        transaction.oncomplete = () => resolve(); transaction.onabort = () => reject(transaction.error);
+        transaction.objectStore('drafts').delete(id);
+      });
+    } finally { db.close(); }
+  }, id);
+  await page.reload();
+  const row = panel(page).locator(`[data-draft-id="${id}"]`);
+  await row.getByRole('button', { name: '恢复草稿', exact: true }).click();
+  await expect(row.getByRole('alert')).toContainText('恢复失败：草稿已不存在');
+  page.once('dialog', prompt => prompt.accept());
+  await row.getByRole('button', { name: '删除草稿', exact: true }).click();
+  await expect(row).toHaveCount(0);
+  expect(await stored(page)).toEqual({ records: [], originals: 1 });
+
+  await page.reload();
+  await page.getByRole('button', { name: '本地草稿', exact: true }).click();
+  await expect(panel(page).getByText('还没有草稿。打开文件或修改示例后会自动保存。')).toBeVisible();
+  await expect(source(page)).toContainText('一本书的修改，可以从一个词开始。');
+});
+
 test('keyboard deletion moves focus to the remaining draft or to Close when the list becomes empty', async ({ page }) => {
   await page.goto('/');
   for (const name of ['first.xhtml', 'second.xhtml']) {

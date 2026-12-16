@@ -153,6 +153,26 @@ describe('Local draft persistence', () => {
     expect(await repo.db.drafts.count()).toBe(0);
   });
 
+  it('removes an orphaned summary only at the listed version while preserving other draft data', async () => {
+    const repo = repository();
+    const origin = await createOrigin(new TextEncoder().encode(sample), 'xhtml', 'sample.xhtml');
+    const survivor = await repo.save('survivor', origin, standalone({ source: 'keep this edit' }), 0);
+    await repo.save('orphan', origin, standalone(), 0);
+    const orphan = await repo.save('orphan', origin, standalone({ revision: 1 }), 1);
+    await repo.db.drafts.delete(orphan.id);
+    const before = await repo.list();
+    expect(before.map(head => head.id)).toContain(orphan.id);
+    await expect(repo.restore(orphan.id)).rejects.toThrow('草稿已不存在');
+
+    await expect(repo.remove(orphan.id, orphan.version - 1)).rejects.toThrow('其他页面');
+    expect(await repo.list()).toEqual(before);
+    await repo.remove(orphan.id, orphan.version);
+    expect(await repo.list()).toEqual(before.filter(head => head.id !== orphan.id));
+    expect(await repo.db.origins.get(origin.id)).toEqual(origin);
+    expect((await repo.restore(survivor.id)).record).toEqual(survivor);
+    await expect(repo.remove(orphan.id, orphan.version)).resolves.toBeUndefined();
+  });
+
   it('rolls back original, snapshot and metadata together on quota failure', async () => {
     const repo = repository();
     const origin = await createOrigin(new TextEncoder().encode(sample), 'xhtml', 'sample.xhtml');

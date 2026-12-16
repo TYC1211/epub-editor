@@ -80,9 +80,7 @@ export async function importEpub(bytes: Uint8Array, filename: string): Promise<B
     throw new Error(`EPUB 包文件 ${packagePath} ${detail}仅支持 EPUB 3。`);
   }
   const metadata = requiredPackageSection(opf, 'metadata', packagePath);
-  if (metadata.children.some(node => node.attributes.property === 'rendition:layout' && node.text.trim() === 'pre-paginated')) {
-    throw new Error('暂不支持固定版式 EPUB。');
-  }
+  const fixedLayoutDefault = metadata.children.some(node => node.attributes.property === 'rendition:layout' && node.text.trim() === 'pre-paginated');
   const manifest = requiredPackageSection(opf, 'manifest', packagePath).children.filter(node => node.name === 'item' && node.namespace === OPF).map((node, index) => {
     const position = `EPUB 包文件 ${packagePath} 的 manifest 第 ${index + 1} 项`;
     const { id, href, 'media-type': mediaType } = node.attributes;
@@ -121,7 +119,10 @@ export async function importEpub(bytes: Uint8Array, filename: string): Promise<B
     if (!item) throw new Error(`${position}引用的 idref “${idref}” 在 manifest 中不存在。`);
     if (item.mediaType !== 'application/xhtml+xml') throw new Error(`${position}引用 ${item.path}，需要 XHTML 章节。`);
     if (!originalEntries.has(item.path)) throw new Error(`${position}缺少章节文件 ${item.path}。`);
-    if ((node.attributes.properties ?? '').split(/\s+/).includes('rendition:layout-pre-paginated')) {
+    // EPUB applies the package layout only when the spine item has no layout override.
+    const properties = (node.attributes.properties ?? '').split(/[\t\n\f\r ]+/);
+    if (properties.includes('rendition:layout-pre-paginated') ||
+        (fixedLayoutDefault && !properties.includes('rendition:layout-reflowable'))) {
       throw new Error(`${position}引用了固定版式章节 ${item.path}。目前仅支持可重排章节。`);
     }
     return { ...item, linear: node.attributes.linear !== 'no' };

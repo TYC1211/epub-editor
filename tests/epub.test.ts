@@ -162,6 +162,30 @@ describe('EPUB project and round trip', () => {
     await expect(importEpub(await createFixture({ 'META-INF/encryption.xml': '<encryption/>' }), 'locked.epub')).rejects.toThrow('加密');
   });
 
+  it('round-trips a fixed-layout package default overridden by every spine item', async () => {
+    const packagePath = 'OPS/book.opf';
+    const fixture = await JSZip.loadAsync(await createFixture());
+    const opf = (await fixture.file(packagePath)!.async('string'))
+      .replace('</metadata>', '<meta property="rendition:layout">pre-paginated</meta></metadata>')
+      .replace(/<itemref idref="(one|two)"\/>/g, '<itemref idref="$1" properties="rendition:layout-reflowable"/>');
+    const book = await importEpub(await createFixture({ [packagePath]: opf }), 'reflowable-overrides.epub');
+    expect(book.spine.map(item => item.path)).toEqual([paths.one, paths.two]);
+    const exported = await exportEpub(book);
+    const zip = await JSZip.loadAsync(exported);
+    expect(await zip.file(packagePath)!.async('uint8array')).toEqual(new TextEncoder().encode(opf));
+    expect((await importEpub(exported, 'again.epub')).spine).toEqual(book.spine);
+  });
+
+  it('rejects a spine item that still inherits the fixed-layout package default', async () => {
+    const packagePath = 'OPS/book.opf';
+    const fixture = await JSZip.loadAsync(await createFixture());
+    const opf = (await fixture.file(packagePath)!.async('string'))
+      .replace('</metadata>', '<meta property="rendition:layout">pre-paginated</meta></metadata>')
+      .replace('<itemref idref="one"/>', '<itemref idref="one" properties="rendition:layout-reflowable"/>');
+    await expect(importEpub(await createFixture({ [packagePath]: opf }), 'mixed-layout.epub'))
+      .rejects.toThrow(`EPUB 包文件 ${packagePath} 的阅读顺序第 2 项引用了固定版式章节 ${paths.two}。目前仅支持可重排章节。`);
+  });
+
   it('rejects missing navigation and chapter resources', async () => {
     await expect(importEpub(await createFixture({ [paths.nav]: null }), 'no-nav.epub'))
       .rejects.toThrow(`EPUB 包文件 OPS/book.opf 声明的导航文件 ${paths.nav} 在 EPUB 中不存在。`);

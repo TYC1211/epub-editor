@@ -2,12 +2,14 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type K
 import { filePathDisplay } from '../core/filePathDisplay';
 import { sameSearchFiles, searchText, type SearchFile, type SearchHit, type SearchReport } from '../core/search';
 import { revealInScrollContainer } from './revealInScrollContainer';
+import { useTranslation } from '../i18n';
 
 interface Props { files: SearchFile[]; isEpub: boolean; focusKey: number; disabled: boolean; onComposition: (active: boolean) => void;
   onLocate: (hit: SearchHit) => boolean; onClose: () => void }
 interface Results { files: SearchFile[]; query: string; scope: string; caseSensitive: boolean; sourceMode: boolean; report: SearchReport }
 const emptyReport: SearchReport = { hits: [], skipped: [], unreadable: [], truncated: false };
 export default function SearchPanel({ files, isEpub, focusKey, disabled, onComposition, onLocate, onClose }: Props) {
+  const { t, locale } = useTranslation();
   const input = useRef<HTMLInputElement>(null);
   const resultList = useRef<HTMLDivElement>(null);
   useEffect(() => { input.current?.focus(); }, [focusKey]);
@@ -63,33 +65,33 @@ export default function SearchPanel({ files, isEpub, focusKey, disabled, onCompo
   function pathLabel(path: string) { return bookPathLabels?.get(path) ?? path; }
   function renderPath(path: string) { return isEpub ? <bdi dir="ltr">{pathLabel(path)}</bdi> : path; }
   function renderPathList(paths: string[]) {
-    return paths.map((path, index) => <Fragment key={path}>{index > 0 && '、'}{renderPath(path)}</Fragment>);
+    return paths.map((path, index) => <Fragment key={path}>{index > 0 && (locale === 'en' ? ', ' : '、')}{renderPath(path)}</Fragment>);
   }
-  return <section id="book-search" className="search-panel" aria-label="全书搜索结果" data-has-query={hasQuery || undefined}
+  return <section id="book-search" className="search-panel" aria-label={t('全书搜索结果')} data-has-query={hasQuery || undefined}
     onKeyDown={event => {
       if (event.key !== 'Escape' || event.shiftKey || !acceptsSearchKey(event) ||
         (event.target instanceof Element && event.target.closest('select'))) return;
       event.preventDefault(); onClose();
     }}>
-    <div className="search-controls"><input ref={input} autoFocus aria-label="搜索内容" placeholder="查找章节与目录文字…" maxLength={256} value={query} onChange={event => { setQuery(event.target.value); setActive(null); }}
+    <div className="search-controls"><input ref={input} autoFocus aria-label={t('搜索内容')} placeholder={t('查找章节与目录文字…')} maxLength={256} value={query} onChange={event => { setQuery(event.target.value); setActive(null); }}
       onCompositionStart={() => { composingNow.current = true; setComposing(true); onComposition(true); }} onCompositionEnd={() => { composingNow.current = false; setComposing(false); onComposition(false); }}
       onKeyDown={event => {
         if (event.key !== 'Enter' || blocked || !acceptsSearchKey(event)) return;
         event.preventDefault(); step(event.shiftKey ? -1 : 1);
       }} />
-      <select aria-label="搜索文件范围" value={scope} disabled={composing} onChange={event => { if (composingNow.current) return; setScope(event.target.value); setActive(null); }}>
-        <option value="">全部 XHTML（{files.length} 个文件）</option>
+      <select aria-label={t('搜索文件范围')} value={scope} disabled={composing} onChange={event => { if (composingNow.current) return; setScope(event.target.value); setActive(null); }}>
+        <option value="">{t('全部 XHTML（{0} 个文件）', files.length)}</option>
         {files.map(({ path }) => <option key={path} value={path}>{pathLabel(path)}</option>)}
       </select>
-      <label><input type="checkbox" checked={caseSensitive} disabled={composing} onChange={event => { if (composingNow.current) return; setCaseSensitive(event.target.checked); setActive(null); }} />区分大小写</label>
-      <label><input type="checkbox" checked={sourceMode} disabled={composing} onChange={event => { if (composingNow.current) return; setSourceMode(event.target.checked); setActive(null); }} />源码模式</label>
-      <button disabled={composing} onClick={() => { if (!composingNow.current) onClose(); }}>关闭搜索</button></div>
-    <p role="status">{pending ? '正在查找…' : !hasQuery ? '文字模式匹配段落，源码模式匹配整行；点击结果定位，不修改文件。' : `${report.hits.length} 个匹配${sourceMode ? '行' : '段落'}`} {report.truncated && '（结果/扫描大小达到限制，请缩小查询或选择单个文件）'}</p>
-    <div className="search-navigation"><button disabled={blocked} onClick={() => step(-1)} title="搜索框内 Shift+Enter">上一结果</button>
+      <label><input type="checkbox" checked={caseSensitive} disabled={composing} onChange={event => { if (composingNow.current) return; setCaseSensitive(event.target.checked); setActive(null); }} />{t('区分大小写')}</label>
+      <label><input type="checkbox" checked={sourceMode} disabled={composing} onChange={event => { if (composingNow.current) return; setSourceMode(event.target.checked); setActive(null); }} />{t('源码模式')}</label>
+      <button disabled={composing} onClick={() => { if (!composingNow.current) onClose(); }}>{t('关闭搜索')}</button></div>
+    <p role="status">{pending ? t('正在查找…') : !hasQuery ? t('文字模式匹配段落，源码模式匹配整行；点击结果定位，不修改文件。') : t(sourceMode ? '{0} 个匹配行' : '{0} 个匹配段落', report.hits.length)} {report.truncated && t('（结果/扫描大小达到限制，请缩小查询或选择单个文件）')}</p>
+    <div className="search-navigation"><button disabled={blocked} onClick={() => step(-1)} title={t('搜索框内 Shift+Enter')}>{t('上一结果')}</button>
       <span aria-live="polite">{activeIndex < 0 ? 0 : activeIndex + 1} / {report.hits.length}</span>
-      <button disabled={blocked} onClick={() => step(1)} title="搜索框内 Enter">下一结果</button><small>搜索框内 Enter 下一处 · Shift+Enter 上一处</small></div>
-    {!!report.skipped.length && <p className="search-warning">跳过 {report.skipped.length} 个无法解析的文件，可切换源码模式：{renderPathList(report.skipped)}</p>}
-    {!!report.unreadable.length && <p className="search-warning">跳过 {report.unreadable.length} 个无法读取的文件：{renderPathList(report.unreadable)}</p>}
+      <button disabled={blocked} onClick={() => step(1)} title={t('搜索框内 Enter')}>{t('下一结果')}</button><small>{t('搜索框内 Enter 下一处 · Shift+Enter 上一处')}</small></div>
+    {!!report.skipped.length && <p className="search-warning">{t('跳过 {0} 个无法解析的文件，可切换源码模式：', report.skipped.length)}{renderPathList(report.skipped)}</p>}
+    {!!report.unreadable.length && <p className="search-warning">{t('跳过 {0} 个无法读取的文件：', report.unreadable.length)}{renderPathList(report.unreadable)}</p>}
     <div ref={resultList} className="search-results">{!pending && report.hits.map((hit, index) => <button key={`${hit.path}:${hit.from}:${index}`} disabled={disabled || composing} aria-current={activeIndex === index ? 'true' : undefined} onClick={() => locate(index)}>
       <strong>{renderPath(hit.path)}</strong><span>{hit.text.length > 180 ? hit.text.slice(0, 180) + '…' : hit.text}</span></button>)}</div>
   </section>;

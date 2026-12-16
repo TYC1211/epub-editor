@@ -3,6 +3,7 @@ import { filterNavigation, navigationFilterKey, TOC_PAGE_SIZE, type TocEntry, ty
 import type { BookReference } from '../core/paths';
 import { isUnmodifiedEscape, isUnmodifiedKey } from '../core/shortcuts';
 import { revealInScrollContainer } from './revealInScrollContainer';
+import { useTranslation } from '../i18n';
 
 interface Props { report: TocReport; activePath: string; disabled: boolean; canLocate: () => boolean;
   onFilterComposition: (id: string, active: boolean) => void; navigationError?: string;
@@ -49,6 +50,8 @@ function handleGroupKey(list: HTMLOListElement, target: HTMLElement, key: 'Arrow
 }
 
 export default function BookContents({ report: originalReport, activePath, disabled, canLocate, onFilterComposition, onNavigate, navigationError }: Props) {
+  const { t, diagnostic } = useTranslation();
+  const fallbackLabel = t('未命名目录项');
   const id = useId();
   const filterInput = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLOListElement>(null);
@@ -57,7 +60,7 @@ export default function BookContents({ report: originalReport, activePath, disab
   const [filterValue, setFilterValue] = useState('');
   const [view, setView] = useState({ needle: '', page: 0 });
   const { needle } = view;
-  const report = useMemo(() => filterNavigation(originalReport, needle), [originalReport, needle]);
+  const report = useMemo(() => filterNavigation(originalReport, needle, fallbackLabel), [originalReport, needle, fallbackLabel]);
   const groupOpenState = useMemo(() => new WeakMap<TocEntry, boolean>(), [report]);
   const actionsDisabled = disabled || inFilterComposition;
   const currentEntry = useRef<HTMLButtonElement>(null);
@@ -198,24 +201,25 @@ export default function BookContents({ report: originalReport, activePath, disab
     if (entry.index >= end || entry.subtreeEnd <= start) return null;
     const children = entry.children.map(item).filter(child => child !== null);
     const isCurrent = entry.index === pageCurrentIndex;
+    const entryLabel = entry.labelFallback ? fallbackLabel : entry.label;
     const label = entry.target && !entry.contextOnly && entry.index >= start ? <button ref={isCurrent ? currentEntry : undefined}
       disabled={actionsDisabled} className={isCurrent ? 'current' : ''} aria-current={isCurrent ? 'page' : undefined}
       title={`${entry.target.path}${entry.target.fragment === undefined ? '' : '#' + entry.target.fragment}`}
-      onClick={() => { if (!filterComposing.current) onNavigate(entry.target!); }}>{entry.label}</button> : <span title={entry.issue || undefined}>{entry.label}{entry.issue && <small>（{entry.targetStatus ? targetStatusLabels[entry.targetStatus] : '链接不可用'}）</small>}</span>;
+      onClick={() => { if (!filterComposing.current) onNavigate(entry.target!); }}>{entryLabel}</button> : <span title={entry.issue ? diagnostic(entry.issue) : undefined}>{entryLabel}{entry.issue && <small>{t('（{0}）', t(entry.targetStatus ? targetStatusLabels[entry.targetStatus] : '链接不可用'))}</small>}</span>;
     if (!children.length) return <li key={entry.index}>{label}</li>;
     // A context-only heading shares its index with its first matching descendant.
     const firstDescendantIndex = entry.index + (entry.contextOnly ? 0 : 1);
     const containsCurrent = pageCurrentIndex !== undefined &&
       pageCurrentIndex >= firstDescendantIndex && pageCurrentIndex < entry.subtreeEnd;
     return <li key={entry.index}><details ref={details => restoreGroup(entry, details)}>
-      <summary>{label}{containsCurrent && <small className="contents-current-group">含当前章节</small>}</summary><ol>{children}</ol>
+      <summary>{label}{containsCurrent && <small className="contents-current-group">{t('含当前章节')}</small>}</summary><ol>{children}</ol>
     </details></li>;
   }
-  return <nav className="contents-tree" aria-label="书籍目录">
-    {navigationError && <p className="contents-warning" role="alert">{navigationError}</p>}
-    {report.error && <p className="contents-warning" role="status">{report.error}</p>}
+  return <nav className="contents-tree" aria-label={t('书籍目录')}>
+    {navigationError && <p className="contents-warning" role="alert">{diagnostic(navigationError)}</p>}
+    {report.error && <p className="contents-warning" role="status">{diagnostic(report.error)}</p>}
     {originalReport.count > 0 && <div className="contents-filter">
-      <input ref={filterInput} aria-label="筛选书籍目录标题" aria-keyshortcuts="ArrowDown" placeholder="筛选目录标题" value={filterValue} disabled={disabled}
+      <input ref={filterInput} aria-label={t('筛选书籍目录标题')} aria-keyshortcuts="ArrowDown" placeholder={t('筛选目录标题')} value={filterValue} disabled={disabled}
         onChange={event => {
           const value = event.currentTarget.value;
           setFilterValue(value);
@@ -235,36 +239,37 @@ export default function BookContents({ report: originalReport, activePath, disab
           setFilterComposition(false);
           onFilterComposition(id, false);
         }} />
-      <button aria-label="清空书籍目录筛选" disabled={actionsDisabled || !filterValue} onClick={clearFilter}>清空</button>
+      <button aria-label={t('清空书籍目录筛选')} disabled={actionsDisabled || !filterValue} onClick={clearFilter}>{t('清空')}</button>
     </div>}
-    {needle && originalReport.count > 0 && <p className="contents-filter-count" role="status">{report.count} / {originalReport.count} 个目录项</p>}
-    {needle && originalReport.count > 0 && report.count === 0 && <p className="contents-warning">没有匹配的目录项。</p>}
-    {originalReport.count > 0 && <div className="contents-pages" role="group" aria-label="书籍目录操作">
+    {needle && originalReport.count > 0 && <p className="contents-filter-count" role="status">{t('{0} / {1} 个目录项', report.count, originalReport.count)}</p>}
+    {needle && originalReport.count > 0 && report.count === 0 && <p className="contents-warning">{t('没有匹配的目录项。')}</p>}
+    {originalReport.count > 0 && <div className="contents-pages" role="group" aria-label={t('书籍目录操作')}>
       {lastPage > 0 && <>
-        <span role="status">第 {start + 1}–{end} 项，共 {report.count} 项</span>
-        <button disabled={actionsDisabled} aria-disabled={page === 0} tabIndex={page === 0 ? -1 : undefined} onClick={() => stepPage(-1)}>上一页</button>
-        <button disabled={actionsDisabled} aria-disabled={page === lastPage} tabIndex={page === lastPage ? -1 : undefined} onClick={() => stepPage(1)}>下一页</button>
+        <span role="status">{t('第 {0}–{1} 项，共 {2} 项', start + 1, end, report.count)}</span>
+        <button disabled={actionsDisabled} aria-disabled={page === 0} tabIndex={page === 0 ? -1 : undefined} onClick={() => stepPage(-1)}>{t('上一页')}</button>
+        <button disabled={actionsDisabled} aria-disabled={page === lastPage} tabIndex={page === lastPage ? -1 : undefined} onClick={() => stepPage(1)}>{t('下一页')}</button>
       </>}
-      {lastPage >= 2 && <select aria-label="跳到书籍目录页" value={page} disabled={actionsDisabled}
+      {lastPage >= 2 && <select aria-label={t('跳到书籍目录页')} value={page} disabled={actionsDisabled}
         onChange={event => { if (canLocate()) changePage(event.currentTarget.selectedIndex); }}>
-        {Array.from({ length: lastPage + 1 }, (_, index) => <option key={index} value={index}>第 {index + 1} 页</option>)}
+        {Array.from({ length: lastPage + 1 }, (_, index) => <option key={index} value={index}>{t('第 {0} 页', index + 1)}</option>)}
       </select>}
       <button disabled={actionsDisabled || locateIndex === undefined}
         aria-describedby={currentPageHintId}
-        title={locateIndex === undefined ? '当前章节不在书籍目录中' : undefined}
-        onClick={locateCurrent}>{clearToLocate ? '清空筛选并定位' : '定位当前章节'}</button>
-      {currentChapterPage !== undefined && <span id={currentPageHintId}>当前章节在第 {currentChapterPage} 页</span>}
+        title={locateIndex === undefined ? t('当前章节不在书籍目录中') : undefined}
+        onClick={locateCurrent}>{t(clearToLocate ? '清空筛选并定位' : '定位当前章节')}</button>
+      {currentChapterPage !== undefined && <span id={currentPageHintId}>{t('当前章节在第 {0} 页', currentChapterPage)}</span>}
       {hasPageGroups && <>
-        <button disabled={actionsDisabled} onClick={event => setPageGroups(event.currentTarget, true)}>展开本页分组</button>
-        <button disabled={actionsDisabled} onClick={event => setPageGroups(event.currentTarget, false)}>折叠本页分组</button>
+        <button disabled={actionsDisabled} onClick={event => setPageGroups(event.currentTarget, true)}>{t('展开本页分组')}</button>
+        <button disabled={actionsDisabled} onClick={event => setPageGroups(event.currentTarget, false)}>{t('折叠本页分组')}</button>
       </>}
     </div>}
     {!!report.entries.length && <ol ref={list} key={`${needle}:${page}`} onKeyDown={handleListKeyDown}>{report.entries.map(item)}</ol>}
-    {report.depthLimited && <p className="contents-warning">目录嵌套过深，已略过更深的条目。可从阅读顺序打开章节。</p>}
+    {report.depthLimited && <p className="contents-warning">{t('目录嵌套过深，已略过更深的条目。可从阅读顺序打开章节。')}</p>}
   </nav>;
 }
 
 export function ContentsDialog({ open, onClose, canClose, ...props }: Props & { open: boolean; onClose: () => void; canClose: () => boolean }) {
+  const { t } = useTranslation();
   const dialog = useRef<HTMLDialogElement>(null);
   const [navigationError, setNavigationError] = useState('');
   useEffect(() => {
@@ -277,7 +282,7 @@ export function ContentsDialog({ open, onClose, canClose, ...props }: Props & { 
   return <dialog ref={dialog} className="draft-dialog contents-dialog" aria-labelledby="contents-title"
     onCancel={event => { if (canClose()) onClose(); else event.preventDefault(); }}
     onClose={event => { if (open && !event.currentTarget.open) onClose(); }}>
-    <div className="draft-header"><div><h2 id="contents-title">书籍目录</h2><p>目录与阅读顺序分别保留；点击条目定位章节。</p></div><button onClick={() => { if (canClose()) onClose(); }}>关闭目录</button></div>
+    <div className="draft-header"><div><h2 id="contents-title">{t('书籍目录')}</h2><p>{t('目录与阅读顺序分别保留；点击条目定位章节。')}</p></div><button onClick={() => { if (canClose()) onClose(); }}>{t('关闭目录')}</button></div>
     <BookContents {...props} navigationError={open ? navigationError : ''}
       onNavigate={target => props.onNavigate(target, setNavigationError)} />
   </dialog>;

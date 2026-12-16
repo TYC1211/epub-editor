@@ -10,6 +10,7 @@ import { formatBookCheckReport } from './core/bookCheckReport';
 import { createBookResources, PreviewResourceError, sanitizeCss } from './core/resources';
 import { resolveBookReference } from './core/paths';
 import { sample } from './sample';
+import { LanguageSelect, useTranslation } from './i18n';
 import DraftPanel from './components/DraftPanel';
 import { createOrigin, draftErrorMessage, draftRepository, newDraftId, type DraftOrigin, type DraftSnapshot, type DraftSummary, type RestoredDraft } from './core/drafts';
 import { useDraftList, useDraftPersistence, type DraftSession } from './hooks/useDraftPersistence';
@@ -45,6 +46,10 @@ interface EditSession { id: string; chapter: Chapter; text: string }
 interface OriginCandidate { bytes: Uint8Array; kind: 'epub' | 'xhtml'; filename: string; title: string }
 type ImportCopyPhase = 'pending' | 'copied' | 'failed';
 interface ImportFailure { format: 'EPUB' | 'XHTML'; filename: string; reason: string }
+interface DraftRecoveryNotice { recovery: 'cancelled' | 'opened'; reason: string }
+interface DraftRestoreNotice { restore: true; reason: string; context: string }
+interface DraftDeleteNotice { deletion: true; reason: string }
+type WorkspaceNotice = string | ImportFailure | DraftRecoveryNotice | DraftRestoreNotice | DraftDeleteNotice;
 interface BookCheck { issues: readonly BookIssue[]; errorsOnly: boolean; currentFileOnly: boolean; filterText: string; query: string; openFailure: string; version: number }
 interface ImportCopyFeedback { failure: ImportFailure; phase: ImportCopyPhase }
 interface SourceRestore { filename: string; editorKey: number; revision: number; current: string; original: string }
@@ -57,10 +62,6 @@ const importCopyMessages: Record<ImportCopyPhase, string> = {
   copied: '已复制错误详情。',
   failed: '无法写入剪贴板，请在下方手动复制错误详情。',
 };
-
-function importFailureText(failure: ImportFailure) {
-  return `${failure.format} 导入失败\n文件：${failure.filename}\n原因：${failure.reason}`;
-}
 
 function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
@@ -98,6 +99,7 @@ function refocusSourceEditor(view: EditorHandle['view']) {
 }
 
 export default function App() {
+  const { t, locale, diagnostic } = useTranslation();
   const [source, setSource] = useState(sample);
   const [revision, setRevision] = useState(0);
   const [preview, setPreview] = useState<Snapshot | null>(() => snapshot(sample, 0));
@@ -105,7 +107,7 @@ export default function App() {
   const [errorContext, setErrorContext] = useState<PreviewErrorContext>(null);
   const [syntaxDiagnostic, setSyntaxDiagnostic] = useState<SyntaxDiagnostic | null>(null);
   const [previewFailure, setPreviewFailure] = useState(false);
-  const [notice, setNotice] = useState<string | ImportFailure>('');
+  const [notice, setNotice] = useState<WorkspaceNotice>('');
   const [importCopy, setImportCopy] = useState<ImportCopyFeedback | null>(null);
   const pendingImportCopy = useRef<ImportFailure | null>(null);
   const [filename, setFilename] = useState('chapter-01.xhtml');
@@ -211,7 +213,7 @@ export default function App() {
   const [manualSaveRequested, setManualSaveRequested] = useState(false);
   const [draftPanelOpen, setDraftPanelOpen] = useState(false);
   const [draftActionError, setDraftActionError] = useState('');
-  const [draftRestoreError, setDraftRestoreError] = useState<{ draftId: string; message: string; context: string } | null>(null);
+  const [draftRestoreError, setDraftRestoreError] = useState<(DraftRestoreNotice & { draftId: string }) | null>(null);
   const offeredRecovery = useRef(false);
   const observedDrafts = useRef(new Set<string>());
   const epubInput = useRef<HTMLInputElement>(null);
@@ -294,6 +296,26 @@ export default function App() {
     localDrafts.drafts.some(draft => draft.id === draftSession.id && draft.version > persistence.version) ||
     observedDrafts.current.has(draftSession.id) && !localDrafts.drafts.some(draft => draft.id === draftSession.id));
   const storageError = identityError || persistence.message || localDrafts.error;
+
+  function formatRestoreError(reason: string) {
+    const detail = diagnostic(reason);
+    const punctuated = (locale === 'en' ? /[。！？.!?]$/ : /[。！？]$/).test(detail);
+    const punctuation = punctuated ? '' : t('。');
+    return t('恢复失败：{0}{1}当前项目已保留。', detail, punctuation);
+  }
+
+  function formatDeleteError(reason: string) {
+    return t('删除未完成：{0}', diagnostic(reason));
+  }
+
+  function formatWorkspaceNotice(value: Exclude<WorkspaceNotice, ImportFailure>) {
+    if (typeof value === 'string') return diagnostic(value);
+    if ('restore' in value) return `${value.context} ${formatRestoreError(value.reason)}`;
+    if ('deletion' in value) return formatDeleteError(value.reason);
+    return t(value.recovery === 'cancelled'
+      ? '恢复本机草稿失败：{0} 已取消打开原文件，当前项目已保留。'
+      : '恢复本机草稿失败：{0} 已打开原文件。', diagnostic(value.reason));
+  }
   useEffect(() => {
     if (!searchTarget) { locatedSearchTarget.current = null; return; }
     if (filename !== searchTarget.path) { setSearchTarget(null); return; }
@@ -816,7 +838,8 @@ export default function App() {
       const moved = moveParagraph(state.doc.toString(), revision, preview.chapter, anchor, head, direction);
       editor.current.patch(moved, { anchor: moved.cursor }); editor.current.view.focus();
       setSelected(moved.nodeId); setSearchTarget(null);
-      setNotice(`段落已${direction === 'up' ? '上移' : '下移'}，文字与中间排版空白保持原样，光标跟随移动，可一次撤销。`);
+      setNotice(direction === 'up' ? '段落已上移，文字与中间排版空白保持原样，光标跟随移动，可一次撤销。'
+        : '段落已下移，文字与中间排版空白保持原样，光标跟随移动，可一次撤销。');
     } catch (failure) { setNotice(failure instanceof Error ? failure.message : '无法移动段落，源码未改变。'); }
   }
 
@@ -832,8 +855,8 @@ export default function App() {
     if (!projectReplacementAllowed()) return false;
     const saved = draftSession ? await persistence.flush() : !(dirty || edit || originCandidate);
     if (!projectReplacementAllowed()) return false;
-    if (!saved) return window.confirm('当前草稿尚未保存，切换可能丢失内存中的修改和未提交文字。请先导出或复制需要的内容，仍要继续吗？');
-    return !(dirty || edit) || window.confirm('当前修改与未提交文字已保留在本机草稿，可稍后恢复。是否切换项目？');
+    if (!saved) return window.confirm(t('当前草稿尚未保存，切换可能丢失内存中的修改和未提交文字。请先导出或复制需要的内容，仍要继续吗？'));
+    return !(dirty || edit) || window.confirm(t('当前修改与未提交文字已保留在本机草稿，可稍后恢复。是否切换项目？'));
   }
 
   // The draft can finish saving while an incoming file is being checked.
@@ -899,7 +922,7 @@ export default function App() {
     setNotice('已恢复本机草稿，预览会重新生成。撤销历史仅保留在当前页面会话中。');
   }
 
-  async function attachOrigin(candidate: OriginCandidate): Promise<{ origin: DraftOrigin | null; restored: boolean; failure: string; recoveryNotice?: string } | null> {
+  async function attachOrigin(candidate: OriginCandidate): Promise<{ origin: DraftOrigin | null; restored: boolean; failure: string; recoveryNotice?: DraftRecoveryNotice } | null> {
     if (!projectReplacementAllowed()) return null;
     let origin: DraftOrigin;
     try { origin = await createOrigin(candidate.bytes, candidate.kind, candidate.filename, candidate.title); }
@@ -909,19 +932,19 @@ export default function App() {
     try { matching = await draftRepository.matching(origin.id); }
     catch { /* Local storage failure must not stop in-memory file editing. */ }
     if (!projectReplacementAllowed()) return null;
-    if (matching && window.confirm('检测到这个原始文件已有本机草稿。是否恢复最近草稿？选择取消将新建草稿，原草稿不会被覆盖。')) {
+    if (matching && window.confirm(t('检测到这个原始文件已有本机草稿。是否恢复最近草稿？选择取消将新建草稿，原草稿不会被覆盖。'))) {
       let restored: RestoredDraft;
       try { restored = await draftRepository.restore(matching.id); }
       catch (failure) {
         if (!projectReplacementAllowed()) return null;
-        const recoveryFailure = `恢复本机草稿失败：${failure instanceof Error ? failure.message : '无法读取草稿。'}`;
-        const proceed = window.confirm(`${recoveryFailure}\n是否继续打开原文件并新建草稿？选择取消将保留当前项目。`);
+        const reason = failure instanceof Error ? failure.message : '无法读取草稿。';
+        const proceed = window.confirm(t('恢复本机草稿失败：{0}\n是否继续打开原文件并新建草稿？选择取消将保留当前项目。', diagnostic(reason)));
         if (!projectReplacementAllowed()) return null;
         if (!proceed) {
-          setNotice(`${recoveryFailure} 已取消打开原文件，当前项目已保留。`);
+          setNotice({ recovery: 'cancelled', reason });
           return null;
         }
-        return { origin, restored: false, failure: '', recoveryNotice: `${recoveryFailure} 已打开原文件。` };
+        return { origin, restored: false, failure: '', recoveryNotice: { recovery: 'opened', reason } };
       }
       if (!projectReplacementAllowed()) return null;
       applyRestored(restored);
@@ -942,9 +965,9 @@ export default function App() {
     }
     catch (failure) {
       const reason = failure instanceof Error ? failure.message : '无法读取草稿';
-      const message = `恢复失败：${reason}${/[。！？]$/.test(reason) ? '' : '。'}当前项目已保留。`;
       const context = draft.title === draft.filename ? draft.filename : `《${draft.title}》（${draft.filename}）`;
-      setDraftRestoreError({ draftId: draft.id, message, context }); setNotice(`${context} ${message}`);
+      const restoreNotice: DraftRestoreNotice = { restore: true, reason, context };
+      setDraftRestoreError({ draftId: draft.id, ...restoreNotice }); setNotice(restoreNotice);
     }
     finally { setBusy(false); }
   }
@@ -957,7 +980,7 @@ export default function App() {
 
   async function deleteDraft(draft: DraftSummary) {
     const current = draftSession?.id === draft.id;
-    if (busy || !window.confirm(current ? '删除这条草稿并关闭当前项目？内存中的修改和未提交文字也会丢弃，请先导出或复制需要的内容。此操作不可撤销。' : `删除《${draft.title}》的这条草稿？此操作不可撤销，其他草稿和原文件不会被删除。`)) return;
+    if (busy || !window.confirm(current ? t('删除这条草稿并关闭当前项目？内存中的修改和未提交文字也会丢弃，请先导出或复制需要的内容。此操作不可撤销。') : t('删除《{0}》的这条草稿？此操作不可撤销，其他草稿和原文件不会被删除。', draft.title))) return;
     setBusy(true);
     setDraftActionError('');
     try {
@@ -966,7 +989,11 @@ export default function App() {
       setDraftRestoreError(error => error?.draftId === draft.id ? null : error);
       if (current) replaceDocument(sample, 'chapter-01.xhtml');
       setNotice('草稿已删除；若没有其他副本引用，同一草稿的原始文件副本也已清理。');
-    } catch (failure) { if (current) persistence.resume(); const message = `删除未完成：${failure instanceof Error ? failure.message : '无法删除草稿'}`; setDraftActionError(message); setNotice(message); }
+    } catch (failure) {
+      if (current) persistence.resume();
+      const reason = failure instanceof Error ? failure.message : '无法删除草稿';
+      setDraftActionError(reason); setNotice({ deletion: true, reason });
+    }
     finally { setBusy(false); }
   }
 
@@ -1131,7 +1158,7 @@ export default function App() {
 
   function beginImport() {
     if (busy || !projectReplacementAllowed()) return false;
-    setNotice(current => typeof current === 'string' ? current : '');
+    setNotice(current => typeof current !== 'string' && 'format' in current ? '' : current);
     setImportCopy(null);
     setBusy(true);
     return true;
@@ -1220,7 +1247,7 @@ export default function App() {
         const bytes = await exportEpub(book, found => {
           setIssues(found);
           if (found.some(issue => issue.level === 'error')) throw new Error('检查发现错误，已阻止导出。请查看检查结果。');
-          return !found.some(issue => issue.level === 'warning') || window.confirm('书籍检查有警告。基础检查不代替 EPUBCheck，仍要导出吗？');
+          return !found.some(issue => issue.level === 'warning') || window.confirm(t('书籍检查有警告。基础检查不代替 EPUBCheck，仍要导出吗？'));
         });
         if (bytes === null) return;
         blob = new Blob([new Uint8Array(bytes)], { type: 'application/epub+zip' });
@@ -1238,11 +1265,11 @@ export default function App() {
 
   function downloadCheckReport() {
     if (!book || !bookCheck || busy) return;
-    const report = formatBookCheckReport(book.filename, bookCheck.issues);
+    const report = formatBookCheckReport(book.filename, bookCheck.issues, locale, diagnostic);
     downloadBlob(new Blob([report], { type: 'text/plain;charset=utf-8' }), book.filename.replace(/\.epub$/i, '') + '-check-report.txt');
   }
 
-  const importFailed = typeof notice !== 'string';
+  const importFailed = typeof notice !== 'string' && 'format' in notice;
   const issues = bookCheck?.issues;
   useLayoutEffect(() => {
     const request = checkFocusRequest.current;
@@ -1267,184 +1294,189 @@ export default function App() {
   const visibleIssues = useMemo(() => issueGroups.filter(([, { issue, pathLabel }]) =>
     (!errorsOnly || issue.level === 'error') && (!currentFileOnly || issue.path === filename) &&
     (!checkQuery || issue.path.toLowerCase().includes(checkQuery) || pathLabel.toLowerCase().includes(checkQuery) ||
-      issue.message.toLowerCase().includes(checkQuery))),
-  [issueGroups, errorsOnly, currentFileOnly, filename, checkQuery]);
+      issue.message.toLowerCase().includes(checkQuery) || diagnostic(issue.message).toLowerCase().includes(checkQuery))),
+  [issueGroups, errorsOnly, currentFileOnly, filename, checkQuery, diagnostic]);
+  function importFailureText(failure: ImportFailure) {
+    return t('{0} 导入失败\n文件：{1}\n原因：{2}', failure.format, failure.filename, diagnostic(failure.reason));
+  }
+
   const importCopyPhase = importCopy?.failure === notice ? importCopy.phase : undefined;
   return <div className="app">
     <header className="app-header">
       <div className="brand"><span className="brand-mark" aria-hidden="true">页</span>
-        <div><h1>页间 <span>EPUB EDITOR</span></h1><p>留住源码，让修改更轻。</p></div>
+        <div><h1>{t('页间')} <span>EPUB EDITOR</span></h1><p>{t('留住源码，让修改更轻。')}</p></div>
       </div>
       <div className="header-actions">
-        <span className="prototype-label">{busy ? '正在处理文件…' : '阶段 C · 本地草稿'}</span>
-        <button ref={searchToggle} disabled={dialogOpeningBlocked} title="全书搜索（Ctrl / ⌘ + Shift + F）"
+        <span className="prototype-label">{busy ? t('正在处理文件…') : t('阶段 C · 本地草稿')}</span>
+        <button ref={searchToggle} disabled={dialogOpeningBlocked} title={t('全书搜索（Ctrl / ⌘ + Shift + F）')}
           aria-keyshortcuts="Control+Shift+F Meta+Shift+F" aria-expanded={searchOpen} aria-controls={searchOpen ? 'book-search' : undefined}
-          onClick={toggleSearch}>全书搜索</button>
-        {book && <button ref={contentsButton} disabled={dialogOpeningBlocked} onClick={() => openDialog('contents')}>书籍目录</button>}
-        {book && <button ref={bookInfoButton} disabled={dialogOpeningBlocked} onClick={() => openDialog('info')}>书籍信息</button>}
-        <button disabled={dialogOpeningBlocked} onClick={() => openDialog('drafts')}>本地草稿</button>
-        <button ref={epubOpenButton} disabled={dialogOpeningBlocked} onClick={() => openFilePicker(epubInput.current)}>打开 EPUB</button>
-        <button ref={xhtmlOpenButton} disabled={dialogOpeningBlocked} onClick={() => openFilePicker(fileInput.current)}>打开 XHTML</button>
-        <button className="primary" disabled={!synced || !!edit || busy} onClick={() => void download()}>{book ? '导出 EPUB' : '下载 XHTML'} <span aria-hidden="true">↓</span></button>
-        <input ref={epubInput} type="file" accept=".epub" hidden aria-label="选择 EPUB 文件"
+          onClick={toggleSearch}>{t('全书搜索')}</button>
+        {book && <button ref={contentsButton} disabled={dialogOpeningBlocked} onClick={() => openDialog('contents')}>{t('书籍目录')}</button>}
+        {book && <button ref={bookInfoButton} disabled={dialogOpeningBlocked} onClick={() => openDialog('info')}>{t('书籍信息')}</button>}
+        <button disabled={dialogOpeningBlocked} onClick={() => openDialog('drafts')}>{t('本地草稿')}</button>
+        <button ref={epubOpenButton} disabled={dialogOpeningBlocked} onClick={() => openFilePicker(epubInput.current)}>{t('打开 EPUB')}</button>
+        <button ref={xhtmlOpenButton} disabled={dialogOpeningBlocked} onClick={() => openFilePicker(fileInput.current)}>{t('打开 XHTML')}</button>
+        <LanguageSelect disabled={!dialogOpeningAllowed() || modalOpen} />
+        <button className="primary" disabled={!synced || !!edit || busy} onClick={() => void download()}>{book ? t('导出 EPUB') : t('下载 XHTML')} <span aria-hidden="true">↓</span></button>
+        <input ref={epubInput} type="file" accept=".epub" hidden aria-label={t('选择 EPUB 文件')}
           onChange={event => { const file = event.target.files?.[0]; if (file) void openEpub(file); event.target.value = ''; }} />
-        <input ref={fileInput} type="file" accept=".xhtml,.html,.htm" hidden aria-label="选择 XHTML 文件"
+        <input ref={fileInput} type="file" accept=".xhtml,.html,.htm" hidden aria-label={t('选择 XHTML 文件')}
           onChange={event => { const file = event.target.files?.[0]; if (file) void openFile(file); event.target.value = ''; }} />
       </div>
     </header>
 
     <div className="workspace">
-      <aside className="sidebar" aria-label="章节与原型说明">
-        <div className="sidebar-title">{book ? '阅读顺序' : '当前文档'} <span>{book ? book.spine.length : '01'}</span></div>
+      <aside className="sidebar" aria-label={t('章节与原型说明')}>
+        <div className="sidebar-title">{book ? t('阅读顺序') : t('当前文档')} <span>{book ? book.spine.length : '01'}</span></div>
         {book ? <div className="book-files"><h2 className="book-title">{book.title}</h2>
-          {contents && <details className="sidebar-contents" open><summary onClick={event => { if (contentsComposingNow.current.size) event.preventDefault(); }}>书籍目录</summary>
+          {contents && <details className="sidebar-contents" open><summary onClick={event => { if (contentsComposingNow.current.size) event.preventDefault(); }}>{t('书籍目录')}</summary>
             <BookContents key={bookFileListKey} report={contents} activePath={filename} disabled={busy || composing || readingComposing || !!edit}
               canLocate={dialogOpeningAllowed} onFilterComposition={updateContentsComposition} onNavigate={navigateContents} /></details>}
           <BookFileList key={bookFileListKey} book={book} activePath={filename} disabled={busy || composing || readingComposing || !!edit || modalOpen}
             onOpenFile={path => { if (!busy && !composing && !readingComposing && !edit && !modalOpen) switchFile(path); }} />
         </div> : <button className="file-item" title={filename} onClick={() => setMobileView('code')}>
-          <span className="file-icon" aria-hidden="true">〈/〉</span><span>{filename}</span>{dirty && <i title="内容已修改" />}
+          <span className="file-icon" aria-hidden="true">〈/〉</span><span>{filename}</span>{dirty && <i title={t('内容已修改')} />}
         </button>}
         <div className="sidebar-section">
-          <p className="eyebrow">如何体验</p>
-          <ol><li>点击右侧段落，定位源码。</li><li>选择简单段落，编辑文字。</li><li>复杂标签在代码侧修改。</li></ol>
+          <p className="eyebrow">{t('如何体验')}</p>
+          <ol><li>{t('点击右侧段落，定位源码。')}</li><li>{t('选择简单段落，编辑文字。')}</li><li>{t('复杂标签在代码侧修改。')}</li></ol>
         </div>
         <div className="sidebar-bottom">
-          <span className="local-badge"><span /> 本地处理，不上传内容</span>
-          <p>原文件与修改会自动保存到本机草稿。书内脚本不执行、不上传书籍；请定期导出独立备份。</p>
-          <button className="text-button" disabled={busy} onClick={() => void openDemo()}>载入示例 EPUB ↗</button><br />
-          <button className="text-button" disabled={busy} onClick={() => void openDemo(true)}>载入综合测试 EPUB ↗</button><br />
-          <button className="text-button" disabled={busy} onClick={() => void resetExample()}>重新载入 XHTML 示例 ↗</button>
+          <span className="local-badge"><span /> {t('本地处理，不上传内容')}</span>
+          <p>{t('原文件与修改会自动保存到本机草稿。书内脚本不执行、不上传书籍；请定期导出独立备份。')}</p>
+          <button className="text-button" disabled={busy} onClick={() => void openDemo()}>{t('载入示例 EPUB ↗')}</button><br />
+          <button className="text-button" disabled={busy} onClick={() => void openDemo(true)}>{t('载入综合测试 EPUB ↗')}</button><br />
+          <button className="text-button" disabled={busy} onClick={() => void resetExample()}>{t('重新载入 XHTML 示例 ↗')}</button>
         </div>
       </aside>
 
       <main className="main-workspace">
         <footer className={importFailed ? 'workspace-footer import-failure' : 'workspace-footer'} tabIndex={importFailed ? 0 : undefined}>
           <span role="status">{importFailed ? <>
-            <strong>{notice.format} 导入失败 <bdi>{notice.filename}</bdi></strong>
-            <span>{notice.reason}</span>
-            <span>当前项目已保留。</span>
-            {importCopyPhase && <span>{importCopyMessages[importCopyPhase]}</span>}
-          </> : notice || '草稿仅保存在当前浏览器。请确认保存状态，并定期导出；恢复草稿不会恢复撤销历史。'}</span>
+            <strong>{t('{0} 导入失败', notice.format)} <bdi>{notice.filename}</bdi></strong>
+            <span>{diagnostic(notice.reason)}</span>
+            <span>{t('当前项目已保留。')}</span>
+            {importCopyPhase && <span>{t(importCopyMessages[importCopyPhase])}</span>}
+          </> : formatWorkspaceNotice(notice) || t('草稿仅保存在当前浏览器。请确认保存状态，并定期导出；恢复草稿不会恢复撤销历史。')}</span>
           {importFailed ? <div className="import-failure-actions">
-            <button type="button" onClick={() => dismissImportFailure(notice)}>关闭提示</button>
-            <button type="button" aria-disabled={importCopyPhase === 'pending'} onClick={() => void copyImportFailure(notice)}>复制详情</button>
+            <button type="button" onClick={() => dismissImportFailure(notice)}>{t('关闭提示')}</button>
+            <button type="button" aria-disabled={importCopyPhase === 'pending'} onClick={() => void copyImportFailure(notice)}>{t('复制详情')}</button>
           </div>
             : <span className="footer-version">LOCAL / 0.3</span>}
           {importFailed && importCopyPhase === 'failed' && <textarea className="import-failure-details"
-            aria-label="手动复制的错误详情" readOnly rows={3} value={importFailureText(notice)} />}
+            aria-label={t('手动复制的错误详情')} readOnly rows={3} value={importFailureText(notice)} />}
         </footer>
         {searchOpen && <SearchPanel files={searchableFiles} isEpub={!!book} focusKey={searchFocusKey} disabled={busy || composing || readingComposing || !!edit || modalOpen}
           onComposition={updateSearchComposition} onLocate={locateSearchHit} onClose={closeSearch} />}
         <div className="document-bar">
           <div className="breadcrumbs" title={book ? documentPathLabel : undefined}>
-            {book ? book.title : '文档'} <span>/</span> <strong>{book ? <bdi dir="ltr">{documentPathLabel}</bdi> : filename}</strong>
-            {dirty && <span className="modified">{book ? `${book.changes.size} 个文件已修改` : '已修改'}</span>}
+            {book ? book.title : t('文档')} <span>/</span> <strong>{book ? <bdi dir="ltr">{documentPathLabel}</bdi> : filename}</strong>
+            {dirty && <span className="modified">{book ? t('{0} 个文件已修改', book.changes.size) : t('已修改')}</span>}
           </div>
-          {book && <div className="book-controls"><select aria-label="选择书内文件" value={filename} disabled={busy} onChange={event => switchFile(event.target.value)}>
+          {book && <div className="book-controls"><select aria-label={t('选择书内文件')} value={filename} disabled={busy} onChange={event => switchFile(event.target.value)}>
             {bookFileOptions.map(({ id, path, label }) => <option key={id} value={path}>{label}</option>)}
           </select>
-            <button aria-label="上一章" title="按 EPUB 阅读顺序打开上一章" disabled={busy || composing || readingComposing || !!edit || spineIndex <= 0} onClick={() => stepChapter(-1)}>上一章</button>
-            <button aria-label="下一章" title="按 EPUB 阅读顺序打开下一章" disabled={busy || composing || readingComposing || !!edit || spineIndex < 0 || spineIndex >= book.spine.length - 1} onClick={() => stepChapter(1)}>下一章</button>
+            <button aria-label={t('上一章')} title={t('按 EPUB 阅读顺序打开上一章')} disabled={busy || composing || readingComposing || !!edit || spineIndex <= 0} onClick={() => stepChapter(-1)}>{t('上一章')}</button>
+            <button aria-label={t('下一章')} title={t('按 EPUB 阅读顺序打开下一章')} disabled={busy || composing || readingComposing || !!edit || spineIndex < 0 || spineIndex >= book.spine.length - 1} onClick={() => stepChapter(1)}>{t('下一章')}</button>
             <button ref={bookCheckButton} disabled={busy} aria-expanded={!!issues} aria-controls={issues ? 'book-check' : undefined}
-              onClick={event => setIssues(checkBook(book), event.detail === 0 ? event.currentTarget : undefined)}>检查书籍</button></div>}
+              onClick={event => setIssues(checkBook(book), event.detail === 0 ? event.currentTarget : undefined)}>{t('检查书籍')}</button></div>}
           <div className="document-view-actions">
             <span className={`sync-badge ${error ? 'error' : synced ? 'synced' : 'pending'}`} role="status">
-              <i />{error ? '预览未同步' : synced ? '预览已同步' : composing ? '输入中' : '等待同步'}
+              <i />{error ? t('预览未同步') : synced ? t('预览已同步') : composing ? t('输入中') : t('等待同步')}
             </span>
             <button ref={outlineToggle} disabled={busy || !!isCss || outlineComposing} aria-expanded={outlineOpen && !isCss}
               aria-controls={outlineOpen && !isCss ? 'chapter-outline' : undefined}
-              onClick={() => { if (outlineOpen) closeChapterOutline(); else setOutlineOpen(true); }} onKeyDown={handleOutlineEscape}>章节大纲</button>
+              onClick={() => { if (outlineOpen) closeChapterOutline(); else setOutlineOpen(true); }} onKeyDown={handleOutlineEscape}>{t('章节大纲')}</button>
           </div>
         </div>
         {outlineOpen && !isCss && <ChapterOutline key={editorKey} outline={outline} selected={selected} disabled={!synced || busy || !!edit || readingComposing}
           inFilterComposition={outlineComposing} onFilterComposition={updateOutlineComposition}
           onLocate={locateHeading} onClose={closeChapterOutline} onKeyDown={handleOutlineEscape} />}
         <div className="draft-status-bar"><span className={`draft-status ${draftStatus}`} role="status">{
-          draftStatus === 'saved' ? '草稿已保存到本机' : draftStatus === 'saving' ? '正在保存草稿…' : draftStatus === 'pending' ? '草稿待保存' : draftStatus === 'failed' ? '草稿未保存' : draftStatus === 'conflict' ? '草稿保存已暂停' : '编辑后自动保存本机草稿'
-        }</span><div><button disabled={busy || composing || readingComposing} title="保存本机草稿（Ctrl / ⌘ + S），不导出文件" aria-keyshortcuts="Control+S Meta+S" onClick={saveDraftNow}>{draftStatus === 'failed' ? '重试保存' : '保存草稿'}</button>
-          {draftSession && <button disabled={busy || composing || readingComposing} onClick={saveDraftCopy}>另存草稿副本</button>}
+          draftStatus === 'saved' ? t('草稿已保存到本机') : draftStatus === 'saving' ? t('正在保存草稿…') : draftStatus === 'pending' ? t('草稿待保存') : draftStatus === 'failed' ? t('草稿未保存') : draftStatus === 'conflict' ? t('草稿保存已暂停') : t('编辑后自动保存本机草稿')
+        }</span><div><button disabled={busy || composing || readingComposing} title={t('保存本机草稿（Ctrl / ⌘ + S），不导出文件')} aria-keyshortcuts="Control+S Meta+S" onClick={saveDraftNow}>{draftStatus === 'failed' ? t('重试保存') : t('保存草稿')}</button>
+          {draftSession && <button disabled={busy || composing || readingComposing} onClick={saveDraftCopy}>{t('另存草稿副本')}</button>}
           {book && <button ref={changesToggle} disabled={busy} aria-expanded={changesOpen} aria-controls={changesOpen ? 'book-changes' : undefined}
-            onClick={() => setChangesOpen(open => !open)}>修改清单</button>}</div></div>
+            onClick={() => setChangesOpen(open => !open)}>{t('修改清单')}</button>}</div></div>
         {book && changesOpen && <BookChanges book={book} disabled={busy || composing || readingComposing || !!edit} onOpenFile={openChangedFile}
           onClose={closeBookChanges} onKeyDown={handleBookChangesEscape} />}
-        {(storageError || externalUpdate) && <div className="draft-alert workspace-draft-alert" role="alert"><strong>{storageError || '另一个页面更新或删除了此草稿，当前界面仍是旧版本。继续修改时不会自动覆盖；请恢复最新草稿或另存副本。'}</strong>
-          <small>草稿不是独立备份。未提交文字可复制或备份；无效源码也可下载备份，修正后再导出 EPUB。</small>
-          <button disabled={dialogOpeningBlocked} onClick={() => openDialog('drafts')}>查看本地草稿</button></div>}
-        {issues && <section id="book-check" className="check-panel" aria-label="检查结果" onKeyDown={handleBookCheckEscape}><div className="check-title">
-          <h2 ref={checkSummary} className="check-summary" tabIndex={-1}>{issues.length ? `基础检查：${issues.filter(issue => issue.level === 'error').length} 个错误，${issues.filter(issue => issue.level === 'warning').length} 个警告` : '基础检查通过（不代替 EPUBCheck）'}</h2>
+        {(storageError || externalUpdate) && <div className="draft-alert workspace-draft-alert" role="alert"><strong>{diagnostic(storageError) || t('另一个页面更新或删除了此草稿，当前界面仍是旧版本。继续修改时不会自动覆盖；请恢复最新草稿或另存副本。')}</strong>
+          <small>{t('草稿不是独立备份。未提交文字可复制或备份；无效源码也可下载备份，修正后再导出 EPUB。')}</small>
+          <button disabled={dialogOpeningBlocked} onClick={() => openDialog('drafts')}>{t('查看本地草稿')}</button></div>}
+        {issues && <section id="book-check" className="check-panel" aria-label={t('检查结果')} onKeyDown={handleBookCheckEscape}><div className="check-title">
+          <h2 ref={checkSummary} className="check-summary" tabIndex={-1}>{issues.length ? t('基础检查：{0} 个错误，{1} 个警告', issues.filter(issue => issue.level === 'error').length, issues.filter(issue => issue.level === 'warning').length) : t('基础检查通过（不代替 EPUBCheck）')}</h2>
           <div className="check-actions">
           {!!issues.length && <>
             <label className="check-filter"><input type="checkbox" checked={errorsOnly} onChange={event => {
               const checked = event.currentTarget.checked;
               setBookCheck(current => current ? { ...current, errorsOnly: checked, openFailure: '' } : null);
-            }} />仅看错误</label>
+            }} />{t('仅看错误')}</label>
             <label className="check-filter"><input type="checkbox" checked={currentFileOnly} onChange={event => {
               const checked = event.currentTarget.checked;
               setBookCheck(current => current ? { ...current, currentFileOnly: checked, openFailure: '' } : null);
-            }} />仅看本文件</label>
+            }} />{t('仅看本文件')}</label>
           </>}
-          <button disabled={busy} onClick={downloadCheckReport}>下载检查报告</button>
-          <button aria-keyshortcuts="Escape" title="检查面板内 Esc" onClick={closeBookCheck}>关闭检查</button></div></div>
+          <button disabled={busy} onClick={downloadCheckReport}>{t('下载检查报告')}</button>
+          <button aria-keyshortcuts="Escape" title={t('检查面板内 Esc')} onClick={closeBookCheck}>{t('关闭检查')}</button></div></div>
           {!!issues.length && <div key={bookCheck?.version} className="check-query">
-            <input ref={checkFilterInput} aria-label="筛选检查条目" placeholder="筛选路径或原因" value={bookCheck?.filterText ?? ''}
+            <input ref={checkFilterInput} aria-label={t('筛选检查条目')} placeholder={t('筛选路径或原因')} value={bookCheck?.filterText ?? ''}
               onChange={event => updateCheckFilter(event.currentTarget.value)}
               onCompositionStart={() => { checkFilterComposing.current = true; }}
               onCompositionEnd={event => { checkFilterComposing.current = false; updateCheckFilter(event.currentTarget.value); }} />
-            <button type="button" aria-label="清空检查筛选" disabled={!bookCheck?.filterText} onClick={() => {
+            <button type="button" aria-label={t('清空检查筛选')} disabled={!bookCheck?.filterText} onClick={() => {
               if (checkFilterComposing.current) return;
               updateCheckFilter(''); checkFilterInput.current?.focus();
-            }}>清空</button>
+            }}>{t('清空')}</button>
           </div>}
-          {bookCheck?.openFailure && <p className="check-open-failure" role="alert" tabIndex={0}>{bookCheck.openFailure}</p>}
-          {!!issues.length && <div key={JSON.stringify([bookCheck?.version, errorsOnly, currentFileOnly ? filename : null, checkQuery])} className="check-results-list" role="region" aria-label="检查条目" tabIndex={visibleIssues.length ? 0 : undefined}>
-            {!!visibleIssues.length && <p className="check-help">点击文件路径打开源码，手动修复后重新检查；不自动修改，也不定位到具体错误字符。</p>}
+          {bookCheck?.openFailure && <p className="check-open-failure" role="alert" tabIndex={0}>{diagnostic(bookCheck.openFailure)}</p>}
+          {!!issues.length && <div key={JSON.stringify([bookCheck?.version, errorsOnly, currentFileOnly ? filename : null, checkQuery])} className="check-results-list" role="region" aria-label={t('检查条目')} tabIndex={visibleIssues.length ? 0 : undefined}>
+            {!!visibleIssues.length && <p className="check-help">{t('点击文件路径打开源码，手动修复后重新检查；不自动修改，也不定位到具体错误字符。')}</p>}
             {!visibleIssues.length && <p className="check-help" role="status">{currentFileOnly
-              ? '当前文件没有符合筛选条件的检查条目。' : checkQuery ? '没有匹配的检查条目。' : '当前没有错误，取消“仅看错误”可查看警告。'}</p>}
+              ? t('当前文件没有符合筛选条件的检查条目。') : checkQuery ? t('没有匹配的检查条目。') : t('当前没有错误，取消“仅看错误”可查看警告。')}</p>}
             {visibleIssues.map(([key, { issue, count, pathLabel }]) => <p key={key} className={`issue-${issue.level}`}>
-              <span>{issue.level === 'error' ? '错误' : '警告'}</span>
-              {canOpenBookSource(issue.path) ? <button className="issue-file" aria-label={`打开检查文件 ${pathLabel}`} disabled={busy || composing || readingComposing || !!edit}
-                title="打开相关文件源码" onClick={event => openCheckedIssue(issue, event.detail === 0 ? event.currentTarget : undefined)}><bdi dir="ltr">{pathLabel}</bdi></button>
-                : <strong><bdi dir="ltr">{pathLabel}</bdi><small>（当前不可编辑）</small></strong>}
-              {' — '}{issue.message}{count > 1 && <small>（出现 {count} 次）</small>}
+              <span>{issue.level === 'error' ? t('错误') : t('警告')}</span>
+              {canOpenBookSource(issue.path) ? <button className="issue-file" aria-label={t('打开检查文件 {0}', pathLabel)} disabled={busy || composing || readingComposing || !!edit}
+                title={t('打开相关文件源码')} onClick={event => openCheckedIssue(issue, event.detail === 0 ? event.currentTarget : undefined)}><bdi dir="ltr">{pathLabel}</bdi></button>
+                : <strong><bdi dir="ltr">{pathLabel}</bdi><small>{t('（当前不可编辑）')}</small></strong>}
+              {' — '}{diagnostic(issue.message)}{count > 1 && <small>{t('（出现 {0} 次）', count)}</small>}
             </p>)}
           </div>}
         </section>}
-        <div className="mobile-tabs" aria-label="切换编辑视图">
-          <button aria-pressed={mobileView === 'code'} disabled={busy || composing || readingComposing} onClick={() => switchMobileView('code')}>代码</button>
-          <button aria-pressed={mobileView === 'reading'} disabled={busy || composing || readingComposing} onClick={() => switchMobileView('reading')}>阅读</button>
+        <div className="mobile-tabs" aria-label={t('切换编辑视图')}>
+          <button aria-pressed={mobileView === 'code'} disabled={busy || composing || readingComposing} onClick={() => switchMobileView('code')}>{t('代码')}</button>
+          <button aria-pressed={mobileView === 'reading'} disabled={busy || composing || readingComposing} onClick={() => switchMobileView('reading')}>{t('阅读')}</button>
         </div>
         <ResizableSplit view={mobileView} disabled={busy || composing || readingComposing} canResize={sourceDisplayChangeAllowed}>
-          <section className="code-pane" aria-label="代码视图">
-            <div className="pane-header"><div><span className="pane-symbol">〈/〉</span><h2>代码视图</h2><span className="pane-meta">{isCss ? 'CSS' : 'XHTML'}</span></div>
+          <section className="code-pane" aria-label={t('代码视图')}>
+            <div className="pane-header"><div><span className="pane-symbol">〈/〉</span><h2>{t('代码视图')}</h2><span className="pane-meta">{isCss ? 'CSS' : 'XHTML'}</span></div>
               <div className="history-actions">
-                <button disabled={!sourceReadingNode || busy || !!edit || composing || readingComposing} onClick={locateReadingFromSource} aria-keyshortcuts="Control+Alt+L Meta+Alt+L" title="定位源码光标所在段落或标题（Ctrl/⌘ + Alt + L）；即使已选中也可再次定位，不改源码">定位阅读</button>
-                <button disabled={busy || composing || readingComposing || !!edit} onClick={openSourceReplace} title="仅当前文件的单行字面替换，先预览再确认（Ctrl / ⌘ + Alt + H），不提供替换全部" aria-keyshortcuts="Control+Alt+H Meta+Alt+H">源码替换</button>
-                <button disabled={busy || composing || readingComposing || !!edit} onClick={openSourceJump} title="跳转到源码行（Ctrl / ⌘ + Alt + G）" aria-keyshortcuts="Control+Alt+G Meta+Alt+G">跳转行</button>
+                <button disabled={!sourceReadingNode || busy || !!edit || composing || readingComposing} onClick={locateReadingFromSource} aria-keyshortcuts="Control+Alt+L Meta+Alt+L" title={t('定位源码光标所在段落或标题（Ctrl/⌘ + Alt + L）；即使已选中也可再次定位，不改源码')}>{t('定位阅读')}</button>
+                <button disabled={busy || composing || readingComposing || !!edit} onClick={openSourceReplace} title={t('仅当前文件的单行字面替换，先预览再确认（Ctrl / ⌘ + Alt + H），不提供替换全部')} aria-keyshortcuts="Control+Alt+H Meta+Alt+H">{t('源码替换')}</button>
+                <button disabled={busy || composing || readingComposing || !!edit} onClick={openSourceJump} title={t('跳转到源码行（Ctrl / ⌘ + Alt + G）')} aria-keyshortcuts="Control+Alt+G Meta+Alt+G">{t('跳转行')}</button>
                 <button disabled={busy || composing || readingComposing || !!edit || modalOpen || !canSelectSourceLine} onClick={selectCurrentSourceLine}
-                  title="只从单一空光标选择所在源码行，包含已有换行；不按视觉换行，不修改源码">选中当前行</button>
+                  title={t('只从单一空光标选择所在源码行，包含已有换行；不按视觉换行，不修改源码')}>{t('选中当前行')}</button>
                 <button disabled={busy || composing || readingComposing || !!edit || modalOpen || !sourceFolds} onClick={unfoldCurrentSource}
-                  title="仅展开当前文件已有的源码折叠，不改源码、选区或修改历史">展开源码折叠<span className="history-count" aria-hidden="true">{sourceFolds}</span></button>
-                <button ref={comparisonButton} disabled={dialogOpeningBlocked} onClick={() => openDialog('comparison')}>原文对照</button>
-                <button disabled={busy || composing || readingComposing || !!edit || !currentFileDirty} onClick={openSourceRestore} title="确认后只恢复当前文件的导入原文，可一次撤销">恢复原文</button>
-                <button disabled={busy || composing} onClick={() => { if (!editor.current?.view.compositionStarted) downloadTextBackup(source, filename.split('/').at(-1)!, originalSourceBytes); }} title="下载当前文件源码（允许语法错误）">源码备份</button>
-                <button aria-label="撤销" aria-describedby="source-history-help" disabled={busy || composing || readingComposing || !history.undo}
-                  onClick={() => runSourceHistory('undo')} title={history.undo ? `当前文件可撤销 ${history.undo} 步源码修改（Ctrl / ⌘ + Z）` : '当前文件没有可撤销的源码修改'}
-                  aria-keyshortcuts="Control+Z Meta+Z">撤销<span className="history-count" aria-hidden="true">{history.undo}</span></button>
-                <button aria-label="重做" aria-describedby="source-history-help" disabled={busy || composing || readingComposing || !history.redo}
-                  onClick={() => runSourceHistory('redo')} title={history.redo ? `当前文件可重做 ${history.redo} 步源码修改（Ctrl + Y / ⌘ + Shift + Z）` : '当前文件没有可重做的源码修改'}
-                  aria-keyshortcuts="Control+Y Meta+Shift+Z">重做<span className="history-count" aria-hidden="true">{history.redo}</span></button>
-                <span id="source-history-help" className="visually-hidden">当前文件有 {history.undo} 步可撤销、{history.redo} 步可重做的源码修改。连续输入可能合为一步；不包含未提交阅读文字，刷新恢复草稿不恢复历史。</span>
+                  title={t('仅展开当前文件已有的源码折叠，不改源码、选区或修改历史')}>{t('展开源码折叠')}<span className="history-count" aria-hidden="true">{sourceFolds}</span></button>
+                <button ref={comparisonButton} disabled={dialogOpeningBlocked} onClick={() => openDialog('comparison')}>{t('原文对照')}</button>
+                <button disabled={busy || composing || readingComposing || !!edit || !currentFileDirty} onClick={openSourceRestore} title={t('确认后只恢复当前文件的导入原文，可一次撤销')}>{t('恢复原文')}</button>
+                <button disabled={busy || composing} onClick={() => { if (!editor.current?.view.compositionStarted) downloadTextBackup(source, filename.split('/').at(-1)!, originalSourceBytes); }} title={t('下载当前文件源码（允许语法错误）')}>{t('源码备份')}</button>
+                <button aria-label={t('撤销')} aria-describedby="source-history-help" disabled={busy || composing || readingComposing || !history.undo}
+                  onClick={() => runSourceHistory('undo')} title={history.undo ? t('当前文件可撤销 {0} 步源码修改（Ctrl / ⌘ + Z）', history.undo) : t('当前文件没有可撤销的源码修改')}
+                  aria-keyshortcuts="Control+Z Meta+Z">{t('撤销')}<span className="history-count" aria-hidden="true">{history.undo}</span></button>
+                <button aria-label={t('重做')} aria-describedby="source-history-help" disabled={busy || composing || readingComposing || !history.redo}
+                  onClick={() => runSourceHistory('redo')} title={history.redo ? t('当前文件可重做 {0} 步源码修改（Ctrl + Y / ⌘ + Shift + Z）', history.redo) : t('当前文件没有可重做的源码修改')}
+                  aria-keyshortcuts="Control+Y Meta+Shift+Z">{t('重做')}<span className="history-count" aria-hidden="true">{history.redo}</span></button>
+                <span id="source-history-help" className="visually-hidden">{t('当前文件有 {0} 步可撤销、{1} 步可重做的源码修改。连续输入可能合为一步；不包含未提交阅读文字，刷新恢复草稿不恢复历史。', history.undo, history.redo)}</span>
               </div>
             </div>
-            {!isCss && <div className="text-format-actions"><button disabled={!synced || busy || !!edit || composing || readingComposing || !formatNode} onClick={() => formatSelectedText('strong')}>加粗</button>
-              <button disabled={!synced || busy || !!edit || composing || readingComposing || !formatNode} onClick={() => formatSelectedText('em')}>强调</button>
-              <button title="移除光标所在的整个无属性 strong/em 标签对，不只是选中文字" disabled={!synced || busy || !!edit || composing || readingComposing || !removableFormat} onClick={removeTextFormat}>移除内联格式</button>
-              <button title="只拆分无属性的纯文本 p，在文字中间放置一个光标" disabled={!synced || busy || !!edit || composing || readingComposing || !splitNode} onClick={splitSelectedParagraph}>拆分段落</button>
-               <button title="与紧邻的无属性纯文本 p 合并，不自动添加空格" disabled={!synced || busy || !!edit || composing || readingComposing || !mergeNodes} onClick={mergeSelectedParagraph}>合并下一段</button>
-               <button title="与上一段紧邻的无属性同前缀纯文本 p 交换，不跨注释或其他结构" disabled={!synced || busy || !!edit || composing || readingComposing || !moveUpNodes} onClick={() => moveSelectedParagraph('up')}>段落上移</button>
-               <button title="与下一段紧邻的无属性同前缀纯文本 p 交换，不跨注释或其他结构" disabled={!synced || busy || !!edit || composing || readingComposing || !moveDownNodes} onClick={() => moveSelectedParagraph('down')}>段落下移</button>
-               <span>选中文字加格式；单一光标操作纯文本段落</span></div>}
+            {!isCss && <div className="text-format-actions"><button disabled={!synced || busy || !!edit || composing || readingComposing || !formatNode} onClick={() => formatSelectedText('strong')}>{t('加粗')}</button>
+              <button disabled={!synced || busy || !!edit || composing || readingComposing || !formatNode} onClick={() => formatSelectedText('em')}>{t('强调')}</button>
+              <button title={t('移除光标所在的整个无属性 strong/em 标签对，不只是选中文字')} disabled={!synced || busy || !!edit || composing || readingComposing || !removableFormat} onClick={removeTextFormat}>{t('移除内联格式')}</button>
+              <button title={t('只拆分无属性的纯文本 p，在文字中间放置一个光标')} disabled={!synced || busy || !!edit || composing || readingComposing || !splitNode} onClick={splitSelectedParagraph}>{t('拆分段落')}</button>
+               <button title={t('与紧邻的无属性纯文本 p 合并，不自动添加空格')} disabled={!synced || busy || !!edit || composing || readingComposing || !mergeNodes} onClick={mergeSelectedParagraph}>{t('合并下一段')}</button>
+               <button title={t('与上一段紧邻的无属性同前缀纯文本 p 交换，不跨注释或其他结构')} disabled={!synced || busy || !!edit || composing || readingComposing || !moveUpNodes} onClick={() => moveSelectedParagraph('up')}>{t('段落上移')}</button>
+               <button title={t('与下一段紧邻的无属性同前缀纯文本 p 交换，不跨注释或其他结构')} disabled={!synced || busy || !!edit || composing || readingComposing || !moveDownNodes} onClick={() => moveSelectedParagraph('down')}>{t('段落下移')}</button>
+               <span>{t('选中文字加格式；单一光标操作纯文本段落')}</span></div>}
             <CodeEditor key={editorKey} initialSource={source} initialState={sessions.current.get(filename)}
               focusRequest={fileSourceFocus?.editorKey === editorKey ? fileSourceFocus : undefined}
               initialSelection={initialCodeSelection} language={isCss ? 'css' : 'xml'} lineWrapping={sourceWrapping} showWhitespace={sourceWhitespace} fontZoom={sourceZoom} disabled={busy} onState={state => {
@@ -1473,40 +1505,40 @@ export default function App() {
                 }
                 setSelected(sourceBlockAtOffset(preview.chapter, offset)?.id ?? null);
               }} />
-            <div className="pane-footer"><span>UTF-8</span><label className="source-zoom">字号 <select aria-label="源码字号" value={sourceZoom} disabled={busy || composing || readingComposing} onChange={event => { if (sourceDisplayChangeAllowed()) setSourceZoom(Number(event.target.value)); }}>
-              {[100, 115, 130, 150].map(value => <option key={value} value={value}>{value}%</option>)}</select></label><button className="cursor-position" aria-pressed={sourceWrapping} disabled={busy || composing || readingComposing} title="仅改变源码显示；关闭后可横向滚动，不插入换行" onClick={() => { if (sourceDisplayChangeAllowed()) setSourceWrapping(wrapping => !wrapping); }}>自动换行</button><button className="cursor-position" aria-pressed={sourceWhitespace} disabled={busy || composing || readingComposing} title="普通空格显示为点，Tab 显示为箭头；不修改字符，不标记换行或其他空白" onClick={() => { if (sourceDisplayChangeAllowed()) setSourceWhitespace(visible => !visible); }}>显示空白</button><button className="cursor-position" aria-label="源码光标位置" title="点击跳转到行和列" disabled={busy || composing || readingComposing || !!edit} onClick={openSourceJump}>第 {cursorLocation.line} 行 · 第 {cursorLocation.column} 列</button>
-              <span className="source-selection-summary" aria-label="源码选区统计" title="原始源码UTF-16单位，包含标签/空白；emoji通常占2，CRLF占2。行数按非空选区实际覆盖的源码行去重，末端刚到下一行行首不计该行；不按视觉换行或阅读文字计数。">
-                {selectionSummary.units ? `选区 ${selectionSummary.units.toLocaleString()} UTF-16 · ${selectionSummary.lines.toLocaleString()} 行` : '未选择源码'}
-                {selectionSummary.ranges > 1 && ` · ${selectionSummary.selectedRanges}/${selectionSummary.ranges} 范围选中`}
-              </span><span>{source.length.toLocaleString()} 字符 · v{revision}</span></div>
+            <div className="pane-footer"><span>UTF-8</span><label className="source-zoom">{t('字号')} <select aria-label={t('源码字号')} value={sourceZoom} disabled={busy || composing || readingComposing} onChange={event => { if (sourceDisplayChangeAllowed()) setSourceZoom(Number(event.target.value)); }}>
+              {[100, 115, 130, 150].map(value => <option key={value} value={value}>{value}%</option>)}</select></label><button className="cursor-position" aria-pressed={sourceWrapping} disabled={busy || composing || readingComposing} title={t('仅改变源码显示；关闭后可横向滚动，不插入换行')} onClick={() => { if (sourceDisplayChangeAllowed()) setSourceWrapping(wrapping => !wrapping); }}>{t('自动换行')}</button><button className="cursor-position" aria-pressed={sourceWhitespace} disabled={busy || composing || readingComposing} title={t('普通空格显示为点，Tab 显示为箭头；不修改字符，不标记换行或其他空白')} onClick={() => { if (sourceDisplayChangeAllowed()) setSourceWhitespace(visible => !visible); }}>{t('显示空白')}</button><button className="cursor-position" aria-label={t('源码光标位置')} title={t('点击跳转到行和列')} disabled={busy || composing || readingComposing || !!edit} onClick={openSourceJump}>{t('第 {0} 行 · 第 {1} 列', cursorLocation.line, cursorLocation.column)}</button>
+              <span className="source-selection-summary" aria-label={t('源码选区统计')} title={t('原始源码UTF-16单位，包含标签/空白；emoji通常占2，CRLF占2。行数按非空选区实际覆盖的源码行去重，末端刚到下一行行首不计该行；不按视觉换行或阅读文字计数。')}>
+                {selectionSummary.units ? t('选区 {0} UTF-16 · {1} 行', selectionSummary.units.toLocaleString(locale), selectionSummary.lines.toLocaleString(locale)) : t('未选择源码')}
+                {selectionSummary.ranges > 1 && t(' · {0}/{1} 范围选中', selectionSummary.selectedRanges, selectionSummary.ranges)}
+              </span><span>{t('{0} 字符 · v{1}', source.length.toLocaleString(locale), revision)}</span></div>
           </section>
 
-          <section className="reading-pane" aria-label="阅读视图">
+          <section className="reading-pane" aria-label={t('阅读视图')}>
             <div className="pane-header"><div><span className="pane-symbol">▤</span>
-              <h2 ref={readingHeading} tabIndex={-1} onBlur={() => { chapterFocus.current = null; }}>阅读视图</h2>
-              <span className="pane-meta">连续滚动</span></div>
+              <h2 ref={readingHeading} tabIndex={-1} onBlur={() => { chapterFocus.current = null; }}>{t('阅读视图')}</h2>
+              <span className="pane-meta">{t('连续滚动')}</span></div>
               <div className="reading-actions"><button disabled={!selectedNode || !synced || isCss || busy || !!edit || composing || readingComposing || modalOpen}
-                onClick={locateSourceFromReading} title="将阅读侧已选中段落的源码起始位置居中，并聚焦源码；不修改内容或历史">定位源码</button>
-              <label className="reading-zoom">缩放 <select aria-label="阅读缩放" value={readingZoom} onChange={event => setReadingZoom(Number(event.target.value))}>
+                onClick={locateSourceFromReading} title={t('将阅读侧已选中段落的源码起始位置居中，并聚焦源码；不修改内容或历史')}>{t('定位源码')}</button>
+              <label className="reading-zoom">{t('缩放')} <select aria-label={t('阅读缩放')} value={readingZoom} onChange={event => setReadingZoom(Number(event.target.value))}>
                 {[75, 90, 100, 110, 125, 150].map(value => <option key={value} value={value}>{value}%</option>)}
                </select></label></div>
             </div>
-            {error && <div className="error-banner" role="alert"><strong>{previewFailure ? '阅读预览暂不可用' : '源码暂时无法解析'}</strong>
-              {errorContext?.stage === 'stylesheet' && <p>样式处理阶段 <code>{errorContext.path}</code></p>}
-              {errorContext?.stage === 'chapter' && <p>章节预览阶段 <code>{errorContext.path}</code></p>}
-              <p>{error}</p>
-              <small>{preview ? '下面保留上一次有效预览，阅读侧编辑与从阅读侧定位源码已停用。'
-                : previewFailure ? '原书资源与源码仍保留，可切换其他章节或备份源码。'
-                : errorContext?.stage === 'chapter' ? '请打开上述章节的代码视图修正源码。' : '请在代码视图修正文档。'}</small>
+            {error && <div className="error-banner" role="alert"><strong>{previewFailure ? t('阅读预览暂不可用') : t('源码暂时无法解析')}</strong>
+              {errorContext?.stage === 'stylesheet' && <p>{t('样式处理阶段')} <code>{errorContext.path}</code></p>}
+              {errorContext?.stage === 'chapter' && <p>{t('章节预览阶段')} <code>{errorContext.path}</code></p>}
+              <p>{diagnostic(error)}</p>
+              <small>{preview ? t('下面保留上一次有效预览，阅读侧编辑与从阅读侧定位源码已停用。')
+                : previewFailure ? t('原书资源与源码仍保留，可切换其他章节或备份源码。')
+                : errorContext?.stage === 'chapter' ? t('请打开上述章节的代码视图修正源码。') : t('请在代码视图修正文档。')}</small>
               {isCss && errorContext?.stage === 'chapter' && <button disabled={!previewChapterCurrent || !canOpenBookSource(errorContext.path) || busy || composing || readingComposing || !!edit}
-                onClick={event => openPreviewChapterSource(errorContext, event.detail === 0 ? event.currentTarget : undefined)}>打开预览章节源码</button>}
-              {syntaxDiagnostic && !isCss && <div className="source-error-location"><span>源码位置：第 {syntaxDiagnostic.line} 行 · 第 {syntaxDiagnostic.column} 列（UTF-16）</span>
-                <button disabled={!diagnosticCurrent || busy || composing || readingComposing || !!edit} onClick={locateSyntaxError}>定位解析错误</button>
-                <small>{diagnosticCurrent ? '这是解析器报告处，问题可能出现在此前；只定位，不自动修复。' : '诊断已过期，等待当前源码的最新诊断。'}</small></div>}
+                onClick={event => openPreviewChapterSource(errorContext, event.detail === 0 ? event.currentTarget : undefined)}>{t('打开预览章节源码')}</button>}
+              {syntaxDiagnostic && !isCss && <div className="source-error-location"><span>{t('源码位置：第 {0} 行 · 第 {1} 列（UTF-16）', syntaxDiagnostic.line, syntaxDiagnostic.column)}</span>
+                <button disabled={!diagnosticCurrent || busy || composing || readingComposing || !!edit} onClick={locateSyntaxError}>{t('定位解析错误')}</button>
+                <small>{diagnosticCurrent ? t('这是解析器报告处，问题可能出现在此前；只定位，不自动修复。') : t('诊断已过期，等待当前源码的最新诊断。')}</small></div>}
             </div>}
-            {preview && preview.unsupportedSvgCount > 0 && <div className="preview-limitations" role="note" aria-label="预览限制">
-              <span>此预览有 {preview.unsupportedSvgCount} 处内嵌 SVG 暂不显示；原文件与导出内容仍保留。</span>
-              {!synced && <small>这是上一次有效预览的说明，当前源码尚未同步。</small>}
+            {preview && preview.unsupportedSvgCount > 0 && <div className="preview-limitations" role="note" aria-label={t('预览限制')}>
+              <span>{t('此预览有 {0} 处内嵌 SVG 暂不显示；原文件与导出内容仍保留。', preview.unsupportedSvgCount)}</span>
+              {!synced && <small>{t('这是上一次有效预览的说明，当前源码尚未同步。')}</small>}
             </div>}
             {preview ? <ReadingPreview key={`${currentPreviewGeneration}:${isCss ? lastChapter : filename}`} html={preview.html} zoom={readingZoom} selected={selected} onSelect={id => selectNode(id)} onNavigate={navigateBook} fragment={fragment} navigationKey={navigation.key} navigationFocus={navigation.focusRequest}
               claimChapterFocus={chapterFocusCurrent ? claimChapterFocus : undefined}
@@ -1514,9 +1546,9 @@ export default function App() {
                 if (previewGeneration.current !== currentPreviewGeneration) return;
                 setReadingScroll(position); readingPositions.current.set(isCss ? lastChapter : filename, position);
               }} />
-              : <div className="empty-preview">{previewFailure ? '该章节暂不预览，原源码仍保留。' : '等待有效的 XHTML 文档…'}</div>}
+              : <div className="empty-preview">{previewFailure ? t('该章节暂不预览，原源码仍保留。') : t('等待有效的 XHTML 文档…')}</div>}
             {edit ? <div className="inline-editor">
-              <div className="edit-caption"><label htmlFor="paragraph-text">编辑段落文字</label><span>单次提交 · 局部修改</span></div>
+              <div className="edit-caption"><label htmlFor="paragraph-text">{t('编辑段落文字')}</label><span>{t('单次提交 · 局部修改')}</span></div>
               <textarea id="paragraph-text" ref={textarea} value={edit.text} rows={3} disabled={busy}
                 aria-describedby={`reading-edit-help${readingProblem ? ' reading-edit-problem' : ''}${readingEditStale ? ' reading-edit-stale' : ''}`} aria-invalid={!!readingProblem}
                 onChange={event => setEdit({ ...edit, text: event.target.value })}
@@ -1527,25 +1559,25 @@ export default function App() {
                   if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && !event.altKey && !event.shiftKey &&
                     !event.nativeEvent.getModifierState('AltGraph')) { event.preventDefault(); commitEdit(); }
                 }} />
-              <p id="reading-edit-help" className="reading-edit-help">仅支持非空单行文字，无首尾空白、制表符或连续空格；提交时仍核对源码版本和 XML。</p>
-              <p id="reading-edit-problem" className="reading-edit-problem" aria-live="polite">{readingProblem}</p>
-              <p id="reading-edit-stale" className="reading-edit-problem" aria-live="polite">{readingEditStale && '编辑基准已过期：源码版本已改变，这份文字不能提交。请先备份文字，再取消并重新选择段落；撤销回原文也不会重新激活旧编辑。'}</p>
-              <div className="edit-actions"><span>Esc 取消 · Ctrl / ⌘ + Enter 完成</span>
-                <button disabled={busy || readingComposing} onClick={() => { if (!busy && !readingComposing && !readingComposingNow.current) downloadTextBackup(edit.text, `${filename.split('/').at(-1)}.pending.txt`); }}>备份文字</button>
-                <button disabled={busy || readingComposing} onClick={cancelEdit}>取消</button>
-                <button className="primary" disabled={busy || readingComposing || composing} onClick={commitEdit}>完成编辑</button>
+              <p id="reading-edit-help" className="reading-edit-help">{t('仅支持非空单行文字，无首尾空白、制表符或连续空格；提交时仍核对源码版本和 XML。')}</p>
+              <p id="reading-edit-problem" className="reading-edit-problem" aria-live="polite">{readingProblem ? diagnostic(readingProblem) : null}</p>
+              <p id="reading-edit-stale" className="reading-edit-problem" aria-live="polite">{readingEditStale && t('编辑基准已过期：源码版本已改变，这份文字不能提交。请先备份文字，再取消并重新选择段落；撤销回原文也不会重新激活旧编辑。')}</p>
+              <div className="edit-actions"><span>{t('Esc 取消 · Ctrl / ⌘ + Enter 完成')}</span>
+                <button disabled={busy || readingComposing} onClick={() => { if (!busy && !readingComposing && !readingComposingNow.current) downloadTextBackup(edit.text, `${filename.split('/').at(-1)}.pending.txt`); }}>{t('备份文字')}</button>
+                <button disabled={busy || readingComposing} onClick={cancelEdit}>{t('取消')}</button>
+                <button className="primary" disabled={busy || readingComposing || composing} onClick={commitEdit}>{t('完成编辑')}</button>
               </div>
             </div> : <div className="selection-bar">
-              <div><strong>{isCss ? '样式编辑 · 预览最近打开的章节' : selectedNode ? `已选择 <${selectedNode.name}>` : '点击段落，连接两种视图'}</strong>
-                <p>{!synced ? '等待源码与预览同步后再编辑。' : isCss ? lastChapter : selectedNode ? selectedNode.editable ? '支持安全的纯文本编辑；周围标签和缩进保持不变。' : selectedNode.reason : '先选择内容，再直接编辑简单文字。'}</p>
+              <div><strong>{isCss ? t('样式编辑 · 预览最近打开的章节') : selectedNode ? t('已选择 <{0}>', selectedNode.name) : t('点击段落，连接两种视图')}</strong>
+                <p>{!synced ? t('等待源码与预览同步后再编辑。') : isCss ? lastChapter : selectedNode ? selectedNode.editable ? t('支持安全的纯文本编辑；周围标签和缩进保持不变。') : diagnostic(selectedNode.reason ?? '') : t('先选择内容，再直接编辑简单文字。')}</p>
               </div>
               <div className="block-actions">
-                {selectedNode && canConvertBlock(selectedNode) && !isCss && <select aria-label="段落或标题类型" value={selectedNode.name}
+                {selectedNode && canConvertBlock(selectedNode) && !isCss && <select aria-label={t('段落或标题类型')} value={selectedNode.name}
                   disabled={!synced || busy || composing || readingComposing} onChange={event => changeBlockType(event.target.value)}>
-                  <option value="p">段落</option>{[1, 2, 3, 4, 5, 6].map(level => <option key={level} value={`h${level}`}>标题 {level}</option>)}
+                  <option value="p">{t('段落')}</option>{[1, 2, 3, 4, 5, 6].map(level => <option key={level} value={`h${level}`}>{t('标题 {0}', level)}</option>)}
                 </select>}
-                 {selectedNode && !selectedNode.editable ? <button disabled={!synced || busy || composing || readingComposing || modalOpen} onClick={locateSourceFromReading}>在代码中编辑</button>
-                  : <button disabled={!synced || isCss || busy || !selectedNode?.editable} onClick={startEdit}>编辑文字</button>}
+                 {selectedNode && !selectedNode.editable ? <button disabled={!synced || busy || composing || readingComposing || modalOpen} onClick={locateSourceFromReading}>{t('在代码中编辑')}</button>
+                  : <button disabled={!synced || isCss || busy || !selectedNode?.editable} onClick={startEdit}>{t('编辑文字')}</button>}
               </div>
             </div>}
           </section>
@@ -1570,8 +1602,8 @@ export default function App() {
       onLocate={locateSourceReplacement} onClose={() => setSourceReplace(null)} />}
     {sourceJump && <GoToSource pathLabel={sourceDialogPath(sourceJump.filename)} initial={sourceJump.initial} lines={sourceJump.lines}
       disabled={busy || composing || readingComposing || !!edit} onJump={jumpToSource} onClose={() => setSourceJump(null)} />}
-    <DraftPanel open={draftPanelOpen} drafts={localDrafts.drafts} currentId={draftSession?.id} busy={busy} error={localDrafts.error || draftActionError || (draftPanelOpen ? persistence.message : '')}
-      restoreError={draftRestoreError} onClose={() => { setDraftPanelOpen(false); setDraftActionError(''); setDraftRestoreError(null); }}
+    <DraftPanel open={draftPanelOpen} drafts={localDrafts.drafts} currentId={draftSession?.id} busy={busy} error={diagnostic(localDrafts.error) || (draftActionError ? formatDeleteError(draftActionError) : draftPanelOpen ? diagnostic(persistence.message) : '')}
+      restoreError={draftRestoreError && { ...draftRestoreError, message: formatRestoreError(draftRestoreError.reason) }} onClose={() => { setDraftPanelOpen(false); setDraftActionError(''); setDraftRestoreError(null); }}
       onRestore={draft => void restoreDraft(draft)} onDelete={draft => void deleteDraft(draft)} onRetry={retryDraftList} />
   </div>;
 }

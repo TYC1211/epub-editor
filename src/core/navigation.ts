@@ -2,7 +2,7 @@ import { bookText, type BookProject } from './project';
 import { parseXml, xhtmlLabelText, type XmlElement } from './xml';
 import { resolveBookReference, type BookReference } from './paths';
 
-export interface TocEntry { index: number; subtreeEnd: number; label: string; target: BookReference | null; issue: string; children: TocEntry[]; contextOnly?: boolean; targetStatus?: 'unregistered' | 'missing' | 'missing-href' | 'invalid-reference' | 'xml-base' }
+export interface TocEntry { index: number; subtreeEnd: number; label: string; labelFallback?: true; target: BookReference | null; issue: string; children: TocEntry[]; contextOnly?: boolean; targetStatus?: 'unregistered' | 'missing' | 'missing-href' | 'invalid-reference' | 'xml-base' }
 export interface TocReport { entries: TocEntry[]; count: number; firstIndexByPath: ReadonlyMap<string, number>; error: string; depthLimited: boolean }
 export const TOC_PAGE_SIZE = 500;
 const XHTML = 'http://www.w3.org/1999/xhtml';
@@ -53,14 +53,15 @@ export function navigationFilterKey(value: string): string {
 }
 
 /** Give matching entries consecutive positions, with nonmatching ancestors as context. */
-export function filterNavigation(report: TocReport, query: string): TocReport {
+export function filterNavigation(report: TocReport, query: string, fallbackLabel?: string): TocReport {
   const needle = navigationFilterKey(query);
   if (!needle) return report;
   let count = 0;
   const firstIndexByPath = new Map<string, number>();
   function match(entry: TocEntry): TocEntry[] {
     const index = count;
-    const matches = navigationFilterKey(entry.label).includes(needle);
+    const label = entry.labelFallback ? fallbackLabel ?? entry.label : entry.label;
+    const matches = navigationFilterKey(label).includes(needle);
     if (matches) {
       count++;
       if (entry.target && !firstIndexByPath.has(entry.target.path)) firstIndexByPath.set(entry.target.path, index);
@@ -96,7 +97,7 @@ export function readNavigation(book: BookProject): TocReport {
         const itemHasBase = listHasBase || hasXmlBase(li);
         const index = count++;
         const labelNode = tocItemLabel(li);
-        const label = (labelNode && tocLabel(labelNode)) || '未命名目录项';
+        const sourceLabel = labelNode && tocLabel(labelNode);
         let target: BookReference | null = null;
         let issue = '';
         let targetStatus: TocEntry['targetStatus'];
@@ -134,7 +135,8 @@ export function readNavigation(book: BookProject): TocReport {
         }
         if (target && !firstIndexByPath.has(target.path)) firstIndexByPath.set(target.path, index);
         const children = li.children.filter(element => is(element, 'ol')).flatMap(list => entries(list, depth + 1, itemHasBase));
-        result.push({ index, subtreeEnd: count, label, target, issue, children, ...(targetStatus ? { targetStatus } : {}) });
+        result.push({ index, subtreeEnd: count, label: sourceLabel || '未命名目录项',
+          ...(sourceLabel ? {} : { labelFallback: true }), target, issue, children, ...(targetStatus ? { targetStatus } : {}) });
       }
       return result;
     }

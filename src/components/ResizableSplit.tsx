@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useTranslation } from '../i18n';
 
 interface Props {
   view: 'code' | 'reading';
@@ -9,6 +10,7 @@ interface Props {
 const constrain = (value: number) => Math.round(Math.max(30, Math.min(70, value)) * 10) / 10;
 
 export default function ResizableSplit({ view, disabled, canResize, children }: Props) {
+  const { t } = useTranslation();
   const [percent, setPercent] = useState(50);
   const [dragging, setDragging] = useState(false);
   const separator = useRef<HTMLDivElement>(null);
@@ -34,9 +36,9 @@ export default function ResizableSplit({ view, disabled, canResize, children }: 
 
   return <div className={`split-view show-${view}`} style={{ '--source-share': `${percent}fr`, '--reading-share': `${100 - percent}fr` } as CSSProperties}>
     {children[0]}
-    <div ref={separator} className="pane-separator" role="separator" aria-label="调整源码与阅读宽度" aria-orientation="vertical"
-      aria-valuemin={30} aria-valuemax={70} aria-valuenow={percent} aria-valuetext={`源码 ${percent}%，阅读 ${Math.round((100 - percent) * 10) / 10}%`}
-      aria-disabled={disabled} tabIndex={disabled ? -1 : 0} title="拖动调整宽度；左右方向键调整，Home/End 到边界，Enter 恢复等宽，Esc 取消拖动"
+    <div ref={separator} className="pane-separator" role="separator" aria-label={t('调整源码与阅读宽度')} aria-orientation="vertical"
+      aria-valuemin={30} aria-valuemax={70} aria-valuenow={percent} aria-valuetext={t('源码 {0}%，阅读 {1}%', percent, Math.round((100 - percent) * 10) / 10)}
+      aria-disabled={disabled} tabIndex={disabled ? -1 : 0} title={t('拖动调整宽度；左右方向键调整，Home/End 到边界，Enter 恢复等宽，Esc 取消拖动')}
       onPointerDown={event => {
         if (event.button !== 0 || !event.isPrimary) return;
         if (!canResize()) { event.preventDefault(); return; }

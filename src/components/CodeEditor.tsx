@@ -1,6 +1,6 @@
 import { useEffect, useRef, type RefObject } from 'react';
 import { basicSetup } from 'codemirror';
-import { Compartment, EditorSelection, EditorState, Transaction } from '@codemirror/state';
+import { Compartment, EditorSelection, EditorState, StateEffect, Transaction } from '@codemirror/state';
 import { EditorView, highlightWhitespace } from '@codemirror/view';
 import { isolateHistory } from '@codemirror/commands';
 import { foldedRanges, unfoldEffect } from '@codemirror/language';
@@ -9,6 +9,7 @@ import { css } from '@codemirror/lang-css';
 import { sourceOffsetTarget, sourceTarget, type SourceLocation } from '../core/sourcePosition';
 import { sourceUnfoldTransaction } from '../core/sourceFolds';
 import { sourceLineSelectionTransaction } from '../core/sourceLineSelection';
+import { useTranslation } from '../i18n';
 
 // Stable compartments let a restored EditorState retain history but replace callbacks.
 const callbackConfig = new Compartment();
@@ -16,6 +17,8 @@ const readOnlyConfig = new Compartment();
 const wrappingConfig = new Compartment();
 const whitespaceConfig = new Compartment();
 const fontConfig = new Compartment();
+const contentLabelConfig = new Compartment();
+const sourceLabel = (label: string) => EditorView.contentAttributes.of({ 'aria-label': label, spellcheck: 'false' });
 const sourceFont = (zoom = 100) => EditorView.theme({ '&': { fontSize: `${13 * zoom / 100}px` } });
 
 function visibleSelectionHead(view: EditorView) {
@@ -63,6 +66,8 @@ interface Props {
 }
 
 export default function CodeEditor(props: Props) {
+  const { t } = useTranslation();
+  const label = t(props.language === 'css' ? 'CSS 源码' : 'XHTML 源码');
   const host = useRef<HTMLDivElement>(null);
   const callbacks = useRef(props);
   const { lineWrapping, fontZoom } = props;
@@ -95,7 +100,7 @@ export default function CodeEditor(props: Props) {
           readOnlyConfig.of(EditorState.readOnly.of(!!props.disabled)),
           callbackConfig.of(listeners),
           EditorState.lineSeparator.of('\n'),
-          EditorView.contentAttributes.of({ 'aria-label': props.language === 'css' ? 'CSS 源码' : 'XHTML 源码', spellcheck: 'false' }),
+          contentLabelConfig.of(sourceLabel(label)),
           EditorView.theme({
             '&': { height: '100%' },
             '.cm-scroller': { overflow: 'auto', fontFamily: '"SFMono-Regular", Consolas, monospace', lineHeight: '1.85' },
@@ -169,6 +174,13 @@ export default function CodeEditor(props: Props) {
     // The editor owns document and history; parent renders must not recreate it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  useEffect(() => {
+    const view = props.handle.current?.view;
+    if (!view) return;
+    const extension = sourceLabel(label);
+    view.dispatch({ effects: contentLabelConfig.get(view.state)
+      ? contentLabelConfig.reconfigure(extension) : StateEffect.appendConfig.of(contentLabelConfig.of(extension)) });
+  }, [label, props.handle]);
   useEffect(() => {
     props.handle.current?.view.dispatch({ effects: readOnlyConfig.reconfigure(EditorState.readOnly.of(!!props.disabled)) });
   }, [props.disabled]);

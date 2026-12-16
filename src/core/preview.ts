@@ -103,7 +103,10 @@ export function buildPreviewReport(chapter: Chapter, context?: PreviewContext): 
             if (dimension !== null) target.setAttribute(attribute, dimension);
           }
           target.setAttribute('src', url);
-        } else target.setAttribute('alt', element.getAttribute('alt') || '图片格式暂不支持预览');
+        } else if (!element.getAttribute('alt')) {
+          target.dataset.previewFallbackAlt = 'true';
+          target.setAttribute('alt', '图片格式暂不支持预览');
+        }
       }
       if (element.localName === 'a' && element.hasAttribute('href')) {
         const href = element.getAttribute('href')!;

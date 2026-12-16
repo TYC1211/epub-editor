@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReadingAnchor } from '../core/readingPosition';
 import { createPreviewDocument, readCapturedPreviewPosition, readPreviewEvent, type PreviewDocument, type PreviewSettings } from '../core/previewBridge';
+import { useTranslation } from '../i18n';
 
 interface Props { html: string; selected: string | null; onSelect: (id: string) => boolean;
   onNavigate?: (href: string, focusRequest?: number) => void; fragment?: string; navigationKey?: number; navigationFocus?: number;
@@ -10,10 +11,11 @@ interface Props { html: string; selected: string | null; onSelect: (id: string) 
 
 export default function ReadingPreview({ html, selected, onSelect, onNavigate, fragment, navigationKey, navigationFocus,
   claimChapterFocus, initialScroll = 0, onScroll, zoom = 100, locateRequest }: Props) {
+  const { t, locale } = useTranslation();
   const frame = useRef<HTMLIFrameElement>(null);
   const key = navigationKey ?? 0;
   const navigation = fragment === '' ? `${key}#` : `${key}:${fragment ?? ''}`;
-  const callbacks = useRef({ selected, onSelect, onNavigate, fragment, navigation, onScroll, zoom, claimChapterFocus });
+  const callbacks = useRef({ selected, onSelect, onNavigate, fragment, navigation, onScroll, zoom, claimChapterFocus, locale });
   const [prepared, setPrepared] = useState<{ input: string; document: PreviewDocument } | null>(null);
   const document = prepared?.input === html ? prepared.document : null;
   const [readyChannel, setReadyChannel] = useState<string | null>(null);
@@ -26,7 +28,7 @@ export default function ReadingPreview({ html, selected, onSelect, onNavigate, f
   const pendingSelection = useRef<string | null>(null);
   const locatedRequest = useRef<number | null>(null);
   const captureSequence = useRef(0);
-  callbacks.current = { selected, onSelect, onNavigate, fragment, navigation, onScroll, zoom, claimChapterFocus };
+  callbacks.current = { selected, onSelect, onNavigate, fragment, navigation, onScroll, zoom, claimChapterFocus, locale };
   // DOMParser may reenter window message handlers. Never prepare a document during
   // render; retire the previous load's listener before parsing the next one.
   useLayoutEffect(() => {
@@ -83,7 +85,8 @@ export default function ReadingPreview({ html, selected, onSelect, onNavigate, f
     const current = callbacks.current;
     const settings: PreviewSettings = { selected: current.selected, scroll: scroll.current, anchor: anchor.current,
       zoom: current.zoom, fragment: current.fragment, navigation: current.navigation,
-      appliedNavigation: appliedNavigation.current, focusRestoredPosition: current.fragment === undefined && !!current.claimChapterFocus };
+      appliedNavigation: appliedNavigation.current, focusRestoredPosition: current.fragment === undefined && !!current.claimChapterFocus,
+      locale: current.locale };
     send({ type: 'init', settings });
   }
   useLayoutEffect(() => {
@@ -152,9 +155,10 @@ export default function ReadingPreview({ html, selected, onSelect, onNavigate, f
     // The bridge can apply zoom before its first position report reaches us.
     send({ type: 'zoom', zoom });
   }, [zoom]);
+  useEffect(() => { send({ type: 'locale', locale }); }, [locale, document]);
   // Retire authentication while preparing, without an intermediate blank navigation.
   // A new complete document gets a new browsing context; selection/zoom keep it.
-  return !prepared ? null : <iframe key={prepared.document.channel} ref={frame} title="阅读预览" className="reading-frame"
+  return !prepared ? null : <iframe key={prepared.document.channel} ref={frame} title={t('阅读预览')} className="reading-frame"
     aria-busy={!document || readyChannel !== document.channel} style={{ visibility: document && readyChannel === document.channel ? 'visible' : 'hidden' }}
     sandbox="allow-scripts" referrerPolicy="no-referrer" srcDoc={prepared.document.html} onLoad={initialize} />;
 }

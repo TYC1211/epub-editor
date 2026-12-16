@@ -25,6 +25,7 @@ export interface CapturedPreviewPosition extends PreviewPosition { appliedNaviga
 export interface PreviewSettings {
   selected: string | null; scroll: number; anchor: ReadingAnchor | null; zoom: number;
   fragment?: string; navigation: string; appliedNavigation: string | null; focusRestoredPosition?: boolean;
+  locale?: 'zh-CN' | 'en';
 }
 
 /** Opaque-origin frames require '*' as the destination, so authenticate source, origin and load channel. */
@@ -153,10 +154,24 @@ function runPreviewBridge(resolveAnchor: typeof resolveReadingAnchor, channel: s
     element.scrollIntoView({ block: 'center' });
     if (element.dataset.sourceNode) send({ type: 'select', id: element.dataset.sourceNode, navigation });
   }
+  function localizePreview(locale: 'zh-CN' | 'en') {
+    const english = locale === 'en';
+    document.title = english ? 'Reading preview' : '阅读预览';
+    for (const notice of document.querySelectorAll<HTMLElement>('[data-preview-notice="unsupported-svg"]')) {
+      notice.lang = locale;
+      notice.textContent = english ? 'SVG preview is unavailable. The original and exported files retain the SVG.'
+        : 'SVG 内容暂不支持预览；原文件与导出内容仍保留。';
+    }
+    for (const image of document.querySelectorAll<HTMLImageElement>('[data-preview-fallback-alt]')) {
+      // The image may already declare a book language, so leave that attribute alone.
+      image.alt = english ? 'Image format unavailable in preview' : '图片格式暂不支持预览';
+    }
+  }
   function initialize(settings: PreviewSettings) {
     if (initialized) return;
     initialized = true;
     appliedNavigation = settings.appliedNavigation;
+    if (settings.locale) localizePreview(settings.locale);
     document.documentElement.style.zoom = `${settings.zoom}%`;
     restorePosition(settings);
     highlight(settings.selected, false);
@@ -182,6 +197,9 @@ function runPreviewBridge(resolveAnchor: typeof resolveReadingAnchor, channel: s
     } else if (command.type === 'init') {
       pending = command.settings;
       if (document.readyState === 'complete' && pending) initialize(pending);
+    } else if (command.type === 'locale' && (command.locale === 'en' || command.locale === 'zh-CN')) {
+      if (pending) pending.locale = command.locale;
+      if (initialized) localizePreview(command.locale);
     } else if (command.type === 'select') {
       if (pending) pending.selected = command.id;
       if (initialized) { highlight(command.id, command.locate !== false); reportPosition(); }

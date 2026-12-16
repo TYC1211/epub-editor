@@ -16,6 +16,11 @@ button:disabled { cursor: not-allowed; opacity: .42; }
 .brand h1 span { margin-left: 8px; font: 10px/1.5 system-ui; letter-spacing: 2px; color: #7a877b; }
 .brand p { margin: 5px 0 0; font-size: 11px; color: #7c897f; letter-spacing: 1px; }
 .header-actions { display: flex; align-items: center; gap: 10px; }
+.language-select { flex: none; font: inherit; font-size: 12px; color: #3f5042; background: #fff; border: 1px solid #dce2d8; border-radius: 7px; padding: 8px; }
+.language-select:focus-visible { outline: 2px solid #72976b; outline-offset: 3px; }
+.language-select:disabled { opacity: .42; }
+:root:lang(en) .header-actions { flex-wrap: wrap; justify-content: flex-end; }
+:root:lang(en) .brand h1 { letter-spacing: .04em; }
 .prototype-label { font-size: 11px; color: #8b968a; margin-right: 12px; }
 .header-actions .primary span { padding-left: 14px; }
 .workspace { display: flex; flex: 1; min-height: 0; }

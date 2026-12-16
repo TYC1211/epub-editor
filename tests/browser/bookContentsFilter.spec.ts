@@ -6,8 +6,36 @@ const late = '<li><a href="Text/two.xhtml#second">独有 <em>Index</em> &amp; �
 const toc = navigation.replace(/<ol>.*<\/ol>/, `<ol><li><a href="Text/one.xhtml#start">原目录分组</a><ol>${common}${late}</ol></li></ol>`);
 const decomposedTitle = 'Cafe\u0301 校读';
 const unicodeToc = navigation.replace('第二章</a>', `${decomposedTitle}</a>`).replace('第一章</a>', 'Cafe 校读</a>');
+const whitespaceToc = navigation.replace('第二章</a>', '附录&#160; <strong>第二章</strong><br />校读</a>');
 
 for (const layout of ['desktop sidebar', 'narrow dialog']) {
+  test(`directory filtering matches pasted whitespace in a multiline title (${layout})`, async ({ page }) => {
+    const narrow = layout === 'narrow dialog';
+    if (narrow) await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    await page.getByLabel('选择 EPUB 文件').setInputFiles({
+      name: 'whitespace-toc.epub', mimeType: 'application/epub+zip', buffer: Buffer.from(await createFixture({ [paths.nav]: whitespaceToc })),
+    });
+    const chapter = page.locator('.breadcrumbs strong');
+    await expect(chapter).toHaveText(paths.one);
+    const dialog = page.getByRole('dialog', { name: '书籍目录', exact: true });
+    if (narrow) await page.getByRole('button', { name: '书籍目录', exact: true }).click();
+    const contents = (narrow ? dialog : page.locator('.sidebar')).getByRole('navigation', { name: '书籍目录', exact: true });
+    const filter = contents.getByRole('textbox', { name: '筛选书籍目录标题', exact: true });
+    const match = contents.getByRole('button', { name: '附录 第二章 校读', exact: true });
+    await expect(match).toBeVisible();
+
+    const query = '  附录\u00a0 第二章\u3000  校读  ';
+    await filter.fill(query);
+    await expect(contents.getByText('1 / 2 个目录项', { exact: true })).toBeVisible();
+    await expect(filter).toHaveValue(query);
+    await expect(match).toBeVisible();
+    await expect(chapter).toHaveText(paths.one);
+    await match.click();
+    await expect(chapter).toHaveText(paths.two);
+    await expect(page.frameLocator('iframe[title="阅读预览"]').locator('#second')).toHaveAttribute('data-selected', 'true');
+  });
+
   test(`directory filtering matches equivalent Unicode titles (${layout})`, async ({ page }) => {
     const narrow = layout === 'narrow dialog';
     if (narrow) await page.setViewportSize({ width: 390, height: 844 });

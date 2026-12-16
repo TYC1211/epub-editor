@@ -47,9 +47,9 @@ export function tocLinkElements(root: XmlElement): Set<XmlElement> {
   return links;
 }
 
-/** Compare canonically equivalent spellings without changing the displayed text. */
+/** Compare canonically equivalent spellings and fold whitespace only for matching. */
 export function navigationFilterKey(value: string): string {
-  return value.trim().normalize('NFC').toLowerCase().normalize('NFC');
+  return normalizeLabel(value).normalize('NFC').toLowerCase().normalize('NFC');
 }
 
 /** Give matching entries consecutive positions, with nonmatching ancestors as context. */

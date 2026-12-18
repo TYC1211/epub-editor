@@ -40,20 +40,38 @@ test('failed fixture download preserves the current document', async ({ page }) 
   await page.goto('/');
   await expect(page.getByText('预览已同步', { exact: true })).toBeVisible();
   const before = await page.locator('.cm-content').innerText();
-  await page.getByRole('button', { name: '载入综合测试 EPUB ↗', exact: true }).click();
+  const load = page.getByRole('button', { name: '载入综合测试 EPUB ↗', exact: true });
+  await load.click();
   await expect(page.getByText('无法读取示例 EPUB：HTTP 503。', { exact: true })).toBeVisible();
   const status = page.locator('.workspace-footer').getByRole('status');
   await expect(status).toContainText('最新版本综合测试.epub');
   await expect(status).toContainText('当前项目已保留。');
   expect((await status.boundingBox())!.y).toBeLessThan((await page.locator('.document-bar').boundingBox())!.y);
   expect(await page.locator('.cm-content').innerText()).toBe(before);
-  await expect(page.getByRole('button', { name: '载入综合测试 EPUB ↗', exact: true })).toBeEnabled();
+  await expect(load).toBeEnabled();
   const dismiss = page.getByRole('button', { name: '关闭提示', exact: true });
   await dismiss.click();
   await expect(status).not.toContainText('最新版本综合测试.epub');
-  await expect(page.getByRole('button', { name: '打开 EPUB', exact: true })).toBeFocused();
-  await page.getByRole('button', { name: '载入综合测试 EPUB ↗', exact: true }).click();
+  await expect(load).toBeFocused();
+  await page.keyboard.press('Enter');
   await expect(status).toContainText('最新版本综合测试.epub');
+});
+
+test('dismissing a demo failure after resizing returns focus to the visible EPUB opener', async ({ page }) => {
+  await page.route('**/demo.epub', route => route.fulfill({ status: 503, body: 'unavailable' }));
+  await page.goto('/');
+  const load = page.getByRole('button', { name: '载入示例 EPUB ↗', exact: true });
+  const dismiss = page.getByRole('button', { name: '关闭提示', exact: true });
+  await load.click();
+  await dismiss.click();
+  await expect(load).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(dismiss).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(load).toBeHidden();
+  await dismiss.click();
+  await expect(page.getByRole('button', { name: '打开 EPUB', exact: true })).toBeFocused();
 });
 
 for (const fixture of [

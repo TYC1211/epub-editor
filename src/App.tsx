@@ -45,7 +45,8 @@ type PreviewErrorContext = { stage: 'stylesheet'; path: string } | ChapterPrevie
 interface EditSession { id: string; chapter: Chapter; text: string }
 interface OriginCandidate { bytes: Uint8Array; kind: 'epub' | 'xhtml'; filename: string; title: string }
 type ImportCopyPhase = 'pending' | 'copied' | 'failed';
-interface ImportFailure { format: 'EPUB' | 'XHTML'; filename: string; reason: string }
+type SampleEpub = 'demo' | 'comprehensive';
+interface ImportFailure { format: 'EPUB' | 'XHTML'; filename: string; reason: string; sample?: SampleEpub }
 interface DraftRecoveryNotice { recovery: 'cancelled' | 'opened'; reason: string }
 interface DraftRestoreNotice { restore: true; reason: string; context: string }
 interface DraftDeleteNotice { deletion: true; reason: string }
@@ -220,6 +221,8 @@ export default function App() {
   const epubInput = useRef<HTMLInputElement>(null);
   const epubOpenButton = useRef<HTMLButtonElement>(null);
   const xhtmlOpenButton = useRef<HTMLButtonElement>(null);
+  const demoOpenButton = useRef<HTMLButtonElement>(null);
+  const comprehensiveOpenButton = useRef<HTMLButtonElement>(null);
   const sessions = useRef(new Map<string, EditorState>());
   const resources = useMemo(() => book ? createBookResources(book) : null, [book?.originalEntries]);
   useEffect(() => () => resources?.dispose(), [resources]);
@@ -1180,6 +1183,12 @@ export default function App() {
     setNotice(current => current === failure ? '' : current);
     setImportCopy(current => current?.failure === failure ? null : current);
     if (modalOpen || !dialogOpeningAllowed()) return;
+    const sampleButton = failure.sample === 'demo' ? demoOpenButton.current
+      : failure.sample === 'comprehensive' ? comprehensiveOpenButton.current : null;
+    if (sampleButton && !sampleButton.disabled && sampleButton.getClientRects().length) {
+      sampleButton.focus();
+      if (document.activeElement === sampleButton) return;
+    }
     const button = failure.format === 'EPUB' ? epubOpenButton : xhtmlOpenButton;
     button.current?.focus({ preventScroll: true });
   }
@@ -1209,8 +1218,9 @@ export default function App() {
     finally { setBusy(false); }
   }
 
-  async function openDemo(comprehensive = false) {
+  async function openDemo(sample: SampleEpub) {
     if (!beginImport()) return;
+    const comprehensive = sample === 'comprehensive';
     const name = comprehensive ? '最新版本综合测试.epub' : '页间示例.epub';
     try {
       let response: Response;
@@ -1222,7 +1232,7 @@ export default function App() {
       catch (cause) { throw new Error('无法读取示例 EPUB：响应正文读取失败，请重试。', { cause }); }
       await importAndActivateBook(bytes, name);
     } catch (failure) {
-      setNotice({ format: 'EPUB', filename: name, reason: failure instanceof Error ? failure.message : '无法读取示例 EPUB。' });
+      setNotice({ format: 'EPUB', filename: name, reason: failure instanceof Error ? failure.message : '无法读取示例 EPUB。', sample });
     }
     finally { setBusy(false); }
   }
@@ -1356,8 +1366,8 @@ export default function App() {
         <div className="sidebar-bottom">
           <span className="local-badge"><span /> {t('本地处理，不上传内容')}</span>
           <p>{t('原文件与修改会自动保存到本机草稿。书内脚本不执行、不上传书籍；请定期导出独立备份。')}</p>
-          <button className="text-button" disabled={busy} onClick={() => void openDemo()}>{t('载入示例 EPUB ↗')}</button><br />
-          <button className="text-button" disabled={busy} onClick={() => void openDemo(true)}>{t('载入综合测试 EPUB ↗')}</button><br />
+          <button ref={demoOpenButton} className="text-button" disabled={busy} onClick={() => void openDemo('demo')}>{t('载入示例 EPUB ↗')}</button><br />
+          <button ref={comprehensiveOpenButton} className="text-button" disabled={busy} onClick={() => void openDemo('comprehensive')}>{t('载入综合测试 EPUB ↗')}</button><br />
           <button className="text-button" disabled={busy} onClick={() => void resetExample()}>{t('重新载入 XHTML 示例 ↗')}</button>
         </div>
       </aside>

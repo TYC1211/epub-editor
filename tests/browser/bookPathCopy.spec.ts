@@ -179,6 +179,25 @@ test('one unresolved write rejects duplicate actions without claiming success or
   expect(await calls(page)).toEqual([paths.one]); expect(await backup(page)).toBe(nameSource); await history(page, 0, 0);
 });
 
+test('keyboard copy retains button focus through a rejected write and allows Enter to retry', async ({ page }) => {
+  await open(page);
+  await mode(page, 'pending');
+  await copy(page).focus();
+  await page.keyboard.press('Enter');
+  await expect(status(page)).toHaveAttribute('aria-busy', 'true');
+  await expect(copy(page)).toHaveAttribute('aria-disabled', 'true');
+  await expect(copy(page)).toBeFocused();
+  await page.keyboard.press('Enter');
+  expect(await calls(page)).toEqual([paths.one]);
+  await settle(page, 0, true);
+  await expect(copy(page)).toBeEnabled();
+  await expect(copy(page)).toBeFocused();
+  await mode(page, 'copied');
+  await page.keyboard.press('Enter');
+  await expect(status(page)).toContainText('已复制实际路径');
+  expect(await calls(page)).toEqual([paths.one, paths.one]);
+});
+
 test('a late fulfilled write cannot replace a newer pending request even when the active path returns through an ABA chapter switch', async ({ page }) => {
   await open(page); await mode(page, 'pending'); await copy(page).click(); await expect(status(page)).toHaveText('正在请求复制实际路径…');
   await page.getByRole('button', { name: '下一章', exact: true }).click(); await ready(page, paths.two); await expect(status(page)).toHaveText(''); await expect(copy(page)).toBeEnabled();

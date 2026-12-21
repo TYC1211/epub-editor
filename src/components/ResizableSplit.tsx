@@ -61,6 +61,7 @@ export default function ResizableSplit({ view, disabled, canResize, children }: 
       onLostPointerCapture={event => { if (drag.current?.pointer === event.pointerId) finish(!canResize()); }}
       onDoubleClick={() => { if (canResize() && !drag.current) setPercent(50); }}
       onKeyDown={event => {
+        if (event.defaultPrevented) return;
         if (event.key === 'Escape' && drag.current) { event.preventDefault(); finish(true); return; }
         if (!canResize() || drag.current || event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
         const step = event.shiftKey ? 10 : 2;

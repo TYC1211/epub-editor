@@ -40,6 +40,24 @@ test('desktop separator supports keyboard bounds, increments and equal-width res
   await expect(page.locator('.pane-footer')).toContainText('v0');
 });
 
+test('consumed keyboard events do not change the split or cancel a pointer resize', async ({ page }) => {
+  await page.goto('/');
+  const handle = separator(page);
+  await handle.focus();
+  await handle.evaluate(el => el.addEventListener('keydown', event => event.preventDefault()));
+  await page.keyboard.press('End');
+  await ratio(page, 50);
+  const point = await dragStart(page);
+  await page.mouse.move(point.x + 300, point.y);
+  await ratio(page, 70);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.split-drag-shield')).toBeVisible();
+  await ratio(page, 70);
+  await page.mouse.up();
+  await expect(page.locator('.split-drag-shield')).toHaveCount(0);
+  await ratio(page, 70);
+});
+
 test('pointer capture resizes across iframe, clamps bounds and cancels on Escape or pointer cancellation', async ({ page }) => {
   await page.goto('/');
   let point = await dragStart(page);

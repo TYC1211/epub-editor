@@ -31,6 +31,7 @@ export const coreDiagnostics: Record<string, string> = {
   'EPUB 包文件 {0} 的 manifest 第 {1} 项和第 {2} 项使用了相同的 id “{3}”。': 'Manifest items {1} and {2} in EPUB package file {0} use the same id “{3}”.',
   'EPUB 包文件 {0} 的 manifest 第 {1} 项和第 {2} 项使用了相同的书内路径 “{3}”。': 'Manifest items {1} and {2} in EPUB package file {0} use the same in-book path “{3}”.',
   'EPUB 包文件 {0} 的阅读顺序第 {1} 项缺少 idref。': 'Reading order item {1} in EPUB package file {0} is missing idref.',
+  'EPUB 包文件 {0} 的阅读顺序第 {1} 项和第 {2} 项引用了相同的 idref “{3}”。': 'Reading order items {1} and {2} in EPUB package file {0} use the same idref “{3}”.',
   'EPUB 包文件 {0} 的阅读顺序第 {1} 项引用的 idref “{2}” 在 manifest 中不存在。': 'Reading order item {1} in EPUB package file {0} uses idref “{2}”, which is missing from the manifest.',
   'EPUB 包文件 {0} 的阅读顺序第 {1} 项引用 {2}，需要 XHTML 章节。': 'Reading order item {1} in EPUB package file {0} references {2}. An XHTML chapter is required.',
   'EPUB 包文件 {0} 的阅读顺序第 {1} 项缺少章节文件 {2}。': 'Reading order item {1} in EPUB package file {0} is missing chapter file {2}.',

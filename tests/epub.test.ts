@@ -229,6 +229,30 @@ describe('EPUB project and round trip', () => {
     await expect(importEpub(bytes, 'invalid-reading-order.epub')).rejects.toThrow(`EPUB 包文件 OPS/book.opf 的阅读顺序第 2 项${detail}`);
   });
 
+  it('identifies both spine positions when a non-linear entry repeats a chapter', async () => {
+    const packagePath = 'OPS/book.opf';
+    const fixture = await JSZip.loadAsync(await createFixture());
+    const opf = await fixture.file(packagePath)!.async('string');
+    const bytes = await createFixture({
+      [packagePath]: opf.replace('</spine>', '<itemref id="appendix-ref" idref="one" linear="no"/></spine>'),
+    });
+    await expect(importEpub(bytes, 'duplicate-spine.epub'))
+      .rejects.toThrow(`EPUB 包文件 ${packagePath} 的阅读顺序第 1 项和第 3 项引用了相同的 idref “one”。`);
+  });
+
+  it('keeps case-distinct spine references and a unique non-linear entry', async () => {
+    const packagePath = 'OPS/book.opf';
+    const fixture = await JSZip.loadAsync(await createFixture());
+    const opf = (await fixture.file(packagePath)!.async('string'))
+      .replace('<item id="two"', '<item id="ONE"')
+      .replace('<itemref idref="two"/>', '<itemref idref="ONE" linear="no"/>');
+    const book = await importEpub(await createFixture({ [packagePath]: opf }), 'case-distinct-spine.epub');
+    expect(book.spine.map(({ id, path, linear }) => ({ id, path, linear }))).toEqual([
+      { id: 'one', path: paths.one, linear: true },
+      { id: 'ONE', path: paths.two, linear: false },
+    ]);
+  });
+
   it.each([
     ['<item href="Images/pixel.png" media-type="image/png"/>', '缺少 id。'],
     ['<item id="img" media-type="image/png"/>', '缺少 href。'],

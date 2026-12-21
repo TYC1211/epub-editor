@@ -111,19 +111,27 @@ export async function importEpub(bytes: Uint8Array, filename: string): Promise<B
       positions.set(value, position);
     }
   }
+  const spinePositions = new Map<string, number>();
+  const spineContext = `EPUB 包文件 ${packagePath} 的阅读顺序`;
   const spine = requiredPackageSection(opf, 'spine', packagePath).children.filter(node => node.name === 'itemref' && node.namespace === OPF).map((node, index) => {
-    const position = `EPUB 包文件 ${packagePath} 的阅读顺序第 ${index + 1} 项`;
+    const position = index + 1;
+    const entry = `${spineContext}第 ${position} 项`;
     const { idref } = node.attributes;
-    if (!idref) throw new Error(`${position}缺少 idref。`);
+    if (!idref) throw new Error(`${entry}缺少 idref。`);
+    const first = spinePositions.get(idref);
+    if (first !== undefined) {
+      throw new Error(`${spineContext}第 ${first} 项和第 ${position} 项引用了相同的 idref “${idref}”。`);
+    }
+    spinePositions.set(idref, position);
     const item = manifest.find(item => item.id === idref);
-    if (!item) throw new Error(`${position}引用的 idref “${idref}” 在 manifest 中不存在。`);
-    if (item.mediaType !== 'application/xhtml+xml') throw new Error(`${position}引用 ${item.path}，需要 XHTML 章节。`);
-    if (!originalEntries.has(item.path)) throw new Error(`${position}缺少章节文件 ${item.path}。`);
+    if (!item) throw new Error(`${entry}引用的 idref “${idref}” 在 manifest 中不存在。`);
+    if (item.mediaType !== 'application/xhtml+xml') throw new Error(`${entry}引用 ${item.path}，需要 XHTML 章节。`);
+    if (!originalEntries.has(item.path)) throw new Error(`${entry}缺少章节文件 ${item.path}。`);
     // EPUB applies the package layout only when the spine item has no layout override.
     const properties = (node.attributes.properties ?? '').split(/[\t\n\f\r ]+/);
     if (properties.includes('rendition:layout-pre-paginated') ||
         (fixedLayoutDefault && !properties.includes('rendition:layout-reflowable'))) {
-      throw new Error(`${position}引用了固定版式章节 ${item.path}。目前仅支持可重排章节。`);
+      throw new Error(`${entry}引用了固定版式章节 ${item.path}。目前仅支持可重排章节。`);
     }
     return { ...item, linear: node.attributes.linear !== 'no' };
   });

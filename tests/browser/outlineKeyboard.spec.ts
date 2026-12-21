@@ -79,3 +79,62 @@ for (const layout of ['desktop', 'narrow'] as const) {
     await expect(page.locator('.modified')).toHaveCount(0);
   });
 }
+
+test('arrow keys cross outline page boundaries without locating headings', async ({ page }) => {
+  const headings = Array.from({ length: 503 }, (_, index) => `<h2 id="paged-${index + 1}">共同 第 ${index + 1} 节</h2>`).join('\n');
+  const source = `<html xmlns="http://www.w3.org/1999/xhtml"><head><title>键盘分页</title></head><body>
+    <h1>不匹配的引言</h1>${headings}</body></html>`;
+  await page.goto('/');
+  await page.getByLabel('选择 XHTML 文件').setInputFiles({
+    name: 'keyboard-pagination.xhtml', mimeType: 'application/xhtml+xml', buffer: Buffer.from(source),
+  });
+  const iframe = page.locator('iframe[title="阅读预览"]');
+  const frame = iframe.contentFrame();
+  await expect(page.locator('.breadcrumbs strong')).toHaveText('keyboard-pagination.xhtml');
+  await expect(iframe).toHaveAttribute('aria-busy', 'false');
+  const selected = frame.locator('[data-selected]');
+  await frame.locator('#paged-1').click();
+  await expect(selected).toHaveText('共同 第 1 节');
+  const selection = page.getByLabel('源码选区统计', { exact: true });
+  await expect(selection).toContainText('UTF-16');
+  const originalSelection = (await selection.textContent())!;
+
+  await page.getByRole('button', { name: '章节大纲', exact: true }).click();
+  const outline = page.getByRole('region', { name: '当前章节大纲' });
+  const firstPage = outline.getByText('第 1–500 项，共 503 项', { exact: true });
+  const secondPage = outline.getByText('第 501–503 项，共 503 项', { exact: true });
+  const entry = (index: number) => outline.getByRole('button', { name: `H2 共同 第 ${index} 节`, exact: true });
+  await outline.getByRole('textbox', { name: '筛选章节标题' }).fill('共同');
+  await expect(firstPage).toBeVisible();
+  await entry(1).focus();
+  await page.keyboard.press('End');
+  await expect(entry(500)).toBeFocused();
+  const readingScroll = () => frame.locator('body').evaluate(() => Math.round(window.scrollY));
+  const originalReadingScroll = await readingScroll();
+
+  await page.keyboard.press('ArrowDown');
+  await expect(secondPage).toBeVisible();
+  await expect(entry(501)).toBeFocused();
+  await expect(entry(501)).toBeInViewport({ ratio: 0.95 });
+  await expect(entry(501)).toHaveAttribute('tabindex', '0');
+  await expect(outline.locator('ol button[tabindex="0"]')).toHaveCount(1);
+  await expect(selected).toHaveText('共同 第 1 节');
+  await expect(selection).toHaveText(originalSelection);
+  await expect.poll(readingScroll).toBe(originalReadingScroll);
+
+  await page.keyboard.press('ArrowUp');
+  await expect(firstPage).toBeVisible();
+  await expect(entry(500)).toBeFocused();
+  await expect(entry(500)).toBeInViewport({ ratio: 0.95 });
+  await expect(entry(1)).toHaveAttribute('aria-current', 'location');
+  await expect(selected).toHaveText('共同 第 1 节');
+  await expect(selection).toHaveText(originalSelection);
+  await expect.poll(readingScroll).toBe(originalReadingScroll);
+
+  await page.keyboard.press('ArrowDown');
+  await expect(entry(501)).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(entry(501)).toHaveAttribute('aria-current', 'location');
+  await expect(selected).toHaveText('共同 第 501 节');
+  await expect(page.locator('.modified')).toHaveCount(0);
+});

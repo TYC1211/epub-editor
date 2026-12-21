@@ -7,12 +7,21 @@ import { useTranslation } from '../i18n';
 interface Props { outline: Outline | null; disabled: boolean; selected: string | null; inFilterComposition: boolean;
   onFilterComposition: (active: boolean) => void; onLocate: (id: string) => void; onClose: () => void;
   onKeyDown: KeyboardEventHandler<HTMLElement> }
+
+function focusHeading(container: HTMLOListElement, index: number) {
+  const target = container.querySelectorAll<HTMLButtonElement>('button')[index];
+  if (!target) return;
+  if (target !== target.ownerDocument.activeElement) target.focus({ preventScroll: true });
+  revealInScrollContainer(container, target);
+}
+
 export default function ChapterOutline({ outline, disabled, selected, inFilterComposition, onFilterComposition, onLocate, onClose, onKeyDown }: Props) {
   const { t } = useTranslation();
   const fallbackLabel = t('空标题');
   const list = useRef<HTMLOListElement>(null);
   const filterInput = useRef<HTMLInputElement>(null);
   const filterComposing = useRef(false);
+  const keyboardPageFocus = useRef<string | null>(null);
   const [filterValue, setFilterValue] = useState('');
   const [view, setView] = useState<{ needle: string; page: number; selection: string | null }>({ needle: '', page: 0, selection: null });
   const { needle } = view;
@@ -38,6 +47,15 @@ export default function ChapterOutline({ outline, disabled, selected, inFilterCo
     const item = container.querySelector<HTMLButtonElement>('button[aria-current="location"]');
     if (item) revealInScrollContainer(container, item);
   }, [selectedHeading, needle, page]);
+  useLayoutEffect(() => {
+    const nodeId = keyboardPageFocus.current;
+    keyboardPageFocus.current = null;
+    if (!nodeId || !list.current || headingsDisabled) return;
+    // Keyboard paging reveals its new focus after any automatic selection reveal.
+    const start = page * OUTLINE_PAGE_SIZE;
+    const index = matches.slice(start, start + OUTLINE_PAGE_SIZE).findIndex(heading => heading.nodeId === nodeId);
+    if (index >= 0) focusHeading(list.current, index);
+  }, [headingsDisabled, matches, page]);
 
   function updateQuery(value: string) {
     const nextNeedle = value.trim().toLowerCase();
@@ -51,9 +69,10 @@ export default function ChapterOutline({ outline, disabled, selected, inFilterCo
     filterInput.current?.focus({ preventScroll: true });
   }
 
-  function stepPage(delta: -1 | 1) {
+  function stepPage(delta: -1 | 1, focusNodeId: string | null = null) {
     const next = page + delta;
     if (filterComposing.current || inFilterComposition || next < 0 || next > lastPage) return;
+    keyboardPageFocus.current = focusNodeId;
     setView({ ...view, page: next });
   }
 
@@ -74,17 +93,21 @@ export default function ChapterOutline({ outline, disabled, selected, inFilterCo
       event.shiftKey || event.getModifierState('AltGraph')) return;
     let next: number;
     switch (event.key) {
-      case 'ArrowUp': next = Math.max(0, index - 1); break;
-      case 'ArrowDown': next = Math.min(headings.length - 1, index + 1); break;
+      case 'ArrowUp': next = index - 1; break;
+      case 'ArrowDown': next = index + 1; break;
       case 'Home': next = 0; break;
       case 'End': next = headings.length - 1; break;
       default: return;
     }
-    const target = container.querySelectorAll<HTMLButtonElement>('button')[next];
-    if (!target) return;
     event.preventDefault();
-    if (target !== event.currentTarget) target.focus({ preventScroll: true });
-    revealInScrollContainer(container, target);
+    if (next < 0 || next >= headings.length) {
+      const adjacent = matches[start + next];
+      if (adjacent) {
+        stepPage(next < 0 ? -1 : 1, adjacent.nodeId);
+        return;
+      }
+    }
+    focusHeading(container, Math.max(0, Math.min(headings.length - 1, next)));
   }
 
   return <section id="chapter-outline" className="outline-panel" aria-label={t('当前章节大纲')} onKeyDown={handlePanelKeyDown}>

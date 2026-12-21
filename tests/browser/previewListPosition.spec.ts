@@ -119,3 +119,25 @@ test('reading zoom retains the visible caption in an illustrated chapter without
   await expect(frame.locator('html')).toHaveCSS('zoom', '1');
   await expect(caption).toBeInViewport();
 });
+
+test('reading zoom preserves the table caption at the viewport top', async ({ page }) => {
+  const tables = Array.from({ length: 100 }, (_, index) =>
+    `<table><caption id="table-caption-${index}">Table ${index}: annual catalogue</caption><tbody hidden="hidden"><tr><td>Value ${index}</td></tr></tbody></table>`,
+  ).join('');
+  const chapter = chapterOne.replace(/<body>.*<\/body>/, `<body>${tables}</body>`);
+  await page.goto('/');
+  await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'tables.epub', mimeType: 'application/epub+zip',
+    buffer: Buffer.from(await createFixture({ [paths.one]: chapter })) });
+  const frame = page.locator('iframe[title="阅读预览"]').contentFrame();
+  await expect(frame.locator('html')).toHaveAttribute('data-preview-ready', 'true');
+  const caption = frame.locator('#table-caption-70');
+  await caption.evaluate(element => window.scrollTo(0, element.getBoundingClientRect().top + window.scrollY + 2));
+  const top = () => caption.evaluate(element => element.getBoundingClientRect().top);
+  await expect.poll(top).toBeGreaterThanOrEqual(-3);
+  await expect.poll(top).toBeLessThan(0);
+  const zoom = page.getByRole('combobox', { name: '阅读缩放' });
+  await zoom.selectOption({ label: '150%' });
+  await expect(frame.locator('html')).toHaveCSS('zoom', '1.5');
+  await expect.poll(top).toBeGreaterThanOrEqual(-5);
+  await expect.poll(top).toBeLessThanOrEqual(1);
+});

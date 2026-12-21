@@ -17,6 +17,59 @@ async function open(page: Page, text = source, count = 2) {
   await query(page).fill('共同'); await expect(hits(page)).toHaveCount(count);
 }
 
+for (const layout of ['desktop', 'narrow'] as const) {
+  test(`search result keyboard focus moves without activating matches (${layout})`, async ({ page }) => {
+    if (layout === 'narrow') await page.setViewportSize({ width: 390, height: 844 });
+    const text = source.replace('</body>', `${Array.from({ length: 18 }, (_, index) =>
+      `<p id="extra-${index}">共同 第 ${index + 3} 处。</p>`).join('\n')}</body>`);
+    await open(page, text, 20);
+    const input = query(page);
+    const first = hits(page).first();
+    const second = hits(page).nth(1);
+    const last = hits(page).last();
+    const selection = page.getByLabel('源码选区统计', { exact: true });
+    const before = await selection.textContent();
+    await expect(input).toBeFocused();
+    await expect(input).toHaveAttribute('aria-keyshortcuts', 'Enter Shift+Enter ArrowDown');
+    await page.keyboard.press('Shift+ArrowDown');
+    await expect(input).toBeFocused();
+    await input.dispatchEvent('compositionstart');
+    await page.keyboard.press('ArrowDown');
+    await expect(input).toBeFocused();
+    await input.dispatchEvent('compositionend');
+
+    await page.keyboard.press('ArrowDown');
+    await expect(first).toBeFocused();
+    await expect(first).toHaveAttribute('aria-keyshortcuts', 'ArrowUp ArrowDown Home End');
+    await page.keyboard.press('ArrowDown');
+    await expect(second).toBeFocused();
+    await page.keyboard.press('End');
+    await expect(last).toBeFocused();
+    await expect(last).toBeInViewport({ ratio: 0.95 });
+    expect(await last.evaluate(button => button.dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'Home', bubbles: true, cancelable: true, isComposing: true,
+    })))).toBe(true);
+    await expect(last).toBeFocused();
+    await page.keyboard.press('Home');
+    await expect(first).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue('共同');
+    await expect(counter(page)).toHaveText('0 / 20');
+    await expect(reading(page).locator('[data-selected]')).toHaveCount(0);
+    await expect(selection).toHaveText(before!);
+
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await expect(second).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(counter(page)).toHaveText('2 / 20');
+    await expect(second).toHaveAttribute('aria-current', 'true');
+    await expect(reading(page).locator('#second')).toHaveAttribute('data-selected', 'true');
+    await expect(page.locator('.modified')).toHaveCount(0);
+  });
+}
+
 test('search navigation wraps across chapters, follows clicked results and preserves source history', async ({ page }) => {
   await page.goto('/'); await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'navigation.epub', mimeType: 'application/epub+zip', buffer: Buffer.from(await createFixture()) });
   await expect(reading(page).getByText('第一章的原始文字。', { exact: true })).toBeVisible();

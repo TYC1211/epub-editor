@@ -62,6 +62,30 @@ export default function SearchPanel({ files, isEpub, focusKey, disabled, onCompo
     return !event.defaultPrevented && !event.nativeEvent.isComposing && !composingNow.current && !composing &&
       !event.repeat && !event.altKey && !event.ctrlKey && !event.metaKey && !event.nativeEvent.getModifierState('AltGraph');
   }
+  function handleQueryKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
+    if (blocked || !acceptsSearchKey(event)) return;
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      step(event.shiftKey ? -1 : 1);
+    } else if (event.key === 'ArrowDown' && !event.shiftKey && event.currentTarget === event.currentTarget.ownerDocument.activeElement) {
+      const first = resultList.current?.querySelector<HTMLButtonElement>('button:enabled');
+      first?.focus();
+      if (first && first === first.ownerDocument.activeElement) event.preventDefault();
+    }
+  }
+  function handleResultKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    const { key, currentTarget, target } = event;
+    if ((key !== 'ArrowUp' && key !== 'ArrowDown' && key !== 'Home' && key !== 'End') ||
+      blocked || event.shiftKey || !acceptsSearchKey(event) || !(target instanceof HTMLButtonElement) ||
+      target !== currentTarget.ownerDocument.activeElement) return;
+    const buttons = [...currentTarget.querySelectorAll<HTMLButtonElement>('button:enabled')];
+    const index = buttons.indexOf(target);
+    if (index < 0) return;
+    const destination = key === 'Home' ? buttons[0] : key === 'End' ? buttons.at(-1) :
+      key === 'ArrowUp' ? buttons[index - 1] ?? input.current : buttons[index + 1];
+    destination?.focus();
+    if (destination && destination === currentTarget.ownerDocument.activeElement) event.preventDefault();
+  }
   function pathLabel(path: string) { return bookPathLabels?.get(path) ?? path; }
   function renderPath(path: string) { return isEpub ? <bdi dir="ltr">{pathLabel(path)}</bdi> : path; }
   function renderPathList(paths: string[]) {
@@ -73,12 +97,9 @@ export default function SearchPanel({ files, isEpub, focusKey, disabled, onCompo
         (event.target instanceof Element && event.target.closest('select'))) return;
       event.preventDefault(); onClose();
     }}>
-    <div className="search-controls"><input ref={input} autoFocus aria-label={t('搜索内容')} placeholder={t('查找章节与目录文字…')} maxLength={256} value={query} onChange={event => { setQuery(event.target.value); setActive(null); }}
+    <div className="search-controls"><input ref={input} autoFocus aria-label={t('搜索内容')} aria-keyshortcuts="Enter Shift+Enter ArrowDown" placeholder={t('查找章节与目录文字…')} maxLength={256} value={query} onChange={event => { setQuery(event.target.value); setActive(null); }}
       onCompositionStart={() => { composingNow.current = true; setComposing(true); onComposition(true); }} onCompositionEnd={() => { composingNow.current = false; setComposing(false); onComposition(false); }}
-      onKeyDown={event => {
-        if (event.key !== 'Enter' || blocked || !acceptsSearchKey(event)) return;
-        event.preventDefault(); step(event.shiftKey ? -1 : 1);
-      }} />
+      onKeyDown={handleQueryKeyDown} />
       <select aria-label={t('搜索文件范围')} value={scope} disabled={composing} onChange={event => { if (composingNow.current) return; setScope(event.target.value); setActive(null); }}>
         <option value="">{t('全部 XHTML（{0} 个文件）', files.length)}</option>
         {files.map(({ path }) => <option key={path} value={path}>{pathLabel(path)}</option>)}
@@ -92,7 +113,7 @@ export default function SearchPanel({ files, isEpub, focusKey, disabled, onCompo
       <button disabled={blocked} onClick={() => step(1)} title={t('搜索框内 Enter')}>{t('下一结果')}</button><small>{t('搜索框内 Enter 下一处 · Shift+Enter 上一处')}</small></div>
     {!!report.skipped.length && <p className="search-warning">{t('跳过 {0} 个无法解析的文件，可切换源码模式：', report.skipped.length)}{renderPathList(report.skipped)}</p>}
     {!!report.unreadable.length && <p className="search-warning">{t('跳过 {0} 个无法读取的文件：', report.unreadable.length)}{renderPathList(report.unreadable)}</p>}
-    <div ref={resultList} className="search-results">{!pending && report.hits.map((hit, index) => <button key={`${hit.path}:${hit.from}:${index}`} disabled={disabled || composing} aria-current={activeIndex === index ? 'true' : undefined} onClick={() => locate(index)}>
+    <div ref={resultList} className="search-results" onKeyDown={handleResultKeyDown}>{!pending && report.hits.map((hit, index) => <button key={`${hit.path}:${hit.from}:${index}`} disabled={disabled || composing} aria-current={activeIndex === index ? 'true' : undefined} aria-keyshortcuts="ArrowUp ArrowDown Home End" onClick={() => locate(index)}>
       <strong>{renderPath(hit.path)}</strong><span>{hit.text.length > 180 ? hit.text.slice(0, 180) + '…' : hit.text}</span></button>)}</div>
   </section>;
 }

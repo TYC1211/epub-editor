@@ -82,8 +82,8 @@ function projectXhtmlText(element: XmlElement, separateLines: boolean): string |
   return parts.join('');
 }
 
-export function rubyBaseText(element: XmlElement): string | undefined {
-  return projectXhtmlText(element, false);
+export function rubyBaseText(element: XmlElement, separateLines = false): string | undefined {
+  return projectXhtmlText(element, separateLines);
 }
 
 export function xhtmlLabelText(element: XmlElement, { imageTitleFallback = false } = {}): string {

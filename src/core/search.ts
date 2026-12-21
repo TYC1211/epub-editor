@@ -59,6 +59,10 @@ export function searchText(files: SearchFile[], query: string, caseSensitive = f
           if (body && !excluded && element.namespace === XHTML && blocks.has(element.name) && !hasNestedBlock(element)) {
             let text = rubyBaseText(element);
             if (text === undefined || !matches(text)) text = matches(element.text) ? element.text : undefined;
+            if (text === undefined) {
+              const separated = rubyBaseText(element, true);
+              if (separated !== undefined && matches(separated)) text = separated;
+            }
             if (text !== undefined) {
               if (report.hits.length < 200) report.hits.push({ path: file.path, from: node.from, to: node.to,
                 text, nodeId: node.id, source: file.source });

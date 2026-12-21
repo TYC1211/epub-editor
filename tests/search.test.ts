@@ -10,6 +10,17 @@ it('finds decoded entities and text across inline tags while locating full sourc
   const hit = result.hits[0]; expect(source.slice(hit.from, hit.to)).toBe('<p>风 &amp; <strong>月</strong></p>');
   expect(searchText([{ path: 'a', source }], '不搜索书名').hits).toHaveLength(0);
 });
+it('matches spaces across XHTML line breaks without changing source ranges or literal search', () => {
+  const paragraph = '<p>New<br/><strong>York</strong><br/>City</p>';
+  const source = book(paragraph);
+  const files = [{ path: 'a.xhtml', source }];
+  const [hit] = searchText(files, 'new york city').hits;
+  expect(hit?.text).toBe('New York City');
+  expect(source.slice(hit.from, hit.to)).toBe(paragraph);
+  expect(searchText(files, 'NewYorkCity').hits[0]?.text).toBe('NewYorkCity');
+  expect(searchText(files, 'new york city', true).hits).toEqual([]);
+  expect(searchText(files, 'New York City', false, true).hits).toEqual([]);
+});
 it('finds continuous ruby base text and preserves annotation and source matches', () => {
   const paragraph = '<p>前<ruby>日<rp>（</rp><rt>前</rt><rp>）</rp>本<rt>ほん</rt></ruby>語 &amp; 末</p>';
   const source = book(paragraph);

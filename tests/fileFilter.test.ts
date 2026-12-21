@@ -36,6 +36,20 @@ it('returns both same-basename CSS paths and matches Unicode and resources witho
   for (const text of ['页间示例', '第一章的原始文字', '未列入阅读顺序的正文', '中文路径的样式文件']) expect(filterBookFiles(book, text).shown).toBe(0);
 });
 
+it('matches canonically equivalent Unicode spellings without changing or merging raw EPUB paths', () => {
+  const decomposed = { ...book.spine[0], path: 'OPS/Text/Cafe\u0301.xhtml' };
+  const composed = { ...decomposed, id: 'composed', path: 'OPS/Text/Café.xhtml' };
+  const synthetic = { ...book, spine: [decomposed], manifest: [decomposed, composed] };
+  for (const query of ['CAFÉ.xhtml', 'cafe\u0301.xhtml']) {
+    const result = filterBookFiles(synthetic, query);
+    expect(result).toMatchObject({ shown: 2, total: 2, filtered: true, error: '' });
+    expect(result.spine[0].item).toBe(decomposed);
+    expect(result.other[0]).toBe(composed);
+    expect(result.spine[0].item.path).not.toBe(result.other[0].path);
+  }
+  for (const query of ['cafe.xhtml', 'ｃafé.xhtml']) expect(filterBookFiles(synthetic, query).shown).toBe(0);
+});
+
 it('uses literal substrings, not regex/glob, URL decoding or fuzzy matching', () => {
   for (const query of ['.*', '*', '[', '%E9%99%84%E6%B3%A8', 'OPS\\Text', 'one two']) expect(filterBookFiles(book, query).shown).toBe(0);
   const item = { id: 'literal', path: 'OPS/Styles/[ab]*.css', mediaType: 'text/css', properties: [] };
@@ -45,8 +59,8 @@ it('uses literal substrings, not regex/glob, URL decoding or fuzzy matching', ()
 
 it('pins the 128 UTF-16 query bound, rejects the next unit without silently truncating and keeps total counts available', () => {
   expect(MAX_FILE_FILTER_LENGTH).toBe(128);
-  for (const query of ['x'.repeat(128), '😀'.repeat(64)]) expect(filterBookFiles(book, query).error).toBe('');
-  for (const query of ['x'.repeat(129), '😀'.repeat(64) + 'x', ' '.repeat(129)]) {
+  for (const query of ['x'.repeat(128), '😀'.repeat(64), 'e\u0301'.repeat(64)]) expect(filterBookFiles(book, query).error).toBe('');
+  for (const query of ['x'.repeat(129), '😀'.repeat(64) + 'x', ' '.repeat(129), 'e\u0301'.repeat(64) + 'x']) {
     expect(filterBookFiles(book, query)).toMatchObject({ spine: [], other: [], assets: [], shown: 0, total: 10, filtered: true,
       error: '文件筛选最多 128 个 UTF-16 字符，请缩短或清空；未执行筛选。' });
   }

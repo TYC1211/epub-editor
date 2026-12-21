@@ -40,6 +40,17 @@ it('distinguishes repeated paragraphs and avoids counting nested list blocks twi
   const result = searchText([{ path: 'a', source }], '相同');
   expect(result.hits).toHaveLength(3); expect(new Set(result.hits.map(hit => hit.from)).size).toBe(3);
 });
+it('finds captions and preformatted text as individual source blocks', () => {
+  const figure = '<figcaption>样本 &amp; 插图</figcaption>';
+  const table = '<caption>样本表</caption>';
+  const code = '<pre>样本\n  indented text</pre>';
+  const source = book(`<ol><li><figure>${figure}</figure></li></ol><table>${table}<tr><td>数据</td></tr></table>${code}`);
+  const files = [{ path: 'illustrations.xhtml', source }];
+  const hits = searchText(files, '样本').hits;
+  expect(hits.map(hit => source.slice(hit.from, hit.to))).toEqual([figure, table, code]);
+  expect(hits.map(hit => hit.text)).toEqual(['样本 & 插图', '样本表', '样本\n  indented text']);
+  expect(new Set(hits.map(hit => hit.nodeId)).size).toBe(3);
+});
 it('supports case options and skips invalid XML with an explicit report', () => {
   const files = [{ path: 'a', source: book('<p>Hello</p>') }, { path: 'broken', source: '<p>Hello' }];
   expect(searchText(files, 'hello').hits).toHaveLength(1);

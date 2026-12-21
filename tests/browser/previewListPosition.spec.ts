@@ -94,3 +94,28 @@ test('reading zoom keeps the same preformatted block in view', async ({ page }) 
   await expect(frame.locator('html')).toHaveCSS('zoom', '1');
   await expect(example).toBeInViewport();
 });
+
+test('reading zoom retains the visible caption in an illustrated chapter without paragraphs', async ({ page }) => {
+  const figures = Array.from({ length: 150 }, (_, index) =>
+    `<figure><figcaption id="caption-${index}">Illustration ${index}: catalogue caption</figcaption></figure>`,
+  ).join('');
+  const chapter = chapterOne.replace(/<body>.*<\/body>/, `<body>${figures}</body>`);
+  await page.goto('/');
+  await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'illustrations.epub', mimeType: 'application/epub+zip',
+    buffer: Buffer.from(await createFixture({ [paths.one]: chapter })) });
+  const iframe = page.locator('iframe[title="阅读预览"]');
+  await expect(iframe).toHaveAttribute('aria-busy', 'false');
+  const frame = iframe.contentFrame();
+  const caption = frame.locator('#caption-105');
+  // The first visible block is the scroll anchor. Put this caption at the
+  // viewport top so text reflow further down cannot change which block we test.
+  await caption.evaluate(element => window.scrollTo(0, element.getBoundingClientRect().top + window.scrollY + 2));
+  await expect(caption).toBeInViewport();
+  const zoom = page.getByRole('combobox', { name: '阅读缩放' });
+  await zoom.selectOption({ label: '150%' });
+  await expect(frame.locator('html')).toHaveCSS('zoom', '1.5');
+  await expect(caption).toBeInViewport();
+  await zoom.selectOption({ label: '100%' });
+  await expect(frame.locator('html')).toHaveCSS('zoom', '1');
+  await expect(caption).toBeInViewport();
+});

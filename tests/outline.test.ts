@@ -62,6 +62,32 @@ it('matches the full chapter and preserves duplicate heading targets', () => {
   expect(broad).toHaveLength(505);
 });
 
+it('matches canonical accents, whitespace and case without changing displayed labels or targets', () => {
+  const exactHeadings = ['<h2 id="first">Café<br/>Notes</h2>', '<h3 id="second">CAFE\u0301&#160; Notes</h3>'];
+  const chapter = parseChapter(source([...exactHeadings, '<h4>Cafe Notes</h4>'].join('')), 0);
+  const outline = chapterOutline(chapter);
+  const expected = outline.headings.slice(0, 2);
+  const matches = matchOutlineHeadings(outline, ' \tCAFE\u0301\u3000\n noTES  ');
+  expect(matches).toEqual(expected);
+  expect(matchOutlineHeadings(outline, 'Café Notes')).toEqual(expected);
+  expect(matches.map(heading => heading.label)).toEqual(['Café Notes', 'CAFE\u0301 Notes']);
+  expect(matches.map(heading => {
+    const node = chapter.nodes.find(candidate => candidate.id === heading.nodeId)!;
+    return chapter.source.slice(node.from, node.to);
+  })).toEqual(exactHeadings);
+  expect(matchOutlineHeadings(outline, '\t\u3000\n')).toBe(outline.headings);
+});
+
+it('matches the displayed localized fallback only for empty headings', () => {
+  const chapter = parseChapter(source('<h2/><h3>空标题</h3>'), 0);
+  const outline = chapterOutline(chapter);
+  const [empty, literal] = outline.headings;
+  const fallback = 'Titre rédigé';
+  expect(matchOutlineHeadings(outline, '  TITRE\u00a0RE\u0301DIGE\u0301 ', fallback)).toEqual([empty]);
+  expect(matchOutlineHeadings(outline, '空标题', fallback)).toEqual([literal]);
+  expect(matchOutlineHeadings(outline, '空标题')).toEqual([empty, literal]);
+});
+
 it('uses image alternative text for image-only headings while retaining existing text labels', () => {
   const imageHeading = '<h2 id="plates"><span><img src="one.png" alt="  图版 &amp;   导读  " /></span><img src="two.png" alt="附图" /></h2>';
   const chapter = parseChapter(source([

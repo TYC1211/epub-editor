@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type KeyboardEventHandler } from 'react';
-import { matchOutlineHeadings, OUTLINE_PAGE_SIZE, type ChapterOutline as Outline } from '../core/outline';
+import { matchOutlineHeadings, outlineFilterKey, OUTLINE_PAGE_SIZE, type ChapterOutline as Outline } from '../core/outline';
 import { isUnmodifiedEscape } from '../core/shortcuts';
 import { revealInScrollContainer } from './revealInScrollContainer';
 import { useTranslation } from '../i18n';
@@ -58,7 +58,7 @@ export default function ChapterOutline({ outline, disabled, selected, inFilterCo
   }, [headingsDisabled, matches, page]);
 
   function updateQuery(value: string) {
-    const nextNeedle = value.trim().toLowerCase();
+    const nextNeedle = outlineFilterKey(value);
     setView(current => current.needle === nextNeedle ? current : { needle: nextNeedle, page: 0, selection: outline ? selected : null });
   }
 

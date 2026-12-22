@@ -3,7 +3,7 @@ import { chapterOne, createFixture, paths } from '../fixtures/book';
 
 const secondHeading = '<h3 id="second">补充 alpha</h3>';
 const source = '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>标题筛选</title></head><body>' +
-  '<h1 id="start">章首</h1><h2 id="first">案例 <em>Alpha</em> &amp; 导读</h2><p>仅在正文里出现的词。</p>' +
+  '<h1 id="start">章首</h1><h2 id="first">Café<br/><em>Alpha</em> &amp; 导读</h2><p>仅在正文里出现的词。</p>' +
   `${secondHeading}<h4>另一个标题</h4></body></html>`;
 
 for (const layout of ['desktop', 'narrow'] as const) {
@@ -33,9 +33,27 @@ for (const layout of ['desktop', 'narrow'] as const) {
     await expect(filter).toBeFocused();
     await expect(rows).toHaveCount(4);
 
+    const rawQuery = '  CAFE\u0301\u00a0   ALPHA  ';
+    const selection = page.getByLabel('源码选区统计', { exact: true });
+    const originalSelection = await selection.textContent();
+    await filter.fill(rawQuery);
+    await expect(filter).toHaveValue(rawQuery);
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toHaveAttribute('aria-label', 'H2 Café Alpha & 导读');
+    await filter.press('Enter');
+    await expect(filter).toBeFocused();
+    await expect(chosen).toHaveText('章首');
+    await expect(selection).toHaveText(originalSelection!);
+
+    const whitespaceQuery = ' \u00a0\u3000 ';
+    await filter.fill(whitespaceQuery);
+    await expect(filter).toHaveValue(whitespaceQuery);
+    await expect(rows).toHaveCount(4);
+    await expect(outline.getByText('当前章节大纲 · 4 个标题', { exact: true })).toBeVisible();
+
     await filter.fill('  ALPHA  ');
     await expect(rows).toHaveCount(2);
-    await expect(rows.nth(0)).toHaveAttribute('aria-label', 'H2 案例 Alpha & 导读');
+    await expect(rows.nth(0)).toHaveAttribute('aria-label', 'H2 Café Alpha & 导读');
     await expect(rows.nth(1)).toHaveAttribute('aria-label', 'H3 补充 alpha');
     await expect(rows.nth(0)).toHaveAttribute('tabindex', '0');
     await expect(outline.getByRole('button', { name: '关闭大纲', exact: true })).toBeInViewport({ ratio: 0.95 });

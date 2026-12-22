@@ -1,5 +1,8 @@
 import type { Chapter } from './xhtml';
+import { navigationFilterKey as outlineFilterKey } from './navigation';
 import { parseXml, xhtmlLabelText, type XmlElement } from './xml';
+
+export { outlineFilterKey };
 
 export interface OutlineHeading { nodeId: string; level: number; label: string; labelFallback?: true }
 export interface ChapterOutline { headings: OutlineHeading[] }
@@ -25,8 +28,9 @@ export function chapterOutline(chapter: Chapter): ChapterOutline {
   return { headings };
 }
 
-export function matchOutlineHeadings(outline: ChapterOutline | null, needle: string, fallbackLabel?: string): OutlineHeading[] {
+export function matchOutlineHeadings(outline: ChapterOutline | null, query: string, fallbackLabel?: string): OutlineHeading[] {
   const headings = outline?.headings ?? [];
+  const needle = outlineFilterKey(query);
   return needle ? headings.filter(heading =>
-    (heading.labelFallback ? fallbackLabel ?? heading.label : heading.label).toLowerCase().includes(needle)) : headings;
+    outlineFilterKey(heading.labelFallback ? fallbackLabel ?? heading.label : heading.label).includes(needle)) : headings;
 }

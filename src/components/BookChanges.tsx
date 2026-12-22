@@ -1,4 +1,5 @@
 import { useMemo, type KeyboardEvent } from 'react';
+import { filePathDisplay } from '../core/filePathDisplay';
 import type { BookProject } from '../core/project';
 import { useTranslation } from '../i18n';
 
@@ -20,7 +21,9 @@ export default function BookChanges({ book, disabled, onOpenFile, onClose, onKey
     <p>{t('仅列出与原始文件内容不同的文件，字符数按 UTF-16 计数，不等于字数或文件字节数。')}</p>
     {!rows.length && <p>{t('暂无修改。预览缩放、定位与草稿保存不改变书籍内容。')}</p>}
     <ul>{rows.map(({ path, before, after }) => {
-      return <li key={path}><button disabled={disabled} onClick={event => onOpenFile(path, event.detail === 0 ? event.currentTarget : undefined)} aria-label={t('打开修改文件 {0}', path)}>{path}</button>
+      const pathLabel = filePathDisplay(path).path;
+      return <li key={path}><button disabled={disabled} onClick={event => onOpenFile(path, event.detail === 0 ? event.currentTarget : undefined)}
+        aria-label={t('打开修改文件 {0}', pathLabel)}><bdi dir="ltr">{pathLabel}</bdi></button>
         <span>{t('原始 {0} → 当前 {1} 字符', before?.toLocaleString(locale) ?? t('未知'), after.toLocaleString(locale))}</span></li>;
     })}</ul>
   </section>;

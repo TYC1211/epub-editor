@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { chapterOne, createFixture, paths } from '../fixtures/book';
+import { createZipNameBookFixture, plainCss, plainCssPath, prefixCss, prefixCssEdited, prefixCssPath } from '../fixtures/zipNameIdentity';
 
 test('modification list excludes view settings and original content', async ({ page }) => {
   await page.goto('/');
@@ -40,6 +41,41 @@ test('mobile changes list navigates to modified chapters and removes reverted CS
   await expect(list).toContainText('修改清单 · 1 个文件');
   await expect(list.getByRole('button', { name: `打开修改文件 ${paths.css}`, exact: true })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('marks the special changed-file path without changing which source opens', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'changes-path.epub', mimeType: 'application/epub+zip',
+    buffer: Buffer.from(await createZipNameBookFixture()) });
+  await expect(page.getByText('预览已同步', { exact: true })).toBeVisible();
+  const activeFile = page.getByLabel('选择书内文件', { exact: true });
+  const code = page.locator('.cm-content');
+  const plainCssEdited = plainCss.replace('70', '71');
+  for (const [path, original, modified] of [[plainCssPath, plainCss, plainCssEdited], [prefixCssPath, prefixCss, prefixCssEdited]]) {
+    await page.locator(`.book-files button[title="${path}"]`).click();
+    await expect(activeFile).toHaveValue(path);
+    await expect(code).toHaveText(original);
+    await code.press('ControlOrMeta+a');
+    await page.keyboard.insertText(modified);
+    await expect(code).toHaveText(modified);
+  }
+
+  await page.getByRole('button', { name: '修改清单', exact: true }).click();
+  const list = page.getByRole('region', { name: '修改清单' });
+  await expect(list).toContainText('修改清单 · 2 个文件');
+  const markedPath = '\\uFEFFnames.css';
+  const markedName = `打开修改文件 ${markedPath}`;
+  const markedRow = list.getByRole('button', { name: markedName, exact: true });
+  await expect(markedRow).toHaveAttribute('aria-label', markedName);
+  await expect(markedRow.locator('bdi[dir="ltr"]')).toHaveText(markedPath);
+
+  await list.getByRole('button', { name: `打开修改文件 ${plainCssPath}`, exact: true }).press('Enter');
+  await expect(activeFile).toHaveValue(plainCssPath);
+  await expect(code).toHaveText(plainCssEdited);
+  await markedRow.press('Enter');
+  await expect(activeFile).toHaveValue(prefixCssPath);
+  await expect(code).toBeFocused();
+  await expect(code).toHaveText(prefixCssEdited);
 });
 
 for (const layout of ['desktop', 'narrow'] as const) {

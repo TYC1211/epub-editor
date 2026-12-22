@@ -7,6 +7,7 @@ import { tocLinkElements } from './navigation';
 import { checkCssReferences, checkCssTextReferences, stylesheetRelation } from './resources';
 import { bookText, type BookProject, type BookIssue } from './project';
 import { decodeBookUtf8, encodeSourceUtf8 } from './sourceEncoding';
+import { normalizeEpubTitle } from './bookInfo';
 export { bookText, updateBookText } from './project';
 export type { BookProject, BookIssue } from './project';
 
@@ -149,8 +150,7 @@ export async function importEpub(bytes: Uint8Array, filename: string): Promise<B
     throw new Error(`EPUB 包文件 ${packagePath} 声明的导航文件 ${navigation.path} 在 EPUB 中不存在。`);
   }
   const primaryTitle = metadata.children.find(node => node.name === 'title' && node.namespace === 'http://purl.org/dc/elements/1.1/');
-  // EPUB metadata processing strips and collapses only ASCII whitespace.
-  const title = primaryTitle?.text.replace(/[\t\n\f\r ]+/g, ' ').replace(/^ | $/g, '') || filename;
+  const title = normalizeEpubTitle(primaryTitle?.text ?? '') || filename;
   return { filename, title, originalEntries, changes: new Map(), manifest, spine, packagePath, navigationPath: navigation.path };
 }
 

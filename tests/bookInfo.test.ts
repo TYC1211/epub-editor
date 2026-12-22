@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { importEpub } from '../src/core/epub';
+import JSZip from 'jszip';
+import { exportEpub, importEpub } from '../src/core/epub';
 import { readBookMetadata } from '../src/core/bookInfo';
 import { createFixture } from './fixtures/book';
 
@@ -22,4 +23,17 @@ it('preserves multiple values and decoded text but excludes similarly named fore
   const metadata = readBookMetadata(book);
   expect(metadata.creators).toEqual(['甲 & 乙', '丙']);
   expect(metadata.version).toBe('3.0');
+});
+
+it('displays titles using EPUB ASCII whitespace rules without rewriting OPF', async () => {
+  const fixture = await JSZip.loadAsync(await createFixture());
+  const path = 'OPS/book.opf';
+  const opf = (await fixture.file(path)!.async('string')).replace('<dc:title>页间示例</dc:title>',
+    '<dc:title> \n A\t  Book&#160; </dc:title><dc:title>\n \t </dc:title><dc:title> &#160;译  本 </dc:title>');
+  const raw = new TextEncoder().encode(opf);
+  const book = await importEpub(await createFixture({ [path]: raw }), 'test.epub');
+  expect(book.title).toBe('A Book\u00a0');
+  expect(readBookMetadata(book).titles).toEqual([book.title, '\u00a0译 本']);
+  const output = await JSZip.loadAsync(await exportEpub(book), { checkCRC32: true });
+  expect(await output.file(path)!.async('uint8array')).toEqual(raw);
 });

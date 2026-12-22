@@ -1,6 +1,6 @@
 # Page Between · EPUB Editor
 
-[简体中文](README.md) · [MIT License](LICENSE) · [Issues](https://github.com/TYC1211/epub-editor/issues)
+[简体中文](README.md) · [MITNC-1.0](LICENSE) · [Issues](https://github.com/TYC1211/epub-editor/issues)
 
 Page Between is a local-first EPUB editor that displays **XHTML/CSS source** alongside a **reading preview**. Edit the markup while checking the layout, or jump from a passage in the preview to its source. The browser processes imported books, stores drafts locally, and exports edits as separate files.
 
@@ -84,4 +84,4 @@ Bug reports and proposals are welcome in [GitHub Issues](https://github.com/TYC1
 
 ## License
 
-The project is licensed under the [MIT License](LICENSE). See [licensing details](docs/LICENSING.md) for samples and third-party dependencies.
+Project-owned materials are licensed under the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE), a source-available license distinct from the standard MIT License. See [licensing details](docs/LICENSING.md) for third-party dependencies and earlier MIT-licensed versions.

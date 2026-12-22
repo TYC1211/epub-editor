@@ -1,6 +1,6 @@
 # 页间 · EPUB 编辑器
 
-[English](README.en.md) · [MIT 许可证](LICENSE) · [问题反馈](https://github.com/TYC1211/epub-editor/issues)
+[English](README.en.md) · [MITNC-1.0](LICENSE) · [问题反馈](https://github.com/TYC1211/epub-editor/issues)
 
 页间（Page Between）是一款本地优先的 EPUB 编辑器。它将 **XHTML/CSS 源码**与**阅读预览**并排显示，方便在修改标记的同时核对排版，也能从预览定位到对应源码。书籍在浏览器内处理，草稿保存在当前浏览器，编辑结果可导出为独立文件。
 
@@ -84,4 +84,4 @@ docs/              使用说明、实现契约、进展与历次验证记录
 
 ## 许可证
 
-项目采用 [MIT 许可证](LICENSE)。内置示例与第三方依赖的适用范围见[授权说明](docs/LICENSING.md)。
+项目自有内容采用 [MIT + NO CLAUDE License（MITNC-1.0）](LICENSE)。这是源码可见许可，不是标准 MIT 许可证。第三方依赖和此前已按 MIT 分发的版本见[授权说明](docs/LICENSING.md)。

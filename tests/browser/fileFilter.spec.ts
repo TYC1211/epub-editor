@@ -94,6 +94,22 @@ test('literal full-path filtering preserves chapter numbers and distinguishes sa
   await history(page, 0, 0); await expect(page.locator('.modified')).toHaveCount(0);
 });
 
+test('only the current visible file is marked as current for assistive technology', async ({ page }) => {
+  await open(page);
+  const current = page.locator('.book-files button.file-item[aria-current="true"]');
+  await expect(current).toHaveAttribute('title', paths.one);
+  await input(page).fill('shared.css');
+  await expect(current).toHaveCount(0);
+  await file(page, filterPaths.nestedShared).click();
+  await ready(page, filterPaths.nestedShared);
+  await expect(current).toHaveAttribute('title', filterPaths.nestedShared);
+  await expect(file(page, filterPaths.shared)).not.toHaveAttribute('aria-current');
+  await clear(page).click();
+  await file(page, paths.two).click();
+  await ready(page, paths.two);
+  await expect(current).toHaveAttribute('title', paths.two);
+});
+
 test('the narrow file selector distinguishes same-name stylesheets without changing their paths', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page);

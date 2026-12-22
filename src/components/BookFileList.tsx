@@ -30,6 +30,7 @@ export default function BookFileList({ book, activePath, disabled, onOpenFile }:
   }
   function file(item: ManifestItem, icon: string) {
     return <button key={item.id} type="button" className={`file-item ${activePath === item.path ? 'active' : ''}`} title={item.path}
+      aria-current={activePath === item.path || undefined}
       disabled={paused} onClick={() => { if (!disabled && !composing.current) onOpenFile(item.path); }}>
       <span className="file-icon">{icon}</span><span>{label(item)}</span>{book.changes.has(item.path) && <i title={t('内容已修改')} />}
     </button>;
@@ -55,6 +56,7 @@ export default function BookFileList({ book, activePath, disabled, onOpenFile }:
     <p className="resource-heading">{t('阅读顺序')}</p>
     {groups.spine.map(({ item, index }) => <button key={`${item.id}-${index}`} type="button"
       className={`file-item ${activePath === item.path ? 'active' : ''}`} title={item.path} disabled={paused}
+      aria-current={activePath === item.path || undefined}
       onClick={() => { if (!disabled && !composing.current) onOpenFile(item.path); }}>
       <span className="file-icon">{String(index + 1).padStart(2, '0')}</span><span>{label(item)}{!item.linear && t(' · 非主线')}</span>
       {book.changes.has(item.path) && <i title={t('内容已修改')} />}</button>)}

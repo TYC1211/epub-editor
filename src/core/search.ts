@@ -10,7 +10,7 @@ export function sameSearchFiles(left: SearchFile[], right: SearchFile[]): boolea
   return left.length === right.length && left.every((file, index) =>
     file.path === right[index].path && file.source === right[index].source && file.unreadable === right[index].unreadable);
 }
-const blocks = new Set(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li', 'dt', 'dd', 'blockquote', 'figcaption', 'caption', 'pre']);
+const blocks = new Set(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li', 'dt', 'dd', 'blockquote', 'figcaption', 'caption', 'th', 'td', 'pre']);
 const XHTML = 'http://www.w3.org/1999/xhtml';
 
 export function searchFiles(book: BookProject | null, filename: string, source: string): SearchFile[] {
@@ -55,7 +55,8 @@ export function searchText(files: SearchFile[], query: string, caseSensitive = f
           const node = chapter.nodes[index++];
           const body = inBody || element.name === 'body' && element.namespace === XHTML;
           const excluded = hidden || ['script', 'style'].includes(element.name);
-          const hasNestedBlock = (element: XmlElement): boolean => element.children.some(child => blocks.has(child.name) || hasNestedBlock(child));
+          const hasNestedBlock = (element: XmlElement): boolean => element.children.some(child =>
+            child.namespace === XHTML && blocks.has(child.name) || hasNestedBlock(child));
           if (body && !excluded && element.namespace === XHTML && blocks.has(element.name) && !hasNestedBlock(element)) {
             let text = rubyBaseText(element);
             if (text === undefined || !matches(text)) text = matches(element.text) ? element.text : undefined;

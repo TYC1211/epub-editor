@@ -62,6 +62,21 @@ it('finds captions and preformatted text as individual source blocks', () => {
   expect(hits.map(hit => hit.text)).toEqual(['样本 & 插图', '样本表', '样本\n  indented text']);
   expect(new Set(hits.map(hit => hit.nodeId)).size).toBe(3);
 });
+it('finds text in table cells without duplicating nested paragraph hits or joining neighboring cells', () => {
+  const header = '<th scope="col">Price &amp; tax</th>';
+  const cell = '<td><span>Price</span><br/>today</td>';
+  const paragraph = '<p>Price details</p>';
+  const foreign = '<p>Price <demo:td xmlns:demo="urn:demo">preview</demo:td></p>';
+  const source = book(`<table><tr>${header}<th>Other</th></tr><tr>${cell}<td>${paragraph}</td></tr></table>${foreign}`);
+  const files = [{ path: 'table.xhtml', source }];
+  const hits = searchText(files, 'Price').hits;
+  expect(hits.map(hit => source.slice(hit.from, hit.to))).toEqual([header, cell, paragraph, foreign]);
+  expect(new Set(hits.map(hit => hit.nodeId)).size).toBe(4);
+  expect(searchText(files, 'Price & tax').hits[0]?.text).toBe('Price & tax');
+  expect(searchText(files, 'Price today').hits[0]?.text).toBe('Price today');
+  expect(searchText(files, 'taxOther').hits).toEqual([]);
+  expect(searchText(files, 'Price today', false, true).hits).toEqual([]);
+});
 it('supports case options and skips invalid XML with an explicit report', () => {
   const files = [{ path: 'a', source: book('<p>Hello</p>') }, { path: 'broken', source: '<p>Hello' }];
   expect(searchText(files, 'hello').hits).toHaveLength(1);

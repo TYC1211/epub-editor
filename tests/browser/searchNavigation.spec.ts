@@ -70,6 +70,18 @@ for (const layout of ['desktop', 'narrow'] as const) {
   });
 }
 
+test('text search locates the exact table cell source without editing it', async ({ page }) => {
+  const cell = '<td><strong>Price</strong><br/>today</td>';
+  await open(page, source.replace('</body>', `<table><tr>${cell}<td>Elsewhere</td></tr></table></body>`));
+  await query(page).fill('Price today');
+  await expect(hits(page)).toHaveCount(1);
+  await query(page).press('Enter');
+  await expect(counter(page)).toHaveText('1 / 1');
+  await expect(page.getByLabel('源码选区统计', { exact: true })).toHaveText(`选区 ${cell.length} UTF-16 · 1 行`);
+  await expect(page.getByRole('button', { name: '撤销', exact: true })).toBeDisabled();
+  await expect(page.locator('.modified')).toHaveCount(0);
+});
+
 test('search navigation wraps across chapters, follows clicked results and preserves source history', async ({ page }) => {
   await page.goto('/'); await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'navigation.epub', mimeType: 'application/epub+zip', buffer: Buffer.from(await createFixture()) });
   await expect(reading(page).getByText('第一章的原始文字。', { exact: true })).toBeVisible();

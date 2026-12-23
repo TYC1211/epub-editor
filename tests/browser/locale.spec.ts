@@ -58,3 +58,19 @@ test('localizes import failures and check reports without translating book paths
   expect(text).toContain('EPUB basic check report');
   expect(text).toMatch(/Referenced resource is missing:.*缺失\.xhtml/);
 });
+
+test('describes text matches and source lines in English book search', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'search-locale.epub', mimeType: 'application/epub+zip',
+    buffer: Buffer.from(await createFixture()) });
+  await expect(page.frameLocator('iframe[title="阅读预览"]').getByText('第一章的原始文字。', { exact: true })).toBeVisible();
+  await page.getByRole('combobox', { name: '语言', exact: true }).selectOption('en');
+  await page.getByRole('button', { name: 'Search book', exact: true }).click();
+  const search = page.getByRole('region', { name: 'Book search results' });
+  const status = search.getByRole('status');
+  await expect(status).toContainText('headings, paragraphs, list items, table cells');
+  await search.getByRole('textbox', { name: 'Search text' }).fill('第一章的原始文字。');
+  await expect(status).toHaveText('Text matches: 1');
+  await search.getByRole('checkbox', { name: 'Source mode' }).check();
+  await expect(status).toHaveText('Matching lines: 1');
+});

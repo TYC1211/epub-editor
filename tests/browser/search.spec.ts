@@ -37,7 +37,7 @@ test('text search finds adjacent ruby bases and selects the full annotated parag
   const hit = results.locator('.search-results button');
 
   await query.fill('日本');
-  await expect(results.getByRole('status')).toHaveText('1 个匹配段落');
+  await expect(results.getByRole('status')).toHaveText('1 个文字匹配结果');
   await expect(hit.locator('span')).toHaveText('前文日本後文。');
   await hit.click();
   await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.two);
@@ -49,7 +49,7 @@ test('text search finds adjacent ruby bases and selects the full annotated parag
 
   await query.fill('ほん');
   await expect(results.locator('.search-navigation span')).toHaveText('0 / 1');
-  await expect(results.getByRole('status')).toHaveText('1 个匹配段落');
+  await expect(results.getByRole('status')).toHaveText('1 个文字匹配结果');
   await expect(hit.locator('strong')).toHaveText(paths.two);
   await page.getByLabel('源码模式').check();
   await expect(results.getByRole('status')).toHaveText('1 个匹配行');

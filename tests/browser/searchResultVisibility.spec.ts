@@ -104,10 +104,10 @@ test('narrow search keeps its active height and returns to a compact empty panel
   await page.getByRole('button', { name: '全书搜索', exact: true }).click();
   const panel = page.locator('.search-panel'), query = page.getByLabel('搜索内容');
   const status = panel.getByRole('status'), height = () => panel.evaluate(element => element.getBoundingClientRect().height);
-  await expect(status).toContainText('文字模式匹配段落');
+  await expect(status).toContainText('标题、段落、列表项和表格单元格');
   const emptyHeight = await height();
   await query.fill('没有匹配的关键词');
-  await expect(status).toHaveText('0 个匹配段落');
+  await expect(status).toHaveText('0 个文字匹配结果');
   const activeHeight = await height();
   expect(activeHeight).toBeGreaterThan(emptyHeight);
   expect(activeHeight).toBeLessThanOrEqual(190);
@@ -116,6 +116,6 @@ test('narrow search keeps its active height and returns to a compact empty panel
   await expect(panel.locator('.search-results button')).toHaveCount(1);
   expect(await height()).toBeCloseTo(activeHeight, 0);
   await query.fill('   ');
-  await expect(status).toContainText('文字模式匹配段落');
+  await expect(status).toContainText('标题、段落、列表项和表格单元格');
   expect(await height()).toBeCloseTo(emptyHeight, 0);
 });

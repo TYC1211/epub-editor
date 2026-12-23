@@ -62,15 +62,15 @@ test('reports unreadable XHTML in both search modes without hiding searchable in
   await expect(malformed).toHaveCount(0);
 
   await raw.uncheck();
-  await expect(panel.getByRole('status')).toHaveText('1 个匹配段落');
+  await expect(panel.getByRole('status')).toHaveText('1 个文字匹配结果');
   await expect(unreadable).toBeVisible();
   await expect(malformed).toBeVisible();
 
   await scope.selectOption(paths.one);
-  await expect(panel.getByRole('status')).toHaveText('1 个匹配段落');
+  await expect(panel.getByRole('status')).toHaveText('1 个文字匹配结果');
   await expect(panel.locator('.search-warning')).toHaveCount(0);
   await scope.selectOption(paths.two);
-  await expect(panel.getByRole('status')).toHaveText('0 个匹配段落');
+  await expect(panel.getByRole('status')).toHaveText('0 个文字匹配结果');
   await expect(unreadable).toBeVisible();
   await expect(malformed).toHaveCount(0);
   await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.one);
@@ -138,7 +138,7 @@ test('marks unreadable and malformed EPUB search paths on narrow screens', async
   const malformed = panel.getByText(`跳过 1 个无法解析的文件，可切换源码模式：${markedNote}`, { exact: true });
 
   await panel.getByLabel('搜索内容').fill('仅测试路径显示。');
-  await expect(panel.getByRole('status')).toHaveText('0 个匹配段落');
+  await expect(panel.getByRole('status')).toHaveText('0 个文字匹配结果');
   await expect(unreadable).toBeVisible();
   await expect(malformed).toBeVisible();
   await panel.getByLabel('源码模式').check();

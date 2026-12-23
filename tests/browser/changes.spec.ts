@@ -31,15 +31,19 @@ test('mobile changes list navigates to modified chapters and removes reverted CS
   await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.insertText('.accent { color: blue; }');
   await expect(list).toContainText('修改清单 · 2 个文件');
+  const current = list.locator('button[aria-current="true"]');
+  await expect(current).toHaveAccessibleName(`打开修改文件 ${paths.css}`);
   await expect(list.locator('li').first()).toContainText(paths.one);
   await list.getByRole('button', { name: `打开修改文件 ${paths.one}`, exact: true }).click();
   await expect(page.getByLabel('选择书内文件')).toHaveValue(paths.one);
+  await expect(current).toHaveAccessibleName(`打开修改文件 ${paths.one}`);
   await expect(page.locator('.cm-content')).toBeVisible();
   await expect(page.locator('.cm-content')).toContainText('第一章已修改。');
   await list.getByRole('button', { name: `打开修改文件 ${paths.css}`, exact: true }).click();
   await page.getByRole('button', { name: '撤销', exact: true }).click();
   await expect(list).toContainText('修改清单 · 1 个文件');
   await expect(list.getByRole('button', { name: `打开修改文件 ${paths.css}`, exact: true })).toHaveCount(0);
+  await expect(current).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 

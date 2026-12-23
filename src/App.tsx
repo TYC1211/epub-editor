@@ -1420,7 +1420,7 @@ export default function App() {
           {draftSession && <button disabled={busy || composing || readingComposing} onClick={saveDraftCopy}>{t('另存草稿副本')}</button>}
           {book && <button ref={changesToggle} disabled={busy} aria-expanded={changesOpen} aria-controls={changesOpen ? 'book-changes' : undefined}
             onClick={() => setChangesOpen(open => !open)}>{t('修改清单')}</button>}</div></div>
-        {book && changesOpen && <BookChanges book={book} disabled={busy || composing || readingComposing || !!edit} onOpenFile={openChangedFile}
+        {book && changesOpen && <BookChanges book={book} activePath={filename} disabled={busy || composing || readingComposing || !!edit} onOpenFile={openChangedFile}
           onClose={closeBookChanges} onKeyDown={handleBookChangesEscape} />}
         {(storageError || externalUpdate) && <div className="draft-alert workspace-draft-alert" role="alert"><strong>{diagnostic(storageError) || t('另一个页面更新或删除了此草稿，当前界面仍是旧版本。继续修改时不会自动覆盖；请恢复最新草稿或另存副本。')}</strong>
           <small>{t('草稿不是独立备份。未提交文字可复制或备份；无效源码也可下载备份，修正后再导出 EPUB。')}</small>

@@ -3,9 +3,9 @@ import { filePathDisplay } from '../core/filePathDisplay';
 import type { BookProject } from '../core/project';
 import { useTranslation } from '../i18n';
 
-interface Props { book: BookProject; disabled: boolean; onOpenFile: (path: string, trigger?: HTMLButtonElement) => void; onClose: () => void;
+interface Props { book: BookProject; activePath: string; disabled: boolean; onOpenFile: (path: string, trigger?: HTMLButtonElement) => void; onClose: () => void;
   onKeyDown: (event: KeyboardEvent<HTMLElement>) => void }
-export default function BookChanges({ book, disabled, onOpenFile, onClose, onKeyDown }: Props) {
+export default function BookChanges({ book, activePath, disabled, onOpenFile, onClose, onKeyDown }: Props) {
   const { t, locale } = useTranslation();
   const rows = useMemo(() => {
     const decoder = new TextDecoder('utf-8', { fatal: true });
@@ -23,7 +23,7 @@ export default function BookChanges({ book, disabled, onOpenFile, onClose, onKey
     <ul>{rows.map(({ path, before, after }) => {
       const pathLabel = filePathDisplay(path).path;
       return <li key={path}><button disabled={disabled} onClick={event => onOpenFile(path, event.detail === 0 ? event.currentTarget : undefined)}
-        aria-label={t('打开修改文件 {0}', pathLabel)}><bdi dir="ltr">{pathLabel}</bdi></button>
+        aria-label={t('打开修改文件 {0}', pathLabel)} aria-current={path === activePath || undefined}><bdi dir="ltr">{pathLabel}</bdi></button>
         <span>{t('原始 {0} → 当前 {1} 字符', before?.toLocaleString(locale) ?? t('未知'), after.toLocaleString(locale))}</span></li>;
     })}</ul>
   </section>;

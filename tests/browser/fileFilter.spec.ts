@@ -74,15 +74,20 @@ async function drafts(page: Page) {
 
 test('literal full-path filtering preserves chapter numbers and distinguishes same-name CSS, Unicode and resources', async ({ page }) => {
   await open(page); await count(page, 10); await expect(rows(page)).toHaveCount(9);
+  await expect(file(page, paths.one).getByText('one.xhtml', { exact: true })).toBeVisible();
   await input(page).fill('  TWO.XHTML  '); await count(page, 1);
   await expect(rows(page)).toHaveCount(1); await expect(file(page, paths.two)).toContainText('非主线');
   await expect(file(page, paths.two).locator('.file-icon')).toHaveText('02');
   await expect(panel(page)).toContainText('当前文件不在筛选列表中，仍保持打开');
   await input(page).press('Enter'); await ready(page); await history(page, 0, 0); expect(await backup(page)).toBe(filterSource);
   await input(page).fill('SHARED.CSS'); await count(page, 2); await expect(rows(page)).toHaveCount(2);
-  await expect(file(page, filterPaths.shared)).toBeVisible(); await expect(file(page, filterPaths.nestedShared)).toBeVisible();
+  for (const path of [filterPaths.shared, filterPaths.nestedShared]) {
+    await expect(file(page, path).getByText(path, { exact: true })).toBeVisible();
+  }
+  await input(page).fill('parts/shared.css'); await count(page, 1);
+  await expect(file(page, filterPaths.nestedShared).getByText(filterPaths.nestedShared, { exact: true })).toBeVisible();
   await file(page, filterPaths.nestedShared).click(); await ready(page, filterPaths.nestedShared);
-  expect(await backup(page)).toBe('p { color: rgb(100, 90, 80); }'); await expect(input(page)).toHaveValue('SHARED.CSS');
+  expect(await backup(page)).toBe('p { color: rgb(100, 90, 80); }'); await expect(input(page)).toHaveValue('parts/shared.css');
   await input(page).fill('附注'); await count(page, 1); await file(page, filterPaths.unicode).click(); await ready(page, filterPaths.unicode);
   await expect(page.getByLabel('CSS 源码')).toContainText('中文路径的样式文件');
   await input(page).fill('IMAGES/PIXEL'); await count(page, 1); await expect(rows(page)).toHaveCount(0);

@@ -15,7 +15,17 @@ export default function BookFileList({ book, activePath, disabled, onOpenFile }:
   // the committed value when controls resume, not during the blocked interval.
   useEffect(() => { if (!disabled && !inComposition) setQuery(value); }, [disabled, inComposition, value]);
   const groups = useMemo(() => filterBookFiles(book, query), [book.spine, book.manifest, query]);
-  const displayPaths = useMemo(() => new Map([...book.spine, ...book.manifest].map(item => [item.path, filePathDisplay(item.path)])), [book.spine, book.manifest]);
+  const { displayPaths, basenameCounts } = useMemo(() => {
+    const displayPaths = new Map([...book.spine, ...book.manifest].map(item => [item.path, filePathDisplay(item.path)]));
+    const basenameCounts = new Map<string, number>();
+    // The manifest already includes the spine. Count each editable path once, independent of the filter.
+    for (const item of book.manifest) {
+      if (item.mediaType !== 'application/xhtml+xml' && item.mediaType !== 'text/css') continue;
+      const { basename } = displayPaths.get(item.path)!;
+      basenameCounts.set(basename, (basenameCounts.get(basename) ?? 0) + 1);
+    }
+    return { displayPaths, basenameCounts };
+  }, [book.spine, book.manifest]);
   const activeDisplay = displayPaths.get(activePath);
   const paused = disabled || inComposition;
   const currentHidden = groups.filtered && !groups.error && ![...groups.spine.map(row => row.item), ...groups.other].some(item => item.path === activePath);
@@ -23,10 +33,12 @@ export default function BookFileList({ book, activePath, disabled, onOpenFile }:
     if (disabled || composing.current) return;
     setValue(''); setQuery(''); input.current?.focus();
   }
-  function label(item: ManifestItem) {
+  function label(item: ManifestItem, editable = true) {
     const display = displayPaths.get(item.path)!;
+    const fullPath = editable && (basenameCounts.get(display.basename) ?? 0) > 1;
     return <>{display.markedCharacters > 0 && <small className="file-path-marker" title={t('可视路径：{0}', display.path)}
-      aria-label={t('路径含 {0} 个已标示的不可见或方向字符', display.markedCharacters)}>{t('特殊')}</small>}<bdi>{display.basename}</bdi></>;
+      aria-label={t('路径含 {0} 个已标示的不可见或方向字符', display.markedCharacters)}>{t('特殊')}</small>}<bdi
+      dir={fullPath ? 'ltr' : undefined} style={fullPath ? { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } : undefined}>{fullPath ? display.path : display.basename}</bdi></>;
   }
   function file(item: ManifestItem, icon: string) {
     return <button key={item.id} type="button" className={`file-item ${activePath === item.path ? 'active' : ''}`} title={item.path}
@@ -63,6 +75,6 @@ export default function BookFileList({ book, activePath, disabled, onOpenFile }:
     <p className="resource-heading">{t('其他正文、样式与导航')}</p>
     {groups.other.map(item => file(item, item.mediaType === 'text/css' ? '#' : item.path === book.navigationPath ? '≡' : '〈/〉'))}
     <p className="resource-heading">{t('资源 · {0}', groups.assets.length)}</p>
-    {groups.assets.map(item => <p className="asset-item" key={item.id} title={item.path}>{label(item)}</p>)}
+    {groups.assets.map(item => <p className="asset-item" key={item.id} title={item.path}>{label(item, false)}</p>)}
   </>;
 }

@@ -21,6 +21,17 @@ it('matches spaces across XHTML line breaks without changing source ranges or li
   expect(searchText(files, 'new york city', true).hits).toEqual([]);
   expect(searchText(files, 'New York City', false, true).hits).toEqual([]);
 });
+it('matches canonical Unicode spelling only in text mode and preserves the original block', () => {
+  const block = '<p>Café &amp; thé</p>';
+  const source = book(block);
+  const files = [{ path: 'a.xhtml', source }];
+  const [hit] = searchText(files, 'CAFÉ').hits;
+  expect(hit.text).toBe('Café & thé');
+  expect(source.slice(hit.from, hit.to)).toBe(block);
+  expect(searchText(files, 'Café', true).hits).toEqual([hit]);
+  expect(searchText(files, 'CAFÉ', true).hits).toEqual([]);
+  expect(searchText(files, 'Café', false, true).hits).toEqual([]);
+});
 it('finds continuous ruby base text and preserves annotation and source matches', () => {
   const paragraph = '<p>前<ruby>日<rp>（</rp><rt>前</rt><rp>）</rp>本<rt>ほん</rt></ruby>語 &amp; 末</p>';
   const source = book(paragraph);

@@ -28,8 +28,14 @@ export function searchText(files: SearchFile[], query: string, caseSensitive = f
   if (!query.trim()) return report;
   if (query.length > 256) throw new Error('搜索内容最多 256 个字符。');
   let scanned = 0;
-  const needle = caseSensitive ? query : query.toLowerCase();
-  const matches = (text: string) => (caseSensitive ? text : text.toLowerCase()).includes(needle);
+  const key = (text: string) => {
+    if (!sourceMode) text = text.normalize('NFC');
+    if (caseSensitive) return text;
+    const lower = text.toLowerCase();
+    return sourceMode ? lower : lower.normalize('NFC');
+  };
+  const needle = key(query);
+  const matches = (text: string) => key(text).includes(needle);
   for (const file of files) {
     scanned += file.source.length;
     if (scanned > 16_000_000 || report.hits.length >= 200) { report.truncated = true; break; }

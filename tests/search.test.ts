@@ -153,6 +153,21 @@ it('bounds result count and ignores empty queries', () => {
   expect(searchText([], '  ').hits).toEqual([]);
 });
 
+it('distinguishes an exact text result limit from an omitted match in a nested block', () => {
+  const first = '<p>match first</p>';
+  const last = '<p>match two hundred</p>';
+  const body = first + '<p>match</p>'.repeat(198) + last + '<div><p>not included</p></div>';
+  const source = book(body);
+  const exact = searchText([{ path: 'a', source }], 'match');
+  expect(exact.truncated).toBe(false);
+  expect(exact.hits).toHaveLength(200);
+  const overflow = book(body + '<section><div><p>match beyond the limit</p></div></section><p>match later</p>');
+  const capped = searchText([{ path: 'a', source: overflow }], 'match');
+  expect(capped.truncated).toBe(true);
+  expect(capped.hits.map(({ from, to, text }) => ({ from, to, text })))
+    .toEqual(exact.hits.map(({ from, to, text }) => ({ from, to, text })));
+});
+
 it('source lines retain blank-line offsets, CRLF and final Unicode text without matching across lines', () => {
   const source = '\n甲😀\r\n\n乙甲😀';
   const result = searchText([{ path: 'a.xhtml', source }], '甲😀', false, true);

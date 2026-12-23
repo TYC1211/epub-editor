@@ -57,7 +57,7 @@ export function searchText(files: SearchFile[], query: string, caseSensitive = f
         const chapter = parseChapter(file.source, 0);
         const root = parseXml(file.source);
         let index = 0;
-        function visit(element: XmlElement, inBody: boolean, hidden: boolean) {
+        function visit(element: XmlElement, inBody: boolean, hidden: boolean): boolean {
           const node = chapter.nodes[index++];
           const body = inBody || element.name === 'body' && element.namespace === XHTML;
           const excluded = hidden || ['script', 'style'].includes(element.name);
@@ -71,12 +71,11 @@ export function searchText(files: SearchFile[], query: string, caseSensitive = f
               if (separated !== undefined && matches(separated)) text = separated;
             }
             if (text !== undefined) {
-              if (report.hits.length < 200) report.hits.push({ path: file.path, from: node.from, to: node.to,
-                text, nodeId: node.id, source: file.source });
-              else report.truncated = true;
+              if (report.hits.length === 200) { report.truncated = true; return false; }
+              report.hits.push({ path: file.path, from: node.from, to: node.to, text, nodeId: node.id, source: file.source });
             }
           }
-          element.children.forEach(child => visit(child, body, excluded));
+          return element.children.every(child => visit(child, body, excluded));
         }
         visit(root, false, false);
       }

@@ -57,10 +57,10 @@ export default function BookFileList({ book, activePath, disabled, onOpenFile }:
         onCompositionEnd={event => { composing.current = false; setInComposition(false); if (!disabled) setQuery(event.currentTarget.value); }}
         onKeyDown={event => { if (!disabled && !composing.current && clearsFileFilter(event.nativeEvent)) { event.preventDefault(); clear(); } }} />
         <button type="button" aria-label={t('清空文件筛选')} disabled={paused || !value} onClick={clear}>{t('清空')}</button></div>
-      <p id={`${id}-help`}>{t('仅筛选左侧文件路径，不搜索正文；忽略大小写，Esc 清空。')}</p>
+      <p id={`${id}-help`}>{t('可按原始或可视路径筛选，不搜索正文；忽略大小写，Esc 清空。')}</p>
       <p id={`${id}-status`} role="status">{inComposition ? t('输入中，文件筛选暂未更新。') : groups.error ? diagnostic(groups.error) : t('显示 {0} / {1} 条文件项', groups.shown, groups.total)}</p>
       {!!activeDisplay?.markedCharacters && <p className="file-path-note" role="note">{t('当前路径含不可见或方向字符，已标示 {0} 处：', activeDisplay.markedCharacters)}
-        <code dir="ltr">{activeDisplay.path}</code>{t('仅作显示；实际名字与路径筛选不变。')}</p>}
+        <code dir="ltr">{activeDisplay.path}</code>{t('可用此写法筛选，实际路径不变。')}</p>}
       {currentHidden && <p className="file-filter-note">{t('当前文件不在筛选列表中，仍保持打开；清空可重新显示。')}</p>}
       {!groups.error && groups.filtered && !groups.shown && <p className="file-filter-note">{t('没有匹配的文件路径；这不是正文搜索结果。')}</p>}
     </div>

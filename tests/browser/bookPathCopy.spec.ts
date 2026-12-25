@@ -121,7 +121,7 @@ test('explicit copying uses real hidden and plain paths and preserves CRLF sourc
   await editCss(page); await action(page, '撤销').click(); await ready(page, prefixCssPath); await history(page, 0, 1);
   await selectCssNumber(page);
   const cursor = await page.getByRole('button', { name: '源码光标位置', exact: true }).textContent(), selection = await page.getByLabel('源码选区统计', { exact: true }).textContent();
-  await input(page).fill('\\uFEFF'); await expect(page.locator('.book-files button.file-item')).toHaveCount(0); await expect(copy(page)).toBeEnabled();
+  await input(page).fill('not-a-book-path'); await expect(page.locator('.book-files button.file-item')).toHaveCount(0); await expect(copy(page)).toBeEnabled();
   await copy(page).click(); await expect(status(page)).toHaveText('已复制实际路径（不是显示转义或链接）。'); expect(await calls(page)).toEqual([prefixCssPath]);
   await expect(page.getByRole('button', { name: '源码光标位置', exact: true })).toHaveText(cursor!); await expect(page.getByLabel('源码选区统计', { exact: true })).toHaveText(selection!);
   expect(await backup(page)).toBe(prefixCss); await history(page, 0, 1);

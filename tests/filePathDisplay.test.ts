@@ -32,7 +32,7 @@ it('does not decode escapes, markup or URI references and never becomes a raw fi
   const raw = '\uFEFFnames.css'; expect(filePathDisplay(raw).path).not.toBe(raw);
 });
 
-it('leaves existing literal filtering and original metadata objects keyed only by raw names', () => {
+it('matches displayed paths while keeping original metadata keyed by raw names', () => {
   const plain: ManifestItem = { id: 'plain', path: 'names.css', mediaType: 'text/css', properties: [] };
   const marked: ManifestItem = { ...plain, id: 'marked', path: '\uFEFFnames.css' };
   const book = { spine: [], manifest: Object.freeze([Object.freeze(plain), Object.freeze(marked)]) } as unknown as BookProject;
@@ -41,7 +41,7 @@ it('leaves existing literal filtering and original metadata objects keyed only b
   // Keep the existing query trim rule: leading FEFF in a query is whitespace,
   // even though FEFF in the stored file identity is a real preserved character.
   expect(filterBookFiles(book, '\uFEFFnames.css').other).toEqual([plain, marked]);
-  expect(filterBookFiles(book, '\\uFEFF').other).toEqual([]);
+  expect(filterBookFiles(book, '\\uFEFF').other).toEqual([marked]);
   expect(filterBookFiles(book, '%EF%BB%BF').other).toEqual([]);
   expect(book.manifest[1]).toBe(marked); expect(marked.path).toBe('\uFEFFnames.css'); expect(marked.id).toBe('marked');
 });
@@ -53,6 +53,6 @@ it('constructs a complete book with marked paths for chapters, styles and assets
   for (const path of Object.values(visibilityPaths)) expect(book.originalEntries.has(path)).toBe(true);
   expect(filterBookFiles(book, visibilityPaths.second).spine.map(row => row.item.path)).toEqual([visibilityPaths.second]);
   expect(filterBookFiles(book, visibilityPaths.note).other.map(item => item.path)).toEqual([visibilityPaths.note]);
-  expect(filterBookFiles(book, 'Ghost/\\uFEFFnote.xhtml').shown).toBe(0);
+  expect(filterBookFiles(book, 'Ghost/\\uFEFFnote.xhtml').other.map(item => item.path)).toEqual([visibilityPaths.note]);
   expect(book.changes.size).toBe(0);
 });

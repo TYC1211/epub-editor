@@ -3,6 +3,7 @@ import { importEpub, bookText, type BookProject } from '../src/core/epub';
 import { clearsFileFilter, filterBookFiles, MAX_FILE_FILTER_LENGTH } from '../src/core/fileFilter';
 import { paths } from './fixtures/book';
 import { createFileFilterFixture, filterPaths, filterSource } from './fixtures/fileFilter';
+import { createVisibilityGroupsFixture, visibilityPaths } from './fixtures/filePathVisibility';
 
 let book: BookProject;
 beforeAll(async () => { book = await importEpub(await createFileFilterFixture(), 'file-filter.epub'); });
@@ -55,6 +56,38 @@ it('uses literal substrings, not regex/glob, URL decoding or fuzzy matching', ()
   const item = { id: 'literal', path: 'OPS/Styles/[ab]*.css', mediaType: 'text/css', properties: [] };
   const synthetic = { ...book, manifest: [...book.manifest, item] };
   expect(filterBookFiles(synthetic, '[ab]*').other).toEqual([item]);
+});
+
+it('matches visible escapes as path substrings across file groups without replacing raw paths', async () => {
+  const markedBook = await importEpub(await createVisibilityGroupsFixture(), 'visible-filter.epub');
+  const chapter = filterBookFiles(markedBook, '  ops/text/\\U200ftwo.xhtml  ');
+  expect(chapter).toMatchObject({ shown: 1, filtered: true, error: '' });
+  expect(chapter.spine[0].index).toBe(1);
+  expect(chapter.spine[0].item).toBe(markedBook.spine[1]);
+  expect(chapter.spine[0].item.path).toBe(visibilityPaths.second);
+  expect(filterBookFiles(markedBook, visibilityPaths.second)).toEqual(chapter);
+  expect(filterBookFiles(markedBook, '\\uFEFFnote.xhtml').other.map(item => item.path)).toEqual([visibilityPaths.note]);
+  const directory = filterBookFiles(markedBook, 'ghost/\\u200bdir/');
+  expect(directory.shown).toBe(2);
+  expect(directory.other.map(item => item.path)).toEqual([visibilityPaths.dirCss]);
+  expect(directory.assets.map(item => item.path)).toEqual([visibilityPaths.image]);
+  expect(filterBookFiles(markedBook, 'ghost/%E2%80%8Bdir/').shown).toBe(0);
+});
+
+it('keeps raw and visible comparison keys independent even when paths look the same', () => {
+  const marked = { id: 'marked', path: 'OPS/Cafe\u0301\u202E\u200B.css', mediaType: 'text/css', properties: [] };
+  const literal = { ...marked, id: 'literal', path: 'OPS/Café\\u202E\\u200B.css' };
+  const unmarked = { ...marked, id: 'unmarked', path: 'OPS/Café\u2065.css' };
+  const synthetic = { ...book, spine: [], manifest: [literal, marked, unmarked] };
+  const both = filterBookFiles(synthetic, 'CAFÉ\\u202e\\u200b.CSS');
+  expect(both.shown).toBe(2);
+  expect(both.other[0]).toBe(literal);
+  expect(both.other[1]).toBe(marked);
+  const raw = filterBookFiles(synthetic, 'CAFÉ\u202E\u200B.CSS');
+  expect(raw.shown).toBe(1);
+  expect(raw.other[0]).toBe(marked);
+  for (const query of ['\u202E\\u200B', '\\u202E\u200B', '\\u2065']) expect(filterBookFiles(synthetic, query).shown).toBe(0);
+  expect(filterBookFiles(synthetic, '\u2065').other[0]).toBe(unmarked);
 });
 
 it('pins the 128 UTF-16 query bound, rejects the next unit without silently truncating and keeps total counts available', () => {

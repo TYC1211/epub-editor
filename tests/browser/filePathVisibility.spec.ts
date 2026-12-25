@@ -86,8 +86,9 @@ test('a visible escape distinguishes the real prefix name while filtering and op
   await file(page, prefixCssPath).click(); await ready(page, prefixCssPath); expect(await backup(page)).toBe(prefixCss);
   await expect(note(page).locator('code')).toHaveText('\\uFEFFnames.css'); await expect(note(page).locator('code')).toHaveAttribute('dir', 'ltr');
   await input(page).fill('names.css'); await expect(page.locator('.book-files button.file-item')).toHaveCount(2);
-  for (const query of ['\\uFEFF', '%EF%BB%BF']) {
-    await input(page).fill(query); await expect(page.locator('.book-files button.file-item')).toHaveCount(0);
+  for (const [query, count] of [['\\uFEFF', 1], ['%EF%BB%BF', 0]] as const) {
+    await input(page).fill(query); await expect(page.locator('.book-files button.file-item')).toHaveCount(count);
+    if (count) await expect(file(page, prefixCssPath)).toBeVisible();
     await expect(note(page).locator('code')).toHaveText('\\uFEFFnames.css'); expect(await backup(page)).toBe(prefixCss); await history(page, 0, 0);
   }
   await input(page).fill('names.css'); await file(page, plainCssPath).click(); await ready(page, plainCssPath);
@@ -136,7 +137,8 @@ test('spine numbering, non-spine XHTML and assets flag full-path characters even
   await input(page).fill(visibilityPaths.note); await expect(page.locator('.book-files button.file-item')).toHaveCount(1);
   await file(page, visibilityPaths.note).click(); await ready(page, visibilityPaths.note); expect(await backup(page)).toBe(visibilityNote);
   await expect(note(page).locator('code')).toHaveText('Ghost/\\uFEFFnote.xhtml'); await history(page, 0, 0);
-  await input(page).fill('Ghost/\\uFEFFnote.xhtml'); await expect(page.locator('.book-files button.file-item')).toHaveCount(0);
+  await input(page).fill('Ghost/\\uFEFFnote.xhtml'); await expect(page.locator('.book-files button.file-item')).toHaveCount(1);
+  await expect(file(page, visibilityPaths.note)).toBeVisible();
   await expect(note(page).locator('code')).toHaveText('Ghost/\\uFEFFnote.xhtml'); expect(await backup(page)).toBe(visibilityNote);
   await input(page).fill(''); await expect(file(page, visibilityPaths.second).locator('.file-icon')).toHaveText('02');
   await expect(page.getByRole('button', { name: '上一章', exact: true })).toBeDisabled(); await expect(page.getByRole('button', { name: '下一章', exact: true })).toBeDisabled();

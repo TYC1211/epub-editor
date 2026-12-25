@@ -8,6 +8,12 @@ interface Props { files: SearchFile[]; isEpub: boolean; focusKey: number; disabl
   onLocate: (hit: SearchHit) => boolean; onClose: () => void }
 interface Results { files: SearchFile[]; query: string; scope: string; caseSensitive: boolean; sourceMode: boolean; report: SearchReport }
 const emptyReport: SearchReport = { hits: [], skipped: [], unreadable: [], truncated: false };
+function resultExcerpt(text: string) {
+  const limit = 180;
+  if (text.length <= limit) return text;
+  const crossesLimit = (text.codePointAt(limit - 1) ?? 0) > 0xffff;
+  return text.slice(0, crossesLimit ? limit - 1 : limit) + '…';
+}
 export default function SearchPanel({ files, isEpub, focusKey, disabled, onComposition, onLocate, onClose }: Props) {
   const { t, locale } = useTranslation();
   const input = useRef<HTMLInputElement>(null);
@@ -114,6 +120,6 @@ export default function SearchPanel({ files, isEpub, focusKey, disabled, onCompo
     {!!report.skipped.length && <p className="search-warning">{t('跳过 {0} 个无法解析的文件，可切换源码模式：', report.skipped.length)}{renderPathList(report.skipped)}</p>}
     {!!report.unreadable.length && <p className="search-warning">{t('跳过 {0} 个无法读取的文件：', report.unreadable.length)}{renderPathList(report.unreadable)}</p>}
     <div ref={resultList} className="search-results" onKeyDown={handleResultKeyDown}>{!pending && report.hits.map((hit, index) => <button key={`${hit.path}:${hit.from}:${index}`} disabled={disabled || composing} aria-current={activeIndex === index ? 'true' : undefined} aria-keyshortcuts="ArrowUp ArrowDown Home End" onClick={() => locate(index)}>
-      <strong>{renderPath(hit.path)}</strong><span>{hit.text.length > 180 ? hit.text.slice(0, 180) + '…' : hit.text}</span></button>)}</div>
+      <strong>{renderPath(hit.path)}</strong><span>{resultExcerpt(hit.text)}</span></button>)}</div>
   </section>;
 }

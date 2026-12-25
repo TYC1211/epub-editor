@@ -23,6 +23,20 @@ test('search decodes entities and updates results after source changes', async (
   await expect(page.locator('.search-results button')).toHaveCount(0);
 });
 
+test('a search excerpt never splits an emoji at the display limit', async ({ page }) => {
+  const paragraph = `<p>${'甲'.repeat(179)}😀匹配</p>`;
+  const source = `<html xmlns="http://www.w3.org/1999/xhtml"><head><title>摘要</title></head><body>${paragraph}</body></html>`;
+  await page.goto('/');
+  await page.getByLabel('选择 XHTML 文件').setInputFiles({ name: 'excerpt.xhtml', mimeType: 'application/xhtml+xml', buffer: Buffer.from(source) });
+  await expect(page.locator('.breadcrumbs strong')).toHaveText('excerpt.xhtml');
+  await page.getByRole('button', { name: '全书搜索', exact: true }).click();
+  await page.getByLabel('搜索内容').fill('匹配');
+  const hit = page.locator('.search-results button');
+  await expect(hit.locator('span')).toHaveText(`${'甲'.repeat(179)}…`);
+  await hit.click();
+  await expect(page.getByLabel('源码选区统计', { exact: true })).toHaveText(`选区 ${paragraph.length} UTF-16 · 1 行`);
+});
+
 test('text search finds adjacent ruby bases and selects the full annotated paragraph', async ({ page }) => {
   const paragraph = '<p id="ruby-search">前文<ruby>日<rp>（</rp><rt>に</rt><rp>）</rp>本<rp>（</rp><rt>ほん</rt><rp>）</rp></ruby>後文。</p>';
   const chapter = chapterTwo.replace('<p>第二章的原始文字。</p>', `\n${paragraph}\n`);

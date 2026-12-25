@@ -44,7 +44,7 @@ export default function BookFileList({ book, activePath, disabled, onOpenFile }:
     return <button key={item.id} type="button" className={`file-item ${activePath === item.path ? 'active' : ''}`} title={item.path}
       aria-current={activePath === item.path || undefined}
       disabled={paused} onClick={() => { if (!disabled && !composing.current) onOpenFile(item.path); }}>
-      <span className="file-icon">{icon}</span><span>{label(item)}</span>{book.changes.has(item.path) && <i title={t('内容已修改')} />}
+      <span className="file-icon" aria-hidden="true">{icon}</span><span>{label(item)}</span>{book.changes.has(item.path) && <i title={t('内容已修改')} />}
     </button>;
   }
   return <>

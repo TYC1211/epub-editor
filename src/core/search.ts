@@ -36,6 +36,8 @@ export function searchText(files: SearchFile[], query: string, caseSensitive = f
   };
   const needle = key(query);
   const matches = (text: string) => key(text).includes(needle);
+  const foldHtmlSpaces = (text: string) => text.replace(/[\t\n\f\r ]+/g, ' ');
+  const spacedNeedle = sourceMode ? '' : foldHtmlSpaces(needle);
   for (const file of files) {
     scanned += file.source.length;
     if (scanned > 16_000_000 || report.hits.length >= 200) { report.truncated = true; break; }
@@ -68,7 +70,8 @@ export function searchText(files: SearchFile[], query: string, caseSensitive = f
             if (text === undefined || !matches(text)) text = matches(element.text) ? element.text : undefined;
             if (text === undefined) {
               const separated = rubyBaseText(element, true);
-              if (separated !== undefined && matches(separated)) text = separated;
+              if (separated !== undefined && (matches(separated) || element.name !== 'pre' &&
+                key(foldHtmlSpaces(separated)).includes(spacedNeedle))) text = separated;
             }
             if (text !== undefined) {
               if (report.hits.length === 200) { report.truncated = true; return false; }

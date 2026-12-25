@@ -21,6 +21,17 @@ it('matches spaces across XHTML line breaks without changing source ranges or li
   expect(searchText(files, 'new york city', true).hits).toEqual([]);
   expect(searchText(files, 'New York City', false, true).hits).toEqual([]);
 });
+it('finds phrases across br with indentation without folding nonbreaking or preformatted whitespace', () => {
+  const paragraph = '<p>New <br/>\r\n  <strong>York</strong></p>';
+  const source = book(paragraph + '<pre>New <br/>\n  York</pre><p>New&#160;<br/> York</p>');
+  const files = [{ path: 'a.xhtml', source }];
+  const report = searchText(files, 'New York');
+  expect(report.hits.map(hit => source.slice(hit.from, hit.to))).toEqual([paragraph]);
+  expect(searchText(files, 'new   york').hits).toEqual(report.hits);
+  expect(searchText(files, 'new york', true).hits).toEqual([]);
+  expect(searchText(files, 'New York', false, true).hits).toEqual([]);
+});
+
 it('matches canonical Unicode spelling only in text mode and preserves the original block', () => {
   const block = '<p>Café &amp; thé</p>';
   const source = book(block);

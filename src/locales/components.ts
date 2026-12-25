@@ -190,6 +190,7 @@ export const componentMessages: Record<string, string> = {
   '区分大小写': 'Match case',
   '源码模式': 'Source mode',
   '关闭搜索': 'Close search',
+  '清空搜索词': 'Clear search text',
   '正在查找…': 'Searching…',
   '文字模式查找标题、段落、列表项和表格单元格等文字；源码模式按行匹配。点击结果定位，不修改文件。': 'Text mode finds text in headings, paragraphs, list items, table cells, and more. Source mode returns matching lines. Choose a result to go to it without editing.',
   '{0} 个匹配行': 'Matching lines: {0}',

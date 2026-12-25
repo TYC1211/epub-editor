@@ -36,7 +36,7 @@ export default function SearchPanel({ files, isEpub, focusKey, disabled, onCompo
   const current = !!results && results.query === query && results.scope === scope && results.caseSensitive === caseSensitive &&
     results.sourceMode === sourceMode && sameSearchFiles(results.files, scopedFiles);
   const report = current ? results!.report : emptyReport;
-  const pending = !current;
+  const pending = hasQuery && !current;
   const [active, setActive] = useState<{ report: SearchReport; index: number } | null>(null);
   const activeIndex = active?.report === report ? active.index : -1;
   const blocked = disabled || composing || pending || !report.hits.length;
@@ -47,7 +47,7 @@ export default function SearchPanel({ files, isEpub, focusKey, disabled, onCompo
     if (item) revealInScrollContainer(list, item);
   }, [active, report]);
   useEffect(() => {
-    if (current || composing) return;
+    if (!hasQuery || current || composing) return;
     let cancelled = false;
     const timer = window.setTimeout(() => {
       if (composingNow.current) return;
@@ -55,7 +55,7 @@ export default function SearchPanel({ files, isEpub, focusKey, disabled, onCompo
       if (!cancelled) setResults({ files: scopedFiles, query, scope, caseSensitive, sourceMode, report: next });
     }, 200);
     return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [scopedFiles, query, caseSensitive, sourceMode, scope, current, composing]);
+  }, [scopedFiles, query, caseSensitive, sourceMode, scope, hasQuery, current, composing]);
   function locate(index: number) {
     if (blocked || composingNow.current || !report.hits[index] || !onLocate(report.hits[index])) return;
     setActive({ report, index });
@@ -112,7 +112,11 @@ export default function SearchPanel({ files, isEpub, focusKey, disabled, onCompo
       </select>
       <label><input type="checkbox" checked={caseSensitive} disabled={composing} onChange={event => { if (composingNow.current) return; setCaseSensitive(event.target.checked); setActive(null); }} />{t('区分大小写')}</label>
       <label><input type="checkbox" checked={sourceMode} disabled={composing} onChange={event => { if (composingNow.current) return; setSourceMode(event.target.checked); setActive(null); }} />{t('源码模式')}</label>
-      <button disabled={composing} onClick={() => { if (!composingNow.current) onClose(); }}>{t('关闭搜索')}</button></div>
+      <button disabled={composing} onClick={() => { if (!composingNow.current) onClose(); }}>{t('关闭搜索')}</button>
+      <button type="button" disabled={!query || disabled || composing} onClick={() => {
+        if (disabled || composing || composingNow.current || !query) return;
+        setQuery(''); setActive(null); input.current?.focus();
+      }}>{t('清空搜索词')}</button></div>
     <p role="status">{pending ? t('正在查找…') : !hasQuery ? t('文字模式查找标题、段落、列表项和表格单元格等文字；源码模式按行匹配。点击结果定位，不修改文件。') : t(sourceMode ? '{0} 个匹配行' : '{0} 个文字匹配结果', report.hits.length)} {report.truncated && t('（结果/扫描大小达到限制，请缩小查询或选择单个文件）')}</p>
     <div className="search-navigation"><button disabled={blocked} onClick={() => step(-1)} title={t('搜索框内 Shift+Enter')}>{t('上一结果')}</button>
       <span aria-live="polite">{activeIndex < 0 ? 0 : activeIndex + 1} / {report.hits.length}</span>

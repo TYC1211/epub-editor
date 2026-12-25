@@ -21,6 +21,38 @@ test('narrows identical search text to one chapter and retains scope after navig
   await expect(hits).toHaveCount(2);
 });
 
+test('clearing the query preserves scope and options and restores input focus', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('选择 EPUB 文件').setInputFiles({ name: 'clear.epub', mimeType: 'application/epub+zip', buffer: Buffer.from(await createFixture()) });
+  await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.one);
+  await page.getByRole('button', { name: '全书搜索', exact: true }).click();
+  const input = page.getByLabel('搜索内容');
+  const scope = page.getByLabel('搜索文件范围');
+  const clear = page.getByRole('button', { name: '清空搜索词' });
+  const panel = page.getByRole('region', { name: '全书搜索结果' });
+  const results = page.locator('.search-results button');
+  await scope.selectOption(paths.two);
+  await page.getByLabel('区分大小写').check();
+  await page.getByLabel('源码模式').check();
+  await input.fill('第二章的原始文字');
+  await expect(results).toHaveCount(1);
+  await input.dispatchEvent('compositionstart');
+  await expect(clear).toBeDisabled();
+  await clear.dispatchEvent('click');
+  await expect(input).toHaveValue('第二章的原始文字');
+  await input.dispatchEvent('compositionend');
+  await clear.click();
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue('');
+  await expect(results).toHaveCount(0);
+  await expect(clear).toBeDisabled();
+  await expect(panel.getByRole('status')).toContainText('文字模式查找标题');
+  await expect(scope).toHaveValue(paths.two);
+  await expect(page.getByLabel('区分大小写')).toBeChecked();
+  await expect(page.getByLabel('源码模式')).toBeChecked();
+  await expect(page.locator('.breadcrumbs strong')).toHaveText(paths.one);
+});
+
 test('mobile scope supports navigation source search without horizontal overflow', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
